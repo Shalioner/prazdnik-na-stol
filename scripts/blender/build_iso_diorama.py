@@ -850,17 +850,17 @@ def build_basket_rim_arc(name, pts_top, idx_start, idx_end, z_rim, tube_r, mat):
 
 def build_basket(magnet_mode=False, layer="front"):
     if magnet_mode:
-        m_main = make_gradient_mat("BaskMag", (0.14, 0.18, 0.86), (0.28, 0.42, 0.98), 0.05, 0.85, roughness=0.18, coat=0.68)
-        m_dark = make_mat("BaskMagIn", (0.07, 0.09, 0.36), roughness=0.45, coat=0.15)
-        m_rim = make_mat("BaskMagRim", (0.36, 0.88, 1.0), roughness=0.14, coat=0.80, emission=(0.20, 0.72, 1.0), emission_strength=0.38)
-        m_handle = make_mat("BaskMagH", (0.10, 0.14, 0.54), roughness=0.20, coat=0.60)
+        m_main = make_gradient_mat("BaskMag", (0.12, 0.16, 0.86), (0.30, 0.44, 0.98), 0.05, 0.85, roughness=0.14, coat=0.84)
+        m_dark = make_mat("BaskMagIn", (0.06, 0.08, 0.34), roughness=0.40, coat=0.22)
+        m_rim = make_mat("BaskMagRim", (0.38, 0.90, 1.0), roughness=0.12, coat=0.88, emission=(0.22, 0.76, 1.0), emission_strength=0.42)
+        m_handle = make_mat("BaskMagH", (0.09, 0.14, 0.56), roughness=0.16, coat=0.72)
     else:
-        m_main = make_gradient_mat("BaskGreen", (0.08, 0.46, 0.07), (0.20, 0.68, 0.16), 0.05, 0.85, roughness=0.20, coat=0.62)
-        m_dark = make_mat("BaskGreenIn", (0.04, 0.22, 0.04), roughness=0.48, coat=0.12)
-        m_rim = make_mat("BaskRim", (0.40, 0.82, 0.20), roughness=0.16, coat=0.70)
-        m_handle = make_mat("BaskHandle", (0.06, 0.28, 0.05), roughness=0.22, coat=0.55)
-    m_badge = make_mat("BaskBadge", (0.99, 0.99, 0.97), roughness=0.14, coat=0.65)
-    m_x5 = make_mat("BaskX5", (0.90, 0.04, 0.09), roughness=0.16, coat=0.65)
+        m_main = make_gradient_mat("BaskGreen", (0.04, 0.34, 0.03), (0.15, 0.64, 0.09), 0.05, 0.85, roughness=0.14, coat=0.84)
+        m_dark = make_mat("BaskGreenIn", (0.03, 0.18, 0.03), roughness=0.42, coat=0.18)
+        m_rim = make_mat("BaskRim", (0.34, 0.84, 0.14), roughness=0.12, coat=0.82)
+        m_handle = make_mat("BaskHandle", (0.05, 0.25, 0.04), roughness=0.16, coat=0.70)
+    m_badge = make_mat("BaskBadge", (0.99, 0.99, 0.98), roughness=0.12, coat=0.72)
+    m_x5 = make_mat("BaskX5", (0.92, 0.03, 0.08), roughness=0.14, coat=0.72)
 
     w_top, d_top, h = 1.50, 1.06, 0.66
     w_bot, d_bot = 1.24, 0.84
@@ -872,7 +872,7 @@ def build_basket(magnet_mode=False, layer="front"):
     # Corner 1 = idx 8..15 (front-left -X,-Y)
     # Corner 2 = idx 16..23 (front-right +X,-Y)
     # Corner 3 = idx 24..31 (back-right +X,+Y)
-    # Split seamlessly along front-left corner midpoint (idx 12) and back-right corner midpoint (idx 28)!
+    # Split cleanly at corner midpoints idx 12 and idx 28 with matching rim radius so zero seam!
     if layer == "back":
         # Rounded solid floor plate
         bm = bmesh.new()
@@ -891,32 +891,32 @@ def build_basket(magnet_mode=False, layer="front"):
         fl.data.materials.append(m_dark)
         smooth(fl, bevel_w=0.015, bevel_seg=2)
 
-        # Back U-wrap: idx 27 -> 32 + 12 = 44 (wraps smoothly from back-right through back-left to front-left!)
-        build_basket_arc_shell("BackShell", pts_bot, pts_top, 27, 32 + 12, 0.075, z0, z1, m_dark)
-        build_basket_rim_arc("BackRim", pts_top, 27, 32 + 12, z1 + 0.02, 0.056, m_rim)
+        # Back U-wrap: idx 28 -> 32 + 12 = 44 (exact join at back-right & front-left)
+        build_basket_arc_shell("BackShell", pts_bot, pts_top, 28, 32 + 12, 0.078, z0, z1, m_dark)
+        build_basket_rim_arc("BackRim", pts_top, 28, 32 + 12, z1 + 0.02, 0.058, m_rim)
         # Molded handle pivot lugs & sturdy handle arch
         add_cyl("LugL", 0.08, 0.08, loc=(-w_top * 0.36, 0.08, z1 + 0.02), rot=(math.radians(90), 0, 0), mat=m_rim, verts=20)
         add_cyl("LugR", 0.08, 0.08, loc=(w_top * 0.36, 0.08, z1 + 0.02), rot=(math.radians(90), 0, 0), mat=m_rim, verts=20)
-        add_handle_arch("HandleArch", w_top * 0.72, 0.54, 0.08, z1 + 0.02, 0.056, m_handle)
+        add_handle_arch("HandleArch", w_top * 0.72, 0.54, 0.08, z1 + 0.02, 0.058, m_handle)
     else:
-        # Seamless Front U-wrap: idx 11 -> 28 (front-left -> smooth rounded front-right corner -> back-right!)
-        build_basket_arc_shell("FrontShell", pts_bot, pts_top, 11, 28, 0.08, z0, z1, m_main)
-        build_basket_rim_arc("FrontRim", pts_top, 11, 28, z1 + 0.02, 0.060, m_rim)
+        # Seamless Front U-wrap: idx 12 -> 28 (front-left -> smooth rounded front-right corner -> back-right!)
+        build_basket_arc_shell("FrontShell", pts_bot, pts_top, 12, 28, 0.082, z0, z1, m_main)
+        build_basket_rim_arc("FrontRim", pts_top, 12, 28, z1 + 0.02, 0.058, m_rim)
 
         # Flush vertical ribs along -Y and +X faces
         y_mid = -(d_bot + d_top) * 0.25 - 0.036
         x_mid = (w_bot + w_top) * 0.25 + 0.036
         for k in range(-2, 3):
             u = k * 0.19
-            add_box(f"RibY{k}", (0.042, 0.034, h * 0.62), loc=(u, y_mid, z0 + h * 0.50), rot=(-0.15, 0, 0), mat=m_rim, bevel=0.014)
+            add_box(f"RibY{k}", (0.044, 0.034, h * 0.62), loc=(u, y_mid, z0 + h * 0.50), rot=(-0.15, 0, 0), mat=m_rim, bevel=0.014)
         for k in (-1, 0, 1):
             v = k * 0.19
-            add_box(f"RibX{k}", (0.034, 0.042, h * 0.62), loc=(x_mid, v, z0 + h * 0.50), rot=(0, 0.17, 0), mat=m_rim, bevel=0.014)
+            add_box(f"RibX{k}", (0.034, 0.044, h * 0.62), loc=(x_mid, v, z0 + h * 0.50), rot=(0, 0.17, 0), mat=m_rim, bevel=0.014)
 
         # Crisp X5 front plaque with red X5 badge
-        add_box("FrontPlaque", (0.58, 0.068, 0.23), loc=(0, y_mid - 0.022, z0 + h * 0.50), rot=(-0.15, 0, 0), mat=m_badge, bevel=0.03)
-        add_sphere("BadgeDot", 0.068, loc=(-0.14, y_mid - 0.06, z0 + h * 0.50), scale=(1.0, 0.45, 1.0), mat=m_x5)
-        add_3d_text("PlaqueX5", "X5", 0.17, 0.015, (0.09, y_mid - 0.056, z0 + h * 0.50), Euler((math.radians(82), 0, 0), "XYZ").to_matrix(), m_main, bevel=0.004)
+        add_box("FrontPlaque", (0.64, 0.068, 0.25), loc=(0, y_mid - 0.022, z0 + h * 0.50), rot=(-0.15, 0, 0), mat=m_badge, bevel=0.03)
+        add_sphere("BadgeDot", 0.072, loc=(-0.16, y_mid - 0.06, z0 + h * 0.50), scale=(1.0, 0.45, 1.0), mat=m_x5)
+        add_3d_text("PlaqueX5", "X5", 0.185, 0.016, (0.09, y_mid - 0.056, z0 + h * 0.50), Euler((math.radians(82), 0, 0), "XYZ").to_matrix(), m_main, bevel=0.004)
 
 
 # ==================== 5 DISTINCT FLOATING ISOMETRIC DIORAMA STAGES ====================
@@ -1373,7 +1373,7 @@ def render_basket_atlas():
         configure_render(cell, cell, samples=28, transparent=True, exposure=-0.08)
         setup_sprite_lighting()
         build_basket(magnet_mode=mag, layer=layer)
-        setup_iso_camera(target=(0, 0, 0.52), ortho_scale=2.55)
+        setup_iso_camera(target=(0, 0, 0.52), ortho_scale=2.28)
         p = os.path.join(TMP_DIR, f"basket_{name}.png")
         render_png(p)
         paths.append(p)

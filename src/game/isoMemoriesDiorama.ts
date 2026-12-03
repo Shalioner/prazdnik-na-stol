@@ -1,6 +1,6 @@
-/* X5 · Выручаем — «Пары добра X5» Isometric Velvet Lounge Diorama Game & Live Preview
-   True isometric 4x4 3D flipping card grid on an emerald velvet & brass gaming table,
-   Blender 3D brand & grocery sprites, mascot reactions, and deterministic card preview. */
+/* X5 · Выручаем — «Пары добра X5» Studio-Isometric Velvet Lounge Diorama Game & Live Preview
+   Blender Cycles emerald velvet & brass gaming table + Group A studio medallions/items +
+   Group D hit-stop / combo bubbles / burst FX + Group B grounded reactive mascot. */
 
 import {
   advanceSubsteps,
@@ -9,6 +9,7 @@ import {
   drawFastPillBadge,
   drawIntegratedMascot,
   drawIsoBasketLayer,
+  drawIsoComboBubble,
   drawIsoItem,
   drawIsoShadow,
   drawWindowSunbeams,
@@ -21,6 +22,7 @@ import {
   type IsoItemKey,
   type IsoParticle,
   type IsoShockRing,
+  type MascotPose,
 } from "./isoAssets";
 import { drawIsoPlinthTile } from "./isoMatch3Diorama";
 import type { GamePreviewEntry, PreviewInstance, PreviewMountContext } from "./previewRegistry";
@@ -44,10 +46,10 @@ const MEM_PAIRS: MemPairDef[] = [
 
 function drawCardSymbol(ctx: CanvasRenderingContext2D, sprite: IsoItemKey | "basketIcon", x: number, y: number, sz: number, onReady?: () => void) {
   if (sprite === "basketIcon") {
-    drawIsoBasketLayer(ctx, false, "back", x, y, sz * 1.05, onReady);
-    drawIsoBasketLayer(ctx, false, "front", x, y, sz * 1.05, onReady);
+    drawIsoBasketLayer(ctx, false, "back", x, y, sz * 1.08, onReady);
+    drawIsoBasketLayer(ctx, false, "front", x, y, sz * 1.08, onReady);
   } else {
-    drawIsoItem(ctx, sprite, x, y, sz, { onReady });
+    drawIsoItem(ctx, sprite, x, y, sz, { outline: "soft", onReady });
   }
 }
 
@@ -83,7 +85,7 @@ export function startIsoMemoriesGame(
   const deck = [...MEM_PAIRS, ...MEM_PAIRS].sort(() => Math.random() - 0.5);
   const revealed = new Array(deck.length).fill(true);
   const matched = new Array(deck.length).fill(false);
-  const flipAnim = new Array(deck.length).fill(1); // 0 = face down, 1 = face up
+  const flipAnim = new Array(deck.length).fill(1);
   const wrongShake = new Array(deck.length).fill(0);
 
   let lives = 7;
@@ -95,6 +97,17 @@ export function startIsoMemoriesGame(
   let destroyed = false;
   let elapsed = 0;
   let cheerTimer = 0.6;
+  let hurtTimer = 0;
+  let hitStop = 0;
+  let camKick = 0;
+  let flashGold = 0;
+  let comboBubbleText = "";
+  let comboBubbleX = W * 0.5;
+  let comboBubbleY = H * 0.4;
+  let comboBubbleTimer = 0;
+  let mascotTag = "";
+  let mascotTagTone: "green" | "gold" | "red" = "green";
+  let mascotTagTimer = 0;
   let previewLeft = 3.0;
 
   const particles: IsoParticle[] = [];
@@ -140,10 +153,10 @@ export function startIsoMemoriesGame(
     if (fill) fill.style.width = "0%";
   });
 
-  const stepX = 48.5;
-  const stepY = 28.0;
-  const ox = W * 0.49;
-  const oy = 122;
+  const stepX = 48.0;
+  const stepY = 27.5;
+  const ox = W * 0.475;
+  const oy = 110;
 
   const cardCenter = (r: number, c: number) => ({
     x: ox + (c - r) * stepX,
@@ -159,7 +172,7 @@ export function startIsoMemoriesGame(
         const nx = (cx - p.x) / (stepX * 0.94);
         const ny = (cy - p.y) / (stepY * 1.06);
         const d = Math.abs(nx) + Math.abs(ny);
-        if (d <= 1.22 && d < bestDist) {
+        if (d <= 1.24 && d < bestDist) {
           bestDist = d;
           bestIdx = r * 4 + c;
         }
@@ -195,10 +208,26 @@ export function startIsoMemoriesGame(
         const gained = 40 * combo;
         score += gained;
         sfx.pickup(combo + 2);
-        cheerTimer = combo >= 2 ? 1.5 : 0.9;
+        cheerTimer = combo >= 2 ? 1.55 : 0.95;
+        if (combo >= 2) {
+          hitStop = 0.045;
+          camKick = 0.7;
+          flashGold = combo >= 3 ? 0.8 : 0.45;
+          comboBubbleText = `КОМБО ×${combo}!`;
+          comboBubbleX = (pa.x + pb.x) / 2;
+          comboBubbleY = Math.min(pa.y, pb.y) - 42;
+          comboBubbleTimer = 1.25;
+          mascotTag = combo >= 3 ? "Огонь!" : `×${combo}!`;
+          mascotTagTone = combo >= 3 ? "gold" : "green";
+          mascotTagTimer = 1.1;
+        } else {
+          mascotTag = "Пара!";
+          mascotTagTone = "green";
+          mascotTagTimer = 0.85;
+        }
 
-        spawnIsoBurst(particles, rings, pa.x, pa.y - 6, deck[a].color, 13, 145, Math.random, true);
-        spawnIsoBurst(particles, rings, pb.x, pb.y - 6, deck[b].color, 13, 145, Math.random, true);
+        spawnIsoBurst(particles, rings, pa.x, pa.y - 6, deck[a].color, 15, 160, Math.random, true);
+        spawnIsoBurst(particles, rings, pb.x, pb.y - 6, deck[b].color, 15, 160, Math.random, true);
         spawnIsoFloat(
           floats,
           (pa.x + pb.x) / 2,
@@ -206,7 +235,8 @@ export function startIsoMemoriesGame(
           combo > 1 ? `+${gained} ×${combo}!` : `+${gained} ПАРА!`,
           combo >= 3 ? "#f59e0b" : combo === 2 ? "#2d8625" : "#ffffff",
           combo > 1 ? "#ffffff" : "#1d5c16",
-          combo > 1 ? 1.06 : 0.96,
+          combo > 1 ? 1.08 : 0.98,
+          { minY: 42, maxX: W - 54 },
         );
 
         combo = Math.min(4, combo + 1);
@@ -227,8 +257,13 @@ export function startIsoMemoriesGame(
       } else {
         lives -= 1;
         combo = 1;
-        wrongShake[a] = 0.42;
-        wrongShake[b] = 0.42;
+        wrongShake[a] = 0.45;
+        wrongShake[b] = 0.45;
+        hurtTimer = 0.65;
+        comboBubbleTimer = 0;
+        mascotTag = "Мимо!";
+        mascotTagTone = "red";
+        mascotTagTimer = 0.8;
         sfx.bad();
         syncHud();
         flipT = setTimeout(() => {
@@ -264,32 +299,51 @@ export function startIsoMemoriesGame(
 
   const loop = (now: number) => {
     if (destroyed) return;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const rawDt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    elapsed += dt;
-    if (previewLeft > 0) previewLeft = Math.max(0, previewLeft - dt);
-    if (cheerTimer > 0) cheerTimer = Math.max(0, cheerTimer - dt);
+    elapsed += rawDt;
+    if (hitStop > 0) hitStop = Math.max(0, hitStop - rawDt);
+    const animDt = hitStop > 0 ? rawDt * 0.14 : rawDt;
+
+    if (previewLeft > 0) previewLeft = Math.max(0, previewLeft - rawDt);
+    if (cheerTimer > 0) cheerTimer = Math.max(0, cheerTimer - rawDt);
+    if (hurtTimer > 0) hurtTimer = Math.max(0, hurtTimer - rawDt);
+    if (camKick > 0) camKick = Math.max(0, camKick - rawDt * 4.5);
+    if (flashGold > 0) flashGold = Math.max(0, flashGold - rawDt * 2.2);
+    if (comboBubbleTimer > 0) comboBubbleTimer = Math.max(0, comboBubbleTimer - rawDt);
+    if (mascotTagTimer > 0) mascotTagTimer = Math.max(0, mascotTagTimer - rawDt);
 
     for (let i = 0; i < deck.length; i++) {
       const target = revealed[i] || matched[i] ? 1 : 0;
       const diff = target - flipAnim[i];
       if (Math.abs(diff) > 0.005) {
-        flipAnim[i] += Math.sign(diff) * Math.min(Math.abs(diff), dt * 4.4);
+        flipAnim[i] += Math.sign(diff) * Math.min(Math.abs(diff), animDt * 4.6);
       } else {
         flipAnim[i] = target;
       }
-      if (wrongShake[i] > 0) wrongShake[i] = Math.max(0, wrongShake[i] - dt);
+      if (wrongShake[i] > 0) wrongShake[i] = Math.max(0, wrongShake[i] - rawDt);
+    }
+
+    ctx.save();
+    if (camKick > 0.001) {
+      const z = 1 + camKick * 0.022;
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.scale(z, z);
+      ctx.translate(-W * 0.5, -H * 0.5);
     }
 
     drawCachedBackdrop(ctx, "velvetCard", W, H, 0.50, 0.50, "#e5f2e8");
-    drawWindowSunbeams(ctx, W, H, elapsed, 0.68);
+    drawWindowSunbeams(ctx, W, H, elapsed, 0.72);
 
-    // Mascot cheering at right corner of velvet lounge
-    drawIntegratedMascot(ctx, gender, cheerTimer > 0 ? "cheer" : combo >= 3 ? "heart" : "idle", W * 0.87, H * 0.25, 102, {
-      hop: cheerTimer > 0 ? Math.abs(Math.sin(elapsed * 13)) * 8 : Math.sin(elapsed * 2.4) * 1.8,
-    });
+    if (flashGold > 0) {
+      const fg = ctx.createRadialGradient(W * 0.5, H * 0.48, 20, W * 0.5, H * 0.48, W * 0.65);
+      fg.addColorStop(0, `rgba(255, 224, 102, ${(flashGold * 0.24).toFixed(3)})`);
+      fg.addColorStop(1, "rgba(255, 224, 102, 0)");
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, W, H);
+    }
 
-    // Isometric Oak & Emerald Velvet Gaming Table Plinth under the 4x4 card grid!
+    // Isometric Oak & Emerald Velvet Gaming Table Plinth under the 4x4 card grid
     const mid = cardCenter(1.5, 1.5);
     drawIsoShadow(ctx, mid.x, mid.y + 20, stepX * 4.7, stepY * 4.7, 0.28, "16, 42, 22");
     drawIsoPlinthTile(ctx, mid.x, mid.y + 8, stepX * 4.55, stepY * 4.55, 15, "#caa76b", "#9b7438", "#7d5b27", "#f6e4ba");
@@ -329,10 +383,10 @@ export function startIsoMemoriesGame(
         );
 
         if (faceUp && flipScale > 0.28) {
-          drawCardSymbol(ctx, deck[idx].sprite, 0, -stepY * 0.30, stepX * 0.96);
+          drawCardSymbol(ctx, deck[idx].sprite, 0, -stepY * 0.28, stepX * 1.18);
         } else if (!faceUp && flipScale > 0.34) {
-          ctx.fillStyle = "rgba(255,255,255,0.92)";
-          ctx.font = "900 13px 'Instrument Sans', Inter, sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,0.94)";
+          ctx.font = "900 13.5px 'Instrument Sans', Inter, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText("X5", 0, 1);
@@ -341,7 +395,44 @@ export function startIsoMemoriesGame(
       }
     }
 
-    stepAndDrawIsoFX(ctx, particles, rings, floats, dt);
+    // Grounded Plush Mascot standing cleanly on the bottom-right oak floor beside the velvet table
+    const mPose: MascotPose =
+      hurtTimer > 0
+        ? "wince"
+        : cheerTimer > 0
+          ? "cheer"
+          : combo >= 3 || found >= 6
+            ? "heart"
+            : "idle";
+    const mHop =
+      hurtTimer > 0
+        ? 0
+        : cheerTimer > 0
+          ? Math.abs(Math.sin(elapsed * 13)) * 10
+          : Math.sin(elapsed * 2.4) * 2;
+    drawIntegratedMascot(ctx, gender, mPose, W * 0.87, H * 0.80, 108, {
+      hop: mHop,
+      wincePhase: hurtTimer,
+      sparkle: cheerTimer > 0 ? Math.min(1, cheerTimer) : combo >= 3 ? 0.9 : 0,
+      timeSec: elapsed,
+      reactionText: mascotTagTimer > 0 ? mascotTag : undefined,
+      reactionTone: mascotTagTone,
+      canvasWidth: W,
+    });
+
+    if (comboBubbleTimer > 0 && comboBubbleText) {
+      const isGold = comboBubbleText.includes("×3") || comboBubbleText.includes("×4");
+      drawIsoComboBubble(ctx, comboBubbleX, comboBubbleY, comboBubbleText, {
+        bgTop: isGold ? "#fbbf24" : "#3fa535",
+        bgBot: isGold ? "#d97706" : "#1f6e1a",
+        fg: isGold ? "#3b1d02" : "#ffffff",
+        alpha: Math.min(1, comboBubbleTimer * 3),
+        maxW: W,
+      });
+    }
+
+    stepAndDrawIsoFX(ctx, particles, rings, floats, rawDt);
+    ctx.restore();
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
@@ -375,6 +466,11 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
       let score = 0;
       let combo = 1;
       let cheerTimer = 0;
+      let flashGold = 0;
+      let comboBubbleText = "";
+      let comboBubbleX = 0;
+      let comboBubbleY = 0;
+      let comboBubbleTimer = 0;
       let rng = createSeededRng(40444);
       let particles: IsoParticle[] = [];
       let rings: IsoShockRing[] = [];
@@ -440,6 +536,9 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
         score = 0;
         combo = 1;
         cheerTimer = 0;
+        flashGold = 0;
+        comboBubbleText = "";
+        comboBubbleTimer = 0;
         matchFlags = [false, false, false];
         particles = [];
         rings = [];
@@ -449,41 +548,54 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
       const step = (dt: number) => {
         simTime = Math.min(MEM_DURATION, simTime + dt);
         if (cheerTimer > 0) cheerTimer = Math.max(0, cheerTimer - dt);
+        if (flashGold > 0) flashGold = Math.max(0, flashGold - dt * 2.1);
+        if (comboBubbleTimer > 0) comboBubbleTimer = Math.max(0, comboBubbleTimer - dt);
 
         if (!matchFlags[0] && simTime >= 1.40) {
           matchFlags[0] = true;
           score += 40;
           combo = 2;
+          cheerTimer = 0.9;
           for (const i of [0, 5]) {
             const p = cardPos(Math.floor(i / 4), i % 4);
-            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#e30613", 9, 95, rng, true);
+            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#e30613", 10, 105, rng, true);
           }
           const p5 = cardPos(1, 1);
-          spawnIsoFloat(floats, p5.x, p5.y - 16, "+40 ПАРА!", "#ffffff", "#1d5c16", 0.80);
+          spawnIsoFloat(floats, p5.x, p5.y - 16, "+40 ПАРА!", "#ffffff", "#1d5c16", 0.80, { minY: 36, maxY: height - 42 });
         }
         if (!matchFlags[1] && simTime >= 2.48) {
           matchFlags[1] = true;
           score += 80;
           combo = 3;
           cheerTimer = 1.4;
+          flashGold = 0.6;
           for (const i of [1, 7]) {
             const p = cardPos(Math.floor(i / 4), i % 4);
-            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#f59e0b", 12, 115, rng, true);
+            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#f59e0b", 13, 120, rng, true);
           }
           const p1 = cardPos(0, 1);
-          spawnIsoFloat(floats, p1.x + 12, p1.y - 18, "+80 ×2!", "#2d8625", "#ffffff", 0.84);
+          comboBubbleText = "КОМБО ×3!";
+          comboBubbleX = p1.x + 12;
+          comboBubbleY = p1.y - 28;
+          comboBubbleTimer = 1.05;
+          spawnIsoFloat(floats, p1.x + 12, p1.y - 18, "+80 ×2!", "#2d8625", "#ffffff", 0.84, { minY: 36, maxY: height - 42 });
         }
         if (!matchFlags[2] && simTime >= 3.58) {
           matchFlags[2] = true;
           score += 120;
           combo = 4;
           cheerTimer = 1.8;
+          flashGold = 0.85;
           for (const i of [2, 4]) {
             const p = cardPos(Math.floor(i / 4), i % 4);
-            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#3fa535", 14, 125, rng, true);
+            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#3fa535", 15, 130, rng, true);
           }
           const p2 = cardPos(0, 2);
-          spawnIsoFloat(floats, p2.x, p2.y - 18, "КОМБО ×4!", "#f59e0b", "#ffffff", 0.84);
+          comboBubbleText = "КОМБО ×4!";
+          comboBubbleX = p2.x;
+          comboBubbleY = p2.y - 32;
+          comboBubbleTimer = 1.85;
+          spawnIsoFloat(floats, p2.x, p2.y - 18, "+120 ×4!", "#f59e0b", "#ffffff", 0.84, { minY: 36, maxY: height - 42 });
         }
 
         stepIsoFXOnly(particles, rings, floats, dt);
@@ -493,13 +605,26 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
         if (destroyed) return;
         const onReady = () => { if (!playing && !destroyed) render(); };
         drawCachedBackdrop(ctx, "velvetCard", width, height, 0.5, 0.52, "#e5f2e8", onReady);
-        drawWindowSunbeams(ctx, width, height, simTime, 0.70);
+        drawWindowSunbeams(ctx, width, height, simTime, 0.72);
 
-        const pose = combo >= 4 && cheerTimer <= 0 ? "heart" : cheerTimer > 0 ? "cheer" : "idle";
-        const hop = cheerTimer > 0 ? Math.abs(Math.sin(simTime * 13)) * 7 : Math.sin(simTime * 2.4) * 1.8;
-        drawIntegratedMascot(ctx, mountCtx.getGender(), pose, width * 0.145, height * 0.48, Math.min(82, height * 0.45), {
+        if (flashGold > 0) {
+          const fg = ctx.createRadialGradient(width * 0.5, height * 0.5, 12, width * 0.5, height * 0.5, width * 0.6);
+          fg.addColorStop(0, `rgba(255, 224, 102, ${(flashGold * 0.24).toFixed(3)})`);
+          fg.addColorStop(1, "rgba(255, 224, 102, 0)");
+          ctx.fillStyle = fg;
+          ctx.fillRect(0, 0, width, height);
+        }
+
+        const pose: MascotPose = combo >= 4 && cheerTimer <= 0 ? "heart" : cheerTimer > 0 ? "cheer" : "idle";
+        const hop = cheerTimer > 0 ? Math.abs(Math.sin(simTime * 13)) * 8 : Math.sin(simTime * 2.4) * 1.8;
+        drawIntegratedMascot(ctx, mountCtx.getGender(), pose, width * 0.145, height * 0.50, Math.min(82, height * 0.45), {
           flipX: true,
           hop,
+          sparkle: cheerTimer > 0 ? 0.85 : combo >= 4 ? 0.9 : 0,
+          timeSec: simTime,
+          reactionText: combo >= 4 ? "×4!" : combo >= 2 && cheerTimer > 0 ? "Пара!" : undefined,
+          reactionTone: combo >= 4 ? "gold" : "green",
+          canvasWidth: width,
           onReady,
         });
 
@@ -531,16 +656,28 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
             );
 
             if (faceUp && flipScale > 0.28) {
-              drawIsoItem(ctx, DECK[idx], 0, -p.ry * 0.36, p.rx * 1.15, { onReady });
+              drawIsoItem(ctx, DECK[idx], 0, -p.ry * 0.34, p.rx * 1.38, { outline: "soft", onReady });
             } else if (!faceUp && flipScale > 0.32) {
-              ctx.fillStyle = "rgba(255,255,255,0.92)";
-              ctx.font = "900 10px 'Instrument Sans', Inter, sans-serif";
+              ctx.fillStyle = "rgba(255,255,255,0.94)";
+              ctx.font = "900 10.5px 'Instrument Sans', Inter, sans-serif";
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
               ctx.fillText("X5", 0, 1);
             }
             ctx.restore();
           }
+        }
+
+        if (comboBubbleTimer > 0 && comboBubbleText) {
+          const isGold = comboBubbleText.includes("×4");
+          drawIsoComboBubble(ctx, comboBubbleX, comboBubbleY, comboBubbleText, {
+            bgTop: isGold ? "#fbbf24" : "#3fa535",
+            bgBot: isGold ? "#d97706" : "#1f6e1a",
+            fg: isGold ? "#3b1d02" : "#ffffff",
+            alpha: Math.min(1, comboBubbleTimer * 3),
+            maxW: width,
+            compact: true,
+          });
         }
 
         stepAndDrawIsoFX(ctx, particles, rings, floats, 0);
@@ -551,7 +688,7 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
             width - 10,
             height - 30,
             `×${combo} · ${score}`,
-            combo >= 4 ? "rgba(245, 158, 11, 0.96)" : "rgba(255, 255, 255, 0.94)",
+            combo >= 4 ? "rgba(245, 158, 11, 0.96)" : "rgba(255, 255, 255, 0.95)",
             combo >= 4 ? "#ffffff" : "#1d5c16",
           );
         }

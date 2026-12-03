@@ -2,36 +2,18 @@
    Uses Cycles-rendered isometric 3D WebP sprites & dioramas, Web Audio SFX, and tactile studio physics */
 import { X5Sprites } from "./sprites";
 import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
+import { FOOD_ATLAS_CSS_POS } from "./isoAssets";
 import { startIsoBasketGame } from "./isoBasketDiorama";
 import { startIsoFlappyGame } from "./isoFlappyDiorama";
 import { startIsoMatch3Game } from "./isoMatch3Diorama";
 import { startIsoMemoriesGame } from "./isoMemoriesDiorama";
 import { renderCertInteractiveTable } from "./isoTabletopPreviews";
 
-const ISO_SPRITE_POS = {
-  mandarin: "0% 0%",
-  milk: "33.333% 0%",
-  chicken: "66.666% 0%",
-  cheese: "100% 0%",
-  tea: "0% 33.333%",
-  cake: "33.333% 33.333%",
-  gift: "66.666% 33.333%",
-  apple: "100% 33.333%",
-  salad: "0% 66.666%",
-  bad: "33.333% 66.666%",
-  magnet: "66.666% 66.666%",
-  chizhik: "100% 66.666%",
-  badge5ka: "0% 100%",
-  badgePerek: "33.333% 100%",
-  badgeFund: "66.666% 100%",
-  specialGold: "100% 100%",
-};
-
 function renderIsoArt(key) {
   if (key === "basketIcon") {
     return `<span class="iso-basket-sprite" aria-hidden="true"></span>`;
   }
-  const pos = ISO_SPRITE_POS[key];
+  const pos = FOOD_ATLAS_CSS_POS[key];
   if (pos) {
     return `<span class="iso-sprite" style="background-position:${pos}" aria-hidden="true"></span>`;
   }
@@ -143,6 +125,8 @@ function startCertificateGame(root, ctxInfo) {
   let pickedIds = new Set();
   let timeLeft = 50;
   let timer = null;
+  let lastActionLabel = "";
+  let cleanupTable = null;
 
   const priceOf = (p) => Math.round(p.basePrice * (region.priceIndex || 1) * (useCard ? 0.95 : 1));
   const isAllowed = (p) => {
@@ -217,14 +201,17 @@ function startCertificateGame(root, ctxInfo) {
       tableVisual.appendChild(certCanvas);
     }
     const ready = hasHot && hasBase && hasTreat && total <= scenario.budget;
-    renderCertInteractiveTable(
+    cleanupTable = renderCertInteractiveTable(
       certCanvas,
       picked.map((p) => X5Sprites.productSpriteKey(p)),
       ctxInfo.gender || "male",
       ready,
       `${region.name} (${idxStr})`,
       total > 0 ? `${total} / ${scenario.budget} ₽${useCard ? " · −5%" : ""}` : "",
+      total > scenario.budget,
+      lastActionLabel,
     );
+    lastActionLabel = "";
 
     mission.innerHTML = `
       <div class="cert-controls">
@@ -278,8 +265,16 @@ function startCertificateGame(root, ctxInfo) {
     gridEl.querySelectorAll("[data-pid]").forEach((btn) => {
       btn.onclick = () => {
         const pid = btn.getAttribute("data-pid");
-        if (pickedIds.has(pid)) { pickedIds.delete(pid); sfx.click(); }
-        else { pickedIds.add(pid); sfx.scan(); }
+        const prod = products.find((item) => item.id === pid);
+        if (pickedIds.has(pid)) {
+          pickedIds.delete(pid);
+          lastActionLabel = "";
+          sfx.click();
+        } else {
+          pickedIds.add(pid);
+          lastActionLabel = prod ? `+${priceOf(prod)} ₽${useCard ? " · −5%" : ""}` : "+блюдо";
+          sfx.scan();
+        }
         render();
       };
     });
@@ -301,7 +296,10 @@ function startCertificateGame(root, ctxInfo) {
     }
   }, 1000);
 
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    if (cleanupTable) cleanupTable();
+  };
 }
 
 /* ==================== 4. ПАРЫ ДОБРА X5 (ISOMETRIC VELVET DIORAMA MEMORIES) ==================== */
