@@ -1,8 +1,11 @@
 import { X5Sprites } from "../game/sprites";
 import { X5GamesEngine } from "../game/gamesEngine.js";
 import { apiClient } from "../core/transport";
+import { parsePreviewVariant } from "../game/previews/types";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import { attachSlidingPill, initX5Shell } from "../game/shell";
+
+const activePreviewVariant = parsePreviewVariant(window.location.search);
 
 let gender = "male";
 let x5State: any = { cleanliness: 100, satiety: 64, x5Points: 2400 };
@@ -23,6 +26,8 @@ let newsFilter: "all" | "voted" = "all";
 function hydrateCovers() {
   if (!X5Sprites) return;
   document.querySelectorAll<HTMLElement>("[data-cover]").forEach((cover) => {
+    // Пилот: если включён ?preview=a|b|c, на карточке «Корзина доброты» плоские иконки заменяются живым canvas-превью
+    if (activePreviewVariant && cover.closest('.game-card[data-play="basket"]')) return;
     if (cover.querySelector(".cover-tile")) return;
     const keys = (cover.getAttribute("data-cover") || "").split(",").filter(Boolean);
     const isAqua = cover.getAttribute("data-aqua") === "1";
@@ -36,6 +41,15 @@ function hydrateCovers() {
 }
 window.addEventListener("DOMContentLoaded", hydrateCovers);
 setTimeout(hydrateCovers, 50);
+
+// Ленивая загрузка пилотного модуля превью ТОЛЬКО когда передан ?preview=a|b|c
+if (activePreviewVariant) {
+  import("../game/previews/index")
+    .then(({ mountPilotGamePreviews }) => {
+      mountPilotGamePreviews(activePreviewVariant);
+    })
+    .catch(() => {});
+}
 
 const speechEl = byId("speech-bubble");
 const viewGames = byId("view-games");

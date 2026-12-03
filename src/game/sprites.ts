@@ -245,16 +245,18 @@ const SVG_DEFS: Record<string, string> = {
   const imageCache: Record<string, HTMLImageElement> = {};
   const readyPromises: Promise<HTMLImageElement | null>[] = [];
 
-  for (const [key, svg] of Object.entries(SVG_DEFS)) {
-    const img = new Image();
-    const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-    const p = new Promise<HTMLImageElement | null>((resolve) => {
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null);
-    });
-    img.src = url;
-    imageCache[key] = img;
-    readyPromises.push(p);
+  if (typeof Image !== "undefined") {
+    for (const [key, svg] of Object.entries(SVG_DEFS)) {
+      const img = new Image();
+      const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      const p = new Promise<HTMLImageElement | null>((resolve) => {
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+      });
+      img.src = url;
+      imageCache[key] = img;
+      readyPromises.push(p);
+    }
   }
 
   export function productSpriteKey(product?: { id?: string; tags?: string[] } | null): string {

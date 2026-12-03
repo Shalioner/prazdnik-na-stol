@@ -255,6 +255,21 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
   }
 
   /* ==================== 1. КОРЗИНА ДОБРОТЫ (X5 ARCADE CATCHER) ==================== */
+  export const BASKET_GOOD_ITEMS = [
+    { sprite: "mandarin", id: "apples", name: "Мандарины и яблоки X5", color: "#ff8c1a", pts: 15 },
+    { sprite: "milk", id: "cream", name: "Молоко «Станция Молочная»", color: "#0284c7", pts: 16 },
+    { sprite: "chicken", id: "chicken", name: "Филе куриной грудки", color: "#d97724", pts: 18 },
+    { sprite: "cheese", id: "tvorog", name: "Сыр и творог X5", color: "#f59e0b", pts: 15 },
+    { sprite: "tea", id: "flour", name: "Чай и выпечка к столу", color: "#4d9d22", pts: 16 },
+    { sprite: "cake", id: "apples", name: "Праздничный десерт", color: "#e30613", pts: 20 },
+  ];
+
+  export function computeBasketComboMultiplier(combo) {
+    return combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
+  }
+
+  export { drawStudioOrb };
+
   function startBasketGame(root, ctxInfo) {
     const W = 440, H = 560;
     const hud = document.createElement("div");
@@ -264,14 +279,7 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
     const ctx = setupRetinaCanvas(canvas, W, H);
     root.append(hud, canvas);
 
-    const GOOD = [
-      { sprite: "mandarin", id: "apples", name: "Мандарины и яблоки X5", color: "#ff8c1a", pts: 15 },
-      { sprite: "milk", id: "cream", name: "Молоко «Станция Молочная»", color: "#0284c7", pts: 16 },
-      { sprite: "chicken", id: "chicken", name: "Филе куриной грудки", color: "#d97724", pts: 18 },
-      { sprite: "cheese", id: "tvorog", name: "Сыр и творог X5", color: "#f59e0b", pts: 15 },
-      { sprite: "tea", id: "flour", name: "Чай и выпечка к столу", color: "#4d9d22", pts: 16 },
-      { sprite: "cake", id: "apples", name: "Праздничный десерт", color: "#e30613", pts: 20 },
-    ];
+    const GOOD = BASKET_GOOD_ITEMS;
 
     let bx = W / 2, prevBx = W / 2, targetBx = W / 2;
     let score = 0, lives = 3, timeLeft = 35, combo = 0, maxCombo = 0;

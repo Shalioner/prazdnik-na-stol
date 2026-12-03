@@ -1,3 +1,22 @@
+export interface BasketGoodItem {
+  sprite: string;
+  id: string;
+  name: string;
+  color: string;
+  pts: number;
+}
+
+export const BASKET_GOOD_ITEMS: BasketGoodItem[];
+export function computeBasketComboMultiplier(combo: number): number;
+export function drawStudioOrb(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  c1: string,
+  c2: string,
+): void;
+
 export interface X5GameContext {
   gender?: string;
   regionsData?: unknown;
