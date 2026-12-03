@@ -1,11 +1,14 @@
 import { X5Sprites } from "../game/sprites";
 import { X5GamesEngine } from "../game/gamesEngine.js";
+import { X5PreviewRegistry } from "../game/previewRegistry";
+import { createBasketPreviewEntry } from "../game/isoBasketDiorama";
+import { createFlappyPreviewEntry } from "../game/isoFlappyDiorama";
+import { createMatch3PreviewEntry } from "../game/isoMatch3Diorama";
+import { createMemoriesPreviewEntry } from "../game/isoMemoriesDiorama";
+import { createCertificatePreviewEntry } from "../game/isoTabletopPreviews";
 import { apiClient } from "../core/transport";
-import { parsePreviewVariant } from "../game/previews/types";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import { attachSlidingPill, initX5Shell } from "../game/shell";
-
-const activePreviewVariant = parsePreviewVariant(window.location.search);
 
 let gender = "male";
 let x5State: any = { cleanliness: 100, satiety: 64, x5Points: 2400 };
@@ -22,33 +25,26 @@ let sliceRanges: any[] = [];
 let activeModalCityId: any = null;
 let newsFilter: "all" | "voted" = "all";
 
-// Hydrate cover tiles once X5Sprites is ready
-function hydrateCovers() {
-  if (!X5Sprites) return;
-  document.querySelectorAll<HTMLElement>("[data-cover]").forEach((cover) => {
-    // Пилот: если включён ?preview=a|b|c, на карточке «Корзина доброты» плоские иконки заменяются живым canvas-превью
-    if (activePreviewVariant && cover.closest('.game-card[data-play="basket"]')) return;
-    if (cover.querySelector(".cover-tile")) return;
-    const keys = (cover.getAttribute("data-cover") || "").split(",").filter(Boolean);
-    const isAqua = cover.getAttribute("data-aqua") === "1";
-    keys.forEach((k: any, idx: any) => {
-      const tile = document.createElement("div");
-      tile.className = "cover-tile" + (isAqua && idx !== 2 ? " aqua" : "");
-      tile.innerHTML = X5Sprites.svg(k);
-      cover.appendChild(tile);
-    });
+// Register all 5 live isometric diorama previews (any future game plugs in with 1 register call!)
+X5PreviewRegistry
+  .register(createBasketPreviewEntry())
+  .register(createMatch3PreviewEntry())
+  .register(createCertificatePreviewEntry())
+  .register(createMemoriesPreviewEntry())
+  .register(createFlappyPreviewEntry());
+
+let previewsAttached = false;
+function mountCardPreviews() {
+  if (previewsAttached) return;
+  previewsAttached = true;
+  X5PreviewRegistry.attachAll(document, {
+    getGender: () => (gender === "female" ? "female" : "male"),
   });
 }
-window.addEventListener("DOMContentLoaded", hydrateCovers);
-setTimeout(hydrateCovers, 50);
-
-// Ленивая загрузка пилотного модуля превью ТОЛЬКО когда передан ?preview=a|b|c
-if (activePreviewVariant) {
-  import("../game/previews/index")
-    .then(({ mountPilotGamePreviews }) => {
-      mountPilotGamePreviews(activePreviewVariant);
-    })
-    .catch(() => {});
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", mountCardPreviews);
+} else {
+  mountCardPreviews();
 }
 
 const speechEl = byId("speech-bubble");
@@ -516,6 +512,7 @@ function closeStage() {
   stageBox.classList.remove("wide");
   stageBox.removeAttribute("data-theme");
   stageBody.innerHTML = "";
+  X5PreviewRegistry.resumeAll();
 }
 byId("stage-close").onclick = closeStage;
 stageBackdrop.addEventListener("click", (e: any) => { if (e.target === stageBackdrop) closeStage(); });
@@ -562,6 +559,7 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
 
 function launchGame(gameId: any) {
   if (cleanupGame) { try { cleanupGame(); } catch {} cleanupGame = null; }
+  X5PreviewRegistry.pauseAll();
   X5GamesEngine?.sfx?.click();
   stageBox.classList.toggle("wide", gameId === "certificate");
   stageBox.setAttribute("data-theme", gameId);
@@ -577,9 +575,9 @@ document.querySelectorAll<HTMLElement>("[data-play]").forEach((el) => {
 
 const shell = await initX5Shell({
   activePage: "games",
-  onGenderChange: (g) => { gender = g; renderPersonalLeaderboard(); },
+  onGenderChange: (g) => { gender = g; renderPersonalLeaderboard(); X5PreviewRegistry.refreshGender(); },
   onRegionChange: () => loadCityLeaderboard(),
-  onStateSync: (st) => { gender = st.gender; x5State = st.x5; renderPersonalLeaderboard(); },
+  onStateSync: (st) => { gender = st.gender; x5State = st.x5; renderPersonalLeaderboard(); X5PreviewRegistry.refreshGender(); },
 });
 
 byId("btn-open-region-modal").onclick = () => shell.openProfile();

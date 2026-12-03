@@ -262,12 +262,15 @@ const SVG_DEFS: Record<string, string> = {
   export function productSpriteKey(product?: { id?: string; tags?: string[] } | null): string {
     const id = String(product?.id || "");
     const tags = product?.tags || [];
-    if (id.includes("mandarin") || id.includes("orange") || id.includes("apple")) return id.includes("apple") ? "apple" : "mandarin";
-    if (id.includes("chicken") || id.includes("turkey") || id.includes("meat") || id.includes("fish")) return "chicken";
-    if (id.includes("milk") || id.includes("kefir") || id.includes("cream") || id.includes("butter")) return "milk";
+    if (id.includes("mandarin") || id.includes("tangerin") || id.includes("orange")) return "mandarin";
+    if (id.includes("apple")) return "apple";
+    if (id.includes("bread") || id.includes("buckwheat")) return "bread";
+    if (id.includes("sweet")) return "gift";
+    if (id.includes("cake") || id.includes("cookie") || id.includes("chocolate") || id.includes("zephyr")) return "cake";
+    if (id.includes("chicken") || id.includes("turkey") || id.includes("meat") || id.includes("fish") || id.includes("sausage") || id.includes("herring")) return "chicken";
+    if (id.includes("milk") || id.includes("kefir") || id.includes("cream") || id.includes("butter") || id.includes("oil")) return "milk";
     if (id.includes("cheese") || id.includes("tvorog") || id.includes("egg")) return "cheese";
     if (id.includes("tea") || id.includes("coffee") || id.includes("juice")) return "tea";
-    if (id.includes("sweet") || id.includes("cake") || id.includes("cookie") || id.includes("chocolate")) return "cake";
     if (tags.includes("salad") || tags.includes("base")) return "salad";
     if (tags.includes("hot") || tags.includes("protein")) return "chicken";
     if (tags.includes("fruit")) return "mandarin";

@@ -35,6 +35,7 @@ export const X5GamesEngine: {
     muted: boolean;
     setMuted(v: boolean): void;
     click(): void;
+    flap(): void;
     pickup(combo?: number): void;
     powerup(): void;
     scan(): void;
