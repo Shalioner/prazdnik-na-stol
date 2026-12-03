@@ -1240,64 +1240,122 @@ def build_velvet_diorama():
 
 
 def build_aisle_diorama():
-    """Bright Sky-Lit X5 Market Aisle Diorama (for Flappy game & card)."""
-    m_wall = make_mat("AWall", (0.90, 0.97, 0.94), roughness=0.52)
-    m_mint = make_mat("AMint", (0.80, 0.94, 0.86), roughness=0.32, coat=0.28)
-    m_oak = make_wood_mat("AOak", (0.88, 0.74, 0.54), (0.78, 0.62, 0.42), scale=4.5, rough=0.36)
-    m_oak_d = make_wood_mat("AOakD", (0.64, 0.46, 0.28), (0.54, 0.38, 0.22), scale=6.0, rough=0.40)
-    m_x5 = make_mat("AX5", (0.16, 0.62, 0.14), roughness=0.20, coat=0.55)
-    m_red = make_mat("ARed", (0.88, 0.06, 0.14), roughness=0.20, coat=0.55)
-    m_white = make_mat("AWhite", (0.98, 0.99, 0.98), roughness=0.18, coat=0.50)
-    m_sky = make_mat("ASky", (0.84, 0.96, 1.0), roughness=0.1, emission=(0.86, 0.96, 1.0), emission_strength=2.3)
-    m_bg = make_mat("ABg", (0.88, 0.96, 0.94), roughness=0.9)
+    """Seamlessly Tileable 2.5D Sunlit X5 Supermarket Aisle Panorama (for Flappy game & card)."""
+    PERIOD = 8.4
+    m_wall_top = make_mat("AWallTop", (0.94, 0.97, 0.93), roughness=0.55)
+    m_wall_bot = make_mat("AWallBot", (0.81, 0.92, 0.84), roughness=0.48)
+    m_oak = make_wood_mat("AOak", (0.86, 0.68, 0.45), (0.74, 0.55, 0.34), scale=4.5, rough=0.35)
+    m_oak_d = make_wood_mat("AOakD", (0.64, 0.45, 0.27), (0.52, 0.35, 0.19), scale=6.0, rough=0.40)
+    m_x5 = make_mat("AX5", (0.16, 0.60, 0.16), roughness=0.22, coat=0.55)
+    m_red = make_mat("ARed", (0.86, 0.10, 0.18), roughness=0.22, coat=0.55)
+    m_mint = make_mat("AMint", (0.66, 0.88, 0.74), roughness=0.28, coat=0.35)
+    m_gold = make_mat("AGold", (0.98, 0.78, 0.18), roughness=0.22, metallic=0.35, coat=0.55)
+    m_white = make_mat("AWhite", (0.98, 0.99, 0.97), roughness=0.20, coat=0.45)
+    m_tile_a = make_mat("ATileA", (0.96, 0.97, 0.94), roughness=0.25, coat=0.40)
+    m_tile_b = make_mat("ATileB", (0.89, 0.95, 0.90), roughness=0.28, coat=0.35)
+    m_sky = make_mat("ASky", (0.94, 0.99, 0.96), roughness=0.1, emission=(0.98, 0.98, 0.90), emission_strength=2.5)
+    m_bulb = make_mat("ABulb", (1.0, 0.94, 0.72), roughness=0.1, emission=(1.0, 0.92, 0.66), emission_strength=4.5)
 
-    add_box("AGround", (32, 32, 0.1), loc=(0, 0, -0.56), mat=m_bg, bevel=0.0)
-    W, D = 5.6, 5.2
-    add_box("ABase", (W + 0.2, D + 0.2, 0.40), loc=(0, 0, -0.22), mat=m_oak_d, bevel=0.07)
-    for ix in range(6):
-        for iy in range(6):
-            tx = -W / 2 + (ix + 0.5) * (W / 6)
-            ty = -D / 2 + (iy + 0.5) * (D / 6)
-            add_box(f"FT{ix}_{iy}", (W / 6 - 0.025, D / 6 - 0.025, 0.08), loc=(tx, ty, 0.01), mat=m_white if (ix + iy) % 2 == 0 else m_mint, bevel=0.015)
+    # Continuous back wall & tiled 2.5D supermarket floor across 3 periods for seamless GI & shadows
+    add_box("ABackWallTop", (PERIOD * 3.4, 0.24, 3.6), loc=(0, 2.45, 3.05), mat=m_wall_top, bevel=0.0)
+    add_box("ABackWallBot", (PERIOD * 3.4, 0.26, 1.35), loc=(0, 2.42, 0.66), mat=m_wall_bot, bevel=0.0)
+    add_box("AWainRail", (PERIOD * 3.4, 0.30, 0.12), loc=(0, 2.38, 1.32), mat=m_oak, bevel=0.02)
+    add_box("ACeilBeam", (PERIOD * 3.4, 1.2, 0.35), loc=(0, 1.6, 4.35), mat=m_oak, bevel=0.03)
+    add_box("AFloorBase", (PERIOD * 3.4, 5.2, 0.20), loc=(0, 0.2, -0.12), mat=m_oak_d, bevel=0.0)
 
-    wall_h, wt = 3.15, 0.22
-    lx = -W / 2 - wt / 2 + 0.06
-    ry = D / 2 + wt / 2 - 0.06
-    add_box("ALWall", (wt, D + 0.16, wall_h), loc=(lx, 0, wall_h / 2), mat=m_wall, bevel=0.03)
-    add_box("ARWall", (W + 0.22, wt, wall_h), loc=(0, ry, wall_h / 2), mat=m_wall, bevel=0.03)
-    for k in (-1.2, 0.9):
-        add_box(f"Sky{k}", (0.08, 1.55, 0.85), loc=(lx + 0.10, k, 2.25), mat=m_sky, bevel=0.02)
-        add_box(f"SkyF{k}", (0.14, 1.68, 0.08), loc=(lx + 0.12, k, 1.80), mat=m_white, bevel=0.015)
+    # Subtle checkerboard floor tiles (6 tiles per period horizontally -> exact repeat!)
+    tile_w = PERIOD / 6.0
+    for ox in (-PERIOD, 0.0, PERIOD):
+        for ix in range(6):
+            tx = ox - PERIOD / 2 + (ix + 0.5) * tile_w
+            for iy in range(4):
+                ty = -1.35 + iy * 1.15
+                add_box(
+                    f"AFT_{ox}_{ix}_{iy}",
+                    (tile_w - 0.03, 1.11, 0.06),
+                    loc=(tx, ty, 0.0),
+                    mat=m_tile_a if (ix + iy) % 2 == 0 else m_tile_b,
+                    bevel=0.012,
+                )
 
-    for idx_r, rx in enumerate((-1.45, 0.15, 1.75)):
-        add_box(f"RackBack{idx_r}", (1.32, 0.10, 1.88), loc=(rx, ry - 0.22, 0.96), mat=m_oak, bevel=0.025)
-        add_box(f"RackSL{idx_r}", (0.09, 0.68, 1.88), loc=(rx - 0.62, ry - 0.52, 0.96), mat=m_oak, bevel=0.02)
-        add_box(f"RackSR{idx_r}", (0.09, 0.68, 1.88), loc=(rx + 0.62, ry - 0.52, 0.96), mat=m_oak, bevel=0.02)
-        add_box(f"RackTop{idx_r}", (1.42, 0.82, 0.24), loc=(rx, ry - 0.52, 2.00), mat=m_x5 if idx_r != 1 else m_red, bevel=0.04)
-        add_box(f"RackBadge{idx_r}", (0.56, 0.06, 0.13), loc=(rx, ry - 0.93, 2.00), mat=m_white, bevel=0.02)
-        for tz in (0.20, 0.80, 1.38):
-            add_box(f"RShelf{idx_r}_{tz}", (1.26, 0.72, 0.08), loc=(rx, ry - 0.54, tz), mat=m_white, bevel=0.015)
-            for k, cx in enumerate((-0.36, 0.0, 0.36)):
-                cols = [(0.98, 0.44, 0.03), (0.14, 0.62, 0.12), (0.98, 0.76, 0.06), (0.08, 0.48, 0.90), (0.90, 0.08, 0.16)]
-                cmat = make_mat(f"AM{idx_r}_{tz}_{k}", cols[(idx_r * 3 + k + int(tz * 2)) % len(cols)], roughness=0.22, coat=0.52)
-                if (idx_r + k) % 2 == 0:
-                    add_sphere(f"RProd{idx_r}_{tz}_{k}", 0.145, loc=(rx + cx, ry - 0.56, tz + 0.18), mat=cmat)
-                else:
-                    add_box(f"RBox{idx_r}_{tz}_{k}", (0.24, 0.24, 0.30), loc=(rx + cx, ry - 0.56, tz + 0.20), mat=cmat, bevel=0.03)
+    # Green market runner stripe along the aisle floor
+    add_box("AAisleLine", (PERIOD * 3.4, 0.22, 0.04), loc=(0, -0.25, 0.02), mat=m_x5, bevel=0.008)
 
-    add_box("AisleRunner", (3.6, 1.4, 0.03), loc=(0.0, -0.88, 0.06), mat=m_x5, bevel=0.015)
-    add_box("AisleRunnerIn", (3.4, 1.2, 0.035), loc=(0.0, -0.88, 0.065), mat=m_mint, bevel=0.012)
+    # Periodic supermarket shelves, clerestory windows & hanging X5 pendant lamps
+    prod_cols = [
+        (0.98, 0.48, 0.06),  # Mandarin
+        (0.18, 0.66, 0.18),  # Fresh green
+        (0.98, 0.78, 0.12),  # Cheese/Gold
+        (0.16, 0.56, 0.90),  # Milk blue
+        (0.90, 0.14, 0.24),  # Apple/Berry red
+        (0.94, 0.68, 0.34),  # Bakery bread
+    ]
+    prod_mats = [make_mat(f"APMat{i}", c, roughness=0.22, coat=0.55) for i, c in enumerate(prod_cols)]
+    bay_tops = [m_x5, m_red, m_mint]
 
-    setup_studio_world((0.88, 0.97, 0.94), strength=0.38)
+    for rep_i, ox in enumerate((-PERIOD, 0.0, PERIOD)):
+        # Two sunlit clerestory windows per period
+        for wx in (-2.1, 2.1):
+            cx = ox + wx
+            add_box(f"AWin_{rep_i}_{wx}", (3.1, 0.12, 1.02), loc=(cx, 2.34, 3.42), mat=m_sky, bevel=0.03)
+            add_box(f"AWinSill_{rep_i}_{wx}", (3.26, 0.20, 0.10), loc=(cx, 2.30, 2.90), mat=m_white, bevel=0.02)
+            add_box(f"AWinTop_{rep_i}_{wx}", (3.26, 0.20, 0.10), loc=(cx, 2.30, 3.94), mat=m_white, bevel=0.02)
+            add_box(f"AWinMul_{rep_i}_{wx}", (0.10, 0.18, 1.06), loc=(cx, 2.31, 3.42), mat=m_white, bevel=0.015)
+
+        # Two cozy hanging X5 emerald pendant lamps per period
+        for lx in (-2.1, 2.1):
+            cx = ox + lx
+            add_cyl(f"ACord_{rep_i}_{lx}", 0.025, 0.78, loc=(cx, 1.15, 3.85), mat=m_oak_d, verts=12, bevel=0.0)
+            add_cyl(f"AShade_{rep_i}_{lx}", 0.34, 0.24, loc=(cx, 1.15, 3.42), mat=m_x5, verts=28, bevel=0.06)
+            add_sphere(f"ABulb_{rep_i}_{lx}", 0.14, loc=(cx, 1.15, 3.27), mat=m_bulb)
+
+        # Three stocked background grocery gondola bays per period
+        for b_idx, bx in enumerate((-2.8, 0.0, 2.8)):
+            cx = ox + bx
+            bw = 2.42
+            add_box(f"ABayBack_{rep_i}_{b_idx}", (bw, 0.12, 2.38), loc=(cx, 2.18, 1.24), mat=m_oak, bevel=0.03)
+            add_box(f"ABaySL_{rep_i}_{b_idx}", (0.10, 0.74, 2.38), loc=(cx - bw / 2 + 0.05, 1.84, 1.24), mat=m_oak, bevel=0.025)
+            add_box(f"ABaySR_{rep_i}_{b_idx}", (0.10, 0.74, 2.38), loc=(cx + bw / 2 - 0.05, 1.84, 1.24), mat=m_oak, bevel=0.025)
+            add_box(f"ABayBase_{rep_i}_{b_idx}", (bw + 0.06, 0.84, 0.18), loc=(cx, 1.82, 0.12), mat=m_oak_d, bevel=0.03)
+            # Colorful rounded header canopy with clean white price bar
+            add_box(f"ABayTop_{rep_i}_{b_idx}", (bw + 0.12, 0.88, 0.30), loc=(cx, 1.82, 2.52), mat=bay_tops[b_idx], bevel=0.06)
+            add_box(f"ABaySign_{rep_i}_{b_idx}", (0.84, 0.08, 0.15), loc=(cx, 1.37, 2.52), mat=m_white, bevel=0.025)
+
+            for s_idx, sz in enumerate((0.42, 1.06, 1.70)):
+                add_box(f"AShelf_{rep_i}_{b_idx}_{s_idx}", (bw - 0.16, 0.68, 0.07), loc=(cx, 1.82, sz), mat=m_white, bevel=0.015)
+                for k in range(5):
+                    px = cx - 0.84 + k * 0.42
+                    pm = prod_mats[(b_idx * 3 + s_idx * 2 + k) % len(prod_mats)]
+                    shape = (b_idx + s_idx + k) % 3
+                    if shape == 0:
+                        add_sphere(f"AProd_{rep_i}_{b_idx}_{s_idx}_{k}", 0.155, loc=(px, 1.78, sz + 0.18), mat=pm, seg=20, ring=12)
+                    elif shape == 1:
+                        add_cyl(f"AJar_{rep_i}_{b_idx}_{s_idx}_{k}", 0.125, 0.34, loc=(px, 1.78, sz + 0.20), mat=pm, verts=18, bevel=0.03)
+                    else:
+                        add_box(f"ABox_{rep_i}_{b_idx}_{s_idx}_{k}", (0.28, 0.24, 0.34), loc=(px, 1.78, sz + 0.20), mat=pm, bevel=0.035)
+
+        # Periodic soft top-front area light so lighting tiles seamlessly
+        add_area_light(f"ATop_{rep_i}", (ox, -4.0, 5.8), (ox, 1.2, 1.5), 320, 6.2, (0.98, 0.99, 1.0))
+
+    setup_studio_world((0.92, 0.97, 0.94), strength=0.45)
     sun_d = bpy.data.lights.new("ASun", type="SUN")
-    sun_d.energy = 4.8
-    sun_d.color = (1.0, 0.95, 0.84)
-    sun_d.angle = math.radians(3.2)
+    sun_d.energy = 3.8
+    sun_d.color = (1.0, 0.95, 0.82)
+    sun_d.angle = math.radians(4.0)
     sun_o = bpy.data.objects.new("ASun", sun_d)
     bpy.context.collection.objects.link(sun_o)
-    sun_o.rotation_euler = (math.radians(46), math.radians(-14), math.radians(-55))
-    add_area_light("ATop", (2.2, -3.4, 6.2), (0, 0, 0.7), 360, 5.8, (0.94, 0.99, 1.0))
-    setup_iso_camera(target=(0.08, -0.05, 0.95), ortho_scale=8.65)
+    sun_o.rotation_euler = (math.radians(42), math.radians(-18), math.radians(-24))
+
+    # Straight orthographic 2.5D side-view camera (exact horizontal period = 8.4 -> seamless scroll!)
+    cam_d = bpy.data.cameras.new("AisleCam")
+    cam_d.type = "ORTHO"
+    cam_d.ortho_scale = PERIOD
+    cam_o = bpy.data.objects.new("AisleCam", cam_d)
+    bpy.context.collection.objects.link(cam_o)
+    cam_o.location = (0.0, -14.0, 2.85)
+    direction = Vector((0.0, 0.0, 2.05)) - cam_o.location
+    cam_o.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.camera = cam_o
 
 
 # ==================== RENDER ORCHESTRATION ====================
@@ -1394,16 +1452,18 @@ print("Saved", {out_webp!r}, f"{{os.path.getsize({out_webp!r}) / 1024:.1f}} KB")
     )
 
 
-def render_dioramas():
+def render_dioramas(only=None):
     jobs = [
         ("diorama-shop.webp", 760, 960, 32, lambda: build_shop_diorama(card_mode=False), 82),
         ("diorama-shop-card.webp", 640, 360, 32, lambda: build_shop_diorama(card_mode=True), 82),
         ("diorama-match3.webp", 640, 360, 32, build_match3_diorama, 82),
         ("diorama-kitchen.webp", 640, 360, 32, build_kitchen_diorama, 82),
         ("diorama-velvet.webp", 640, 360, 32, build_velvet_diorama, 82),
-        ("diorama-aisle.webp", 640, 360, 32, build_aisle_diorama, 82),
+        ("diorama-aisle.webp", 768, 432, 32, build_aisle_diorama, 80),
     ]
     for fname, w, h, samples, builder, q in jobs:
+        if only and fname != only:
+            continue
         clear_scene()
         configure_render(w, h, samples=samples, transparent=False, exposure=-0.10)
         builder()
@@ -1429,4 +1489,6 @@ if __name__ == "__main__":
         render_basket_atlas()
     if mode in ("all", "dioramas"):
         render_dioramas()
+    if mode == "aisle":
+        render_dioramas(only="diorama-aisle.webp")
     print("ALL_ISO_RENDERS_DONE")

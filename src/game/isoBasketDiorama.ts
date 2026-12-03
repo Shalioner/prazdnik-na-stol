@@ -182,9 +182,9 @@ function drawDioramaScene(
     }
   }
 
-  const mascotX = isGame ? w * 0.84 : w * 0.83;
-  const mascotY = isGame ? h * 0.58 : h * 0.55;
-  const mascotH = isGame ? 124 : Math.min(84, h * 0.46);
+  const mascotX = isGame ? w * 0.84 : w * 0.845;
+  const mascotY = isGame ? h * 0.58 : h * 0.61;
+  const mascotH = isGame ? 124 : Math.min(82, h * 0.44);
 
   const drawSingleDrop = (d: DropEntity) => {
     const normH = Math.max(0, Math.min(1, (floorY - d.y) / (floorY + 24)));
@@ -551,7 +551,11 @@ export function startIsoBasketGame(
     const r = canvas.getBoundingClientRect();
     targetBx = Math.max(MIN_X, Math.min(MAX_X, ((clientX - r.left) / r.width) * W));
   };
-  const onPtr = (e: PointerEvent) => setTarget(e.clientX);
+  const onPtrDown = (e: PointerEvent) => {
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    setTarget(e.clientX);
+  };
+  const onPtrMove = (e: PointerEvent) => setTarget(e.clientX);
   const onKeyD = (e: KeyboardEvent) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
@@ -560,8 +564,8 @@ export function startIsoBasketGame(
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
   };
-  canvas.addEventListener("pointermove", onPtr);
-  canvas.addEventListener("pointerdown", onPtr);
+  canvas.addEventListener("pointermove", onPtrMove);
+  canvas.addEventListener("pointerdown", onPtrDown);
   window.addEventListener("keydown", onKeyD);
   window.addEventListener("keyup", onKeyU);
 
@@ -758,16 +762,20 @@ export function startIsoBasketGame(
           pushNestled(state, d.item.sprite, nestSlot++, 2.6);
           sfx.pickup(state.combo);
           spawnIsoBurst(particles, rings, d.x, d.y, d.item.color, mult > 1 ? 18 : 13, 185, Math.random, true);
-          spawnIsoFloat(
-            floats,
-            d.x,
-            d.y - 22,
-            mult > 1 ? `+${add} ×${mult}` : `+${add}`,
-            mult >= 3 ? "#f59e0b" : mult === 2 ? "#2d8625" : "#ffffff",
-            mult > 1 ? "#ffffff" : "#1d5c16",
-            mult > 1 ? 1.08 : 0.98,
-            { minY: 46, maxX: W - 64 },
-          );
+          // Offset float cleanly above combo bubble when combo/powerup bubble is visible
+          const bubbleShown = state.comboBubbleTimer > 0 || mult >= 2;
+          if (!(mult > prevMult || state.combo % 5 === 0)) {
+            spawnIsoFloat(
+              floats,
+              d.x,
+              bubbleShown ? d.y - 62 : d.y - 24,
+              mult > 1 ? `+${add} ×${mult}` : `+${add}`,
+              mult >= 3 ? "#f59e0b" : mult === 2 ? "#2d8625" : "#ffffff",
+              mult > 1 ? "#ffffff" : "#1d5c16",
+              mult > 1 ? 1.04 : 0.96,
+              { minY: 42, maxX: W - 64 },
+            );
+          }
         }
         drops.splice(i, 1);
       } else if (d.y > H + 36) {
@@ -787,7 +795,7 @@ export function startIsoBasketGame(
     if (hudKey !== lastHudKey) {
       lastHudKey = hudKey;
       hud.innerHTML = `
-        <div class="hud-chip iso-score"><b>${state.score}</b><span>очков</span></div>
+        <div class="hud-chip iso-score"><b>${state.score}</b><span>очк.</span></div>
         <div class="hud-chip ${mult >= 3 ? "fever" : mult === 2 ? "hot" : ""}"><b>×${mult}</b><span>комбо</span></div>
         <div class="hud-chip lives">${Array.from({ length: 3 }, (_, idx) => `<i class="heart ${idx < lives ? "on" : ""}"></i>`).join("")}</div>
         <div class="hud-chip ${sec <= 7 ? "danger" : ""}"><b>${sec}с</b></div>
@@ -800,8 +808,8 @@ export function startIsoBasketGame(
   return () => {
     stopped = true;
     cancelAnimationFrame(raf);
-    canvas.removeEventListener("pointermove", onPtr);
-    canvas.removeEventListener("pointerdown", onPtr);
+    canvas.removeEventListener("pointermove", onPtrMove);
+    canvas.removeEventListener("pointerdown", onPtrDown);
     window.removeEventListener("keydown", onKeyD);
     window.removeEventListener("keyup", onKeyU);
   };
@@ -822,13 +830,13 @@ interface ScriptedDrop {
 const BASKET_SCRIPT: ScriptedDrop[] = [
   { spawnAt: 0.04, xFrac: 0.28, kind: "good", goodIdx: 0, vyFrac: 0.94 }, // Mandarin
   { spawnAt: 0.65, xFrac: 0.58, kind: "good", goodIdx: 1, vyFrac: 0.96 }, // Milk
-  { spawnAt: 1.20, xFrac: 0.41, kind: "bad", goodIdx: 0, vyFrac: 0.96 },  // Hazard near-miss!
-  { spawnAt: 1.48, xFrac: 0.63, kind: "good", goodIdx: 3, vyFrac: 0.96 }, // Cheese
-  { spawnAt: 2.04, xFrac: 0.44, kind: "chizhik", goodIdx: 0, vyFrac: 0.96 }, // Chizhik x1.1
+  { spawnAt: 1.20, xFrac: 0.34, kind: "bad", goodIdx: 0, vyFrac: 0.96 },  // Hazard near-miss!
+  { spawnAt: 1.48, xFrac: 0.62, kind: "good", goodIdx: 3, vyFrac: 0.96 }, // Cheese
+  { spawnAt: 2.08, xFrac: 0.48, kind: "chizhik", goodIdx: 0, vyFrac: 0.96 }, // Chizhik x1.1
   { spawnAt: 2.68, xFrac: 0.27, kind: "good", goodIdx: 5, vyFrac: 0.96 }, // Cake
   { spawnAt: 3.06, xFrac: 0.54, kind: "good", goodIdx: 4, vyFrac: 1.00 }, // Tea -> Fever x3!
-  { spawnAt: 4.14, xFrac: 0.29, kind: "good", goodIdx: 7, vyFrac: 0.48 }, // Hero mid-air apple
-  { spawnAt: 4.26, xFrac: 0.19, kind: "bad", goodIdx: 0, vyFrac: 0.49 },  // Hero hazard clear of badges & replay btn
+  { spawnAt: 4.10, xFrac: 0.35, kind: "good", goodIdx: 7, vyFrac: 0.45 }, // Hero mid-air apple (well-separated!)
+  { spawnAt: 4.24, xFrac: 0.16, kind: "bad", goodIdx: 0, vyFrac: 0.44 },  // Hero hazard clear of apple, badges & replay btn
 ];
 
 const BASKET_PATH: Array<[number, number]> = [
@@ -980,7 +988,7 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
           ) {
             d.nearMissed = true;
             spawnIsoBurst(particles, rings, (d.x + state.bx) / 2, catchY, "#fb7185", 7, 90, rng, true);
-            spawnIsoFloat(floats, d.x, d.y - 16, "УВОРОТ!", "#e30613", "#ffffff", 0.78, { minY: 36, maxY: height - 42 });
+            spawnIsoFloat(floats, Math.max(58, d.x - 16), catchY - 26, "УВОРОТ!", "#e30613", "#ffffff", 0.76, { minY: 42, maxY: height - 42, vy: -32 });
           }
 
           if (d.kind !== "bad" && d.y >= catchY - 12 && d.y <= catchY + 26 && Math.abs(d.x - state.bx) < 46) {
@@ -995,19 +1003,19 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
               state.comboFlash = 0.95;
               state.flashGold = 0.85;
               state.comboBubbleText = "ЧИЖИК ×1.1!";
-              state.comboBubbleTimer = 1.2;
+              state.comboBubbleTimer = 1.15;
               state.mascotTag = "×1.1!";
               state.mascotTagTone = "gold";
-              state.mascotTagTimer = 1.1;
+              state.mascotTagTimer = 1.0;
               spawnIsoBurst(particles, rings, d.x, d.y, "#f59e0b", 18, 135, rng, true);
-              spawnIsoFloat(floats, d.x + 42, d.y - 26, "+35 ×1.1!", "#eab308", "#1f2937", 0.84, { minY: 36, maxY: height - 42 });
             } else {
               const prevMult = state.combo >= 10 ? 3 : state.combo >= 5 ? 2 : 1;
               state.combo += d.item.sprite === "tea" ? 5 : 2;
               const mult = state.combo >= 10 ? 3 : state.combo >= 5 ? 2 : 1;
               const add = d.item.pts * mult + (mult === 3 ? 85 : 14);
               state.score += add;
-              if (mult > prevMult || mult >= 2) {
+              const triggeredCombo = mult > prevMult || mult >= 2;
+              if (triggeredCombo) {
                 hitFreeze = 0.04;
                 state.camKick = 0.7;
                 state.cheerTimer = 1.4;
@@ -1015,23 +1023,26 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
                 state.flashGreen = mult >= 3 ? 0.5 : 0.75;
                 if (mult >= 3) state.flashGold = 0.7;
                 state.comboBubbleText = `КОМБО ×${mult}!`;
-                state.comboBubbleTimer = 1.5;
+                state.comboBubbleTimer = 1.4;
                 state.mascotTag = mult >= 3 ? "×3!" : "Ура!";
                 state.mascotTagTone = mult >= 3 ? "gold" : "green";
-                state.mascotTagTimer = 1.1;
+                state.mascotTagTimer = 1.0;
               }
               pushNestled(state, d.item.sprite, nestIdx++, 8.0);
               spawnIsoBurst(particles, rings, d.x, d.y, d.item.color, mult >= 3 ? 18 : 11, 125, rng, true);
-              spawnIsoFloat(
-                floats,
-                d.x,
-                d.y - 14,
-                mult > 1 ? `+${add} ×${mult}` : `+${add}`,
-                mult >= 3 ? "#f59e0b" : mult === 2 ? "#2d8625" : "#ffffff",
-                mult > 1 ? "#ffffff" : "#1d5c16",
-                0.84,
-                { minY: 36, maxY: height - 42 },
-              );
+              // Keep preview frame ultra-clean: don't stack a score float directly behind the active combo bubble
+              if (!triggeredCombo) {
+                spawnIsoFloat(
+                  floats,
+                  d.x,
+                  d.y - 18,
+                  `+${add}`,
+                  "#ffffff",
+                  "#1d5c16",
+                  0.82,
+                  { minY: 36, maxY: height - 42 },
+                );
+              }
             }
             drops.splice(i, 1);
           } else if (d.y > height + 22) {

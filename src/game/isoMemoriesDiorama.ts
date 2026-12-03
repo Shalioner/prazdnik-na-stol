@@ -1,6 +1,6 @@
-/* X5 · Выручаем — «Пары добра X5» Studio-Isometric Velvet Lounge Diorama Game & Live Preview
-   Blender Cycles emerald velvet & brass gaming table + Group A studio medallions/items +
-   Group D hit-stop / combo bubbles / burst FX + Group B grounded reactive mascot. */
+/* X5 · Выручаем — «Пары добра X5» 2.5D Emerald Velvet & Brass Card Table Game & Live Preview
+   Cycles velvet lounge diorama + elevated oak/brass gaming table + thick 3D flipping cards
+   (>= 64px mobile touch targets) with embossed X5 enamel backs & studio Cycles fronts. */
 
 import {
   advanceSubsteps,
@@ -11,7 +11,7 @@ import {
   drawIsoBasketLayer,
   drawIsoComboBubble,
   drawIsoItem,
-  drawIsoShadow,
+  drawRoundedPlinthTile,
   drawWindowSunbeams,
   preloadIsoBundle,
   spawnIsoBurst,
@@ -24,7 +24,6 @@ import {
   type IsoShockRing,
   type MascotPose,
 } from "./isoAssets";
-import { drawIsoPlinthTile } from "./isoMatch3Diorama";
 import type { GamePreviewEntry, PreviewInstance, PreviewMountContext } from "./previewRegistry";
 
 interface MemPairDef {
@@ -44,7 +43,61 @@ const MEM_PAIRS: MemPairDef[] = [
   { sprite: "milk", label: "Свежесть", color: "#0284c7" },
 ];
 
-function drawCardSymbol(ctx: CanvasRenderingContext2D, sprite: IsoItemKey | "basketIcon", x: number, y: number, sz: number, onReady?: () => void) {
+function drawVelvetCardTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r = 22, depth = 11): void {
+  // Grounded ambient floor shadow under the velvet gaming table
+  ctx.fillStyle = "rgba(18, 42, 24, 0.28)";
+  ctx.beginPath();
+  ctx.roundRect(x + 3, y + depth + 6, w, h, r);
+  ctx.fill();
+
+  // 3D oak outer side thickness
+  const wallG = ctx.createLinearGradient(x, y + h, x + w, y + h);
+  wallG.addColorStop(0, "#9e753a");
+  wallG.addColorStop(0.5, "#7f5b28");
+  wallG.addColorStop(1, "#66471c");
+  ctx.fillStyle = wallG;
+  ctx.beginPath();
+  ctx.roundRect(x, y + depth, w, h, r);
+  ctx.fill();
+
+  // Warm oak & brass table rim
+  const rimG = ctx.createLinearGradient(x, y, x + w, y + h);
+  rimG.addColorStop(0, "#e5c687");
+  rimG.addColorStop(0.55, "#c59d58");
+  rimG.addColorStop(1, "#a67d3d");
+  ctx.fillStyle = rimG;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 244, 210, 0.85)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Recessed emerald velvet gaming surface
+  const pad = Math.max(8, Math.round(r * 0.48));
+  const vx = x + pad;
+  const vy = y + pad;
+  const vw = w - pad * 2;
+  const vh = h - pad * 2;
+  const vr = Math.max(8, r - 8);
+  const feltG = ctx.createRadialGradient(vx + vw * 0.38, vy + vh * 0.30, 10, vx + vw * 0.5, vy + vh * 0.5, Math.max(vw, vh) * 0.72);
+  feltG.addColorStop(0, "#2f8548");
+  feltG.addColorStop(0.6, "#1c6132");
+  feltG.addColorStop(1, "#124222");
+  ctx.fillStyle = feltG;
+  ctx.beginPath();
+  ctx.roundRect(vx, vy, vw, vh, vr);
+  ctx.fill();
+
+  // Brushed gold inlay border inside velvet
+  ctx.strokeStyle = "rgba(246, 213, 122, 0.58)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(vx + 3.5, vy + 3.5, vw - 7, vh - 7, Math.max(6, vr - 3));
+  ctx.stroke();
+}
+
+function drawCardSymbol(ctx: CanvasRenderingContext2D, sprite: IsoItemKey | "basketIcon", x: number, y: number, sz: number, onReady?: () => void): void {
   if (sprite === "basketIcon") {
     drawIsoBasketLayer(ctx, false, "back", x, y, sz * 1.08, onReady);
     drawIsoBasketLayer(ctx, false, "front", x, y, sz * 1.08, onReady);
@@ -53,7 +106,109 @@ function drawCardSymbol(ctx: CanvasRenderingContext2D, sprite: IsoItemKey | "bas
   }
 }
 
-/* ==================== 1. PLAYABLE ISOMETRIC «ПАРЫ ДОБРА X5» ==================== */
+function drawFlippingCard(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  flip01: number,
+  matched: boolean,
+  isErr: boolean,
+  def: MemPairDef,
+  compact: boolean,
+  onReady?: () => void,
+): void {
+  const flipScale = Math.max(0.10, Math.abs(Math.cos(flip01 * Math.PI)));
+  const faceUp = flip01 >= 0.5;
+  const lift = flip01 > 0.04 && flip01 < 0.96 ? Math.sin(flip01 * Math.PI) * (compact ? 9 : 14) : matched ? 2 : 0;
+  const rad = compact ? 9 : 14;
+  const depth = compact ? 3.5 : 5;
+
+  ctx.save();
+  ctx.translate(cx, cy - lift);
+  ctx.scale(flipScale, 1);
+
+  if (faceUp) {
+    const topFill = matched ? "#eafbe6" : "#ffffff";
+    const edgeFill = isErr ? "#dc2626" : matched ? "#7cc96f" : "#c8d9c2";
+    const strokeCol = isErr ? "#e30613" : matched ? "#3fa535" : "rgba(180, 202, 174, 0.72)";
+    drawRoundedPlinthTile(ctx, -w / 2, -h / 2, w, h - depth, rad, depth, topFill, edgeFill, strokeCol, matched || isErr ? 2.2 : 1.2);
+
+    if (flipScale > 0.28) {
+      // Subtle category-tinted studio halo behind emblem
+      const hg = ctx.createRadialGradient(0, compact ? -2 : -7, 2, 0, compact ? -2 : -7, w * 0.40);
+      hg.addColorStop(0, `${def.color}22`);
+      hg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(0, compact ? -2 : -7, w * 0.40, 0, Math.PI * 2);
+      ctx.fill();
+
+      const artSz = compact ? Math.min(w, h) * 0.72 : Math.min(w, h) * 0.62;
+      const artY = compact ? -depth * 0.5 : -10;
+      drawCardSymbol(ctx, def.sprite, 0, artY, artSz, onReady);
+
+      if (!compact) {
+        ctx.fillStyle = matched ? "#1b5e18" : "#223927";
+        ctx.font = "800 9.8px 'Instrument Sans', Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(def.label, 0, h / 2 - depth - 10);
+      }
+    }
+  } else {
+    // Rich embossed X5 emerald enamel card back with brushed gold inner frame
+    const backG = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    backG.addColorStop(0, "#2c914b");
+    backG.addColorStop(1, "#16542b");
+    drawRoundedPlinthTile(ctx, -w / 2, -h / 2, w, h - depth, rad, depth, backG, "#0e3b1e", "#76d185", 1.5);
+
+    if (flipScale > 0.30) {
+      // Inner gold filigree border
+      ctx.strokeStyle = "rgba(248, 224, 146, 0.58)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-w / 2 + 5, -h / 2 + 5, w - 10, h - depth - 10, Math.max(4, rad - 4));
+      ctx.stroke();
+
+      // Subtle embossed diamond watermark
+      const dw = w * 0.24;
+      const dh = (h - depth) * 0.24;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.10)";
+      ctx.beginPath();
+      ctx.moveTo(0, -dh - depth * 0.5);
+      ctx.lineTo(dw, -depth * 0.5);
+      ctx.lineTo(0, dh - depth * 0.5);
+      ctx.lineTo(-dw, -depth * 0.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glossy X5 medallion badge cleanly centered
+      const br = compact ? Math.min(w, h) * 0.26 : 19;
+      const bg = ctx.createLinearGradient(0, -br, 0, br);
+      bg.addColorStop(0, "rgba(255, 255, 255, 0.28)");
+      bg.addColorStop(1, "rgba(255, 255, 255, 0.08)");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, -depth * 0.5, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(254, 240, 138, 0.72)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 ${compact ? 11 : 15}px 'Instrument Sans', Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("X5", 0, -depth * 0.5 + 0.6);
+    }
+  }
+
+  ctx.restore();
+}
+
+/* ==================== 1. PLAYABLE 2.5D «ПАРЫ ДОБРА X5» ==================== */
 
 export function startIsoMemoriesGame(
   root: HTMLElement,
@@ -70,7 +225,7 @@ export function startIsoMemoriesGame(
   },
 ): () => void {
   const W = 456;
-  const H = 456;
+  const H = 484;
   const gender = ctxInfo.gender || "male";
 
   preloadIsoBundle([
@@ -103,7 +258,7 @@ export function startIsoMemoriesGame(
   let flashGold = 0;
   let comboBubbleText = "";
   let comboBubbleX = W * 0.5;
-  let comboBubbleY = H * 0.4;
+  let comboBubbleY = H * 0.35;
   let comboBubbleTimer = 0;
   let mascotTag = "";
   let mascotTagTone: "green" | "gold" | "red" = "green";
@@ -131,7 +286,7 @@ export function startIsoMemoriesGame(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const hint = document.createElement("div");
   hint.className = "studio-hint";
-  hint.textContent = "Запомни расположение карточек за 3 сек и открывай пары подряд до ×4 комбо!";
+  hint.textContent = "Запомни карточки за 3 сек и открывай пары подряд до ×4 комбо!";
   root.append(hud, previewBar, canvas, hint);
 
   let lastHudKey = "";
@@ -139,11 +294,12 @@ export function startIsoMemoriesGame(
     const key = `${found}|${score}|${combo}|${lives}`;
     if (key === lastHudKey) return;
     lastHudKey = key;
+    // Concise labels guarantee single-row HUD on 390px mobile even at 4-digit scores!
     hud.innerHTML = `
       <div class="hud-chip"><b>${found}/${MEM_PAIRS.length}</b><span>пар</span></div>
-      <div class="hud-chip"><b>${score}</b><span>очков</span></div>
+      <div class="hud-chip"><b>${score}</b><span>очк.</span></div>
       <div class="hud-chip ${combo >= 3 ? "fever" : combo > 1 ? "hot" : ""}"><b>×${combo}</b><span>комбо</span></div>
-      <div class="hud-chip ${lives <= 2 ? "danger" : ""}"><b>${lives}</b><span>жизней</span></div>
+      <div class="hud-chip ${lives <= 2 ? "danger" : ""}"><b>${lives}</b><span>жизн.</span></div>
     `;
   };
   syncHud();
@@ -153,32 +309,28 @@ export function startIsoMemoriesGame(
     if (fill) fill.style.width = "0%";
   });
 
-  const stepX = 48.0;
-  const stepY = 27.5;
-  const ox = W * 0.475;
-  const oy = 110;
+  // 2.5D Emerald Velvet Table Geometry: 4x4 grid -> each card is 84x84 logical (~65x65 CSS px on 390px mobile!)
+  const tableX = 24;
+  const tableY = 12;
+  const tableW = 408;
+  const tableH = 404;
+  const pad = 18;
+  const gap = 9;
+  const cardW = (tableW - pad * 2 - gap * 3) / 4;
+  const cardH = (tableH - pad * 2 - gap * 3) / 4;
 
   const cardCenter = (r: number, c: number) => ({
-    x: ox + (c - r) * stepX,
-    y: oy + (c + r) * stepY,
+    x: tableX + pad + c * (cardW + gap) + cardW / 2,
+    y: tableY + pad + r * (cardH + gap) + cardH / 2,
   });
 
   const hitTestCard = (cx: number, cy: number): number | null => {
-    let bestIdx = -1;
-    let bestDist = Infinity;
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 4; c++) {
-        const p = cardCenter(r, c);
-        const nx = (cx - p.x) / (stepX * 0.94);
-        const ny = (cy - p.y) / (stepY * 1.06);
-        const d = Math.abs(nx) + Math.abs(ny);
-        if (d <= 1.24 && d < bestDist) {
-          bestDist = d;
-          bestIdx = r * 4 + c;
-        }
-      }
-    }
-    return bestIdx >= 0 ? bestIdx : null;
+    const gx = cx - (tableX + pad);
+    const gy = cy - (tableY + pad);
+    if (gx < -6 || gy < -6 || gx > tableW - pad * 2 + 6 || gy > tableH - pad * 2 + 6) return null;
+    const c = Math.max(0, Math.min(3, Math.floor(gx / (cardW + gap))));
+    const r = Math.max(0, Math.min(3, Math.floor(gy / (cardH + gap))));
+    return r * 4 + c;
   };
 
   let previewT: ReturnType<typeof setTimeout> | null = setTimeout(() => {
@@ -215,7 +367,7 @@ export function startIsoMemoriesGame(
           flashGold = combo >= 3 ? 0.8 : 0.45;
           comboBubbleText = `КОМБО ×${combo}!`;
           comboBubbleX = (pa.x + pb.x) / 2;
-          comboBubbleY = Math.min(pa.y, pb.y) - 42;
+          comboBubbleY = Math.max(38, Math.min(pa.y, pb.y) - 42);
           comboBubbleTimer = 1.25;
           mascotTag = combo >= 3 ? "Огонь!" : `×${combo}!`;
           mascotTagTone = combo >= 3 ? "gold" : "green";
@@ -224,20 +376,20 @@ export function startIsoMemoriesGame(
           mascotTag = "Пара!";
           mascotTagTone = "green";
           mascotTagTimer = 0.85;
+          spawnIsoFloat(
+            floats,
+            (pa.x + pb.x) / 2,
+            Math.min(pa.y, pb.y) - 18,
+            `+${gained} ПАРА!`,
+            "#ffffff",
+            "#1d5c16",
+            0.98,
+            { minY: 42, maxX: W - 54 },
+          );
         }
 
-        spawnIsoBurst(particles, rings, pa.x, pa.y - 6, deck[a].color, 15, 160, Math.random, true);
-        spawnIsoBurst(particles, rings, pb.x, pb.y - 6, deck[b].color, 15, 160, Math.random, true);
-        spawnIsoFloat(
-          floats,
-          (pa.x + pb.x) / 2,
-          Math.min(pa.y, pb.y) - 20,
-          combo > 1 ? `+${gained} ×${combo}!` : `+${gained} ПАРА!`,
-          combo >= 3 ? "#f59e0b" : combo === 2 ? "#2d8625" : "#ffffff",
-          combo > 1 ? "#ffffff" : "#1d5c16",
-          combo > 1 ? 1.08 : 0.98,
-          { minY: 42, maxX: W - 54 },
-        );
+        spawnIsoBurst(particles, rings, pa.x, pa.y, deck[a].color, 15, 160, Math.random, false);
+        spawnIsoBurst(particles, rings, pb.x, pb.y, deck[b].color, 15, 160, Math.random, false);
 
         combo = Math.min(4, combo + 1);
         open = [];
@@ -326,76 +478,54 @@ export function startIsoMemoriesGame(
 
     ctx.save();
     if (camKick > 0.001) {
-      const z = 1 + camKick * 0.022;
+      const z = 1 + camKick * 0.020;
       ctx.translate(W * 0.5, H * 0.5);
       ctx.scale(z, z);
       ctx.translate(-W * 0.5, -H * 0.5);
     }
 
     drawCachedBackdrop(ctx, "velvetCard", W, H, 0.50, 0.50, "#e5f2e8");
-    drawWindowSunbeams(ctx, W, H, elapsed, 0.72);
+    drawWindowSunbeams(ctx, W, H, elapsed, 0.70);
 
     if (flashGold > 0) {
-      const fg = ctx.createRadialGradient(W * 0.5, H * 0.48, 20, W * 0.5, H * 0.48, W * 0.65);
+      const fg = ctx.createRadialGradient(W * 0.5, H * 0.45, 20, W * 0.5, H * 0.45, W * 0.65);
       fg.addColorStop(0, `rgba(255, 224, 102, ${(flashGold * 0.24).toFixed(3)})`);
       fg.addColorStop(1, "rgba(255, 224, 102, 0)");
       ctx.fillStyle = fg;
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Isometric Oak & Emerald Velvet Gaming Table Plinth under the 4x4 card grid
-    const mid = cardCenter(1.5, 1.5);
-    drawIsoShadow(ctx, mid.x, mid.y + 20, stepX * 4.7, stepY * 4.7, 0.28, "16, 42, 22");
-    drawIsoPlinthTile(ctx, mid.x, mid.y + 8, stepX * 4.55, stepY * 4.55, 15, "#caa76b", "#9b7438", "#7d5b27", "#f6e4ba");
-    drawIsoPlinthTile(ctx, mid.x, mid.y + 4, stepX * 4.25, stepY * 4.25, 4, "#1e6132", "#144522", "#0f371b", "#45a15c");
+    // Centered 2.5D Emerald Velvet & Brass Card Table
+    drawVelvetCardTable(ctx, tableX, tableY, tableW, tableH, 22, 10);
 
-    // Render 4x4 3D Isometric Flipping Cards in strict painter's order (r + c)
-    for (let sum = 0; sum <= 6; sum++) {
-      for (let r = 0; r < 4; r++) {
-        const c = sum - r;
-        if (c < 0 || c >= 4) continue;
+    // 4x4 3D Flipping Cards
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
         const idx = r * 4 + c;
         const p = cardCenter(r, c);
-        const fl = flipAnim[idx];
-        const isM = matched[idx];
-        const flipScale = Math.max(0.14, Math.abs(Math.cos(fl * Math.PI)));
-        const faceUp = fl >= 0.5;
-        const lift = fl > 0.04 && fl < 0.96 ? Math.sin(fl * Math.PI) * 15 : isM ? 3 : 0;
         const shk = wrongShake[idx] > 0 ? Math.sin(wrongShake[idx] * 48) * 5 : 0;
-
-        drawIsoShadow(ctx, p.x + shk, p.y + stepY * 0.92 + 5, stepX * 0.78, stepY * 0.52, isM ? 0.24 : 0.18);
-        ctx.save();
-        ctx.translate(p.x + shk, p.y - lift);
-        ctx.scale(flipScale, 1);
-
-        const isErr = wrongShake[idx] > 0;
-        drawIsoPlinthTile(
-          ctx,
-          0,
-          0,
-          stepX * 0.88,
-          stepY * 0.88,
-          6,
-          faceUp ? (isM ? "#eafbe6" : "#ffffff") : "#1f733d",
-          faceUp ? (isM ? "#b8e4b0" : "#cfe6ca") : "#15522b",
-          faceUp ? (isM ? "#96d48a" : "#b2d5ac") : "#0e3c1f",
-          isErr ? "#e30613" : isM ? "#3fa535" : faceUp ? "#ffffff" : "#67c977",
-        );
-
-        if (faceUp && flipScale > 0.28) {
-          drawCardSymbol(ctx, deck[idx].sprite, 0, -stepY * 0.28, stepX * 1.18);
-        } else if (!faceUp && flipScale > 0.34) {
-          ctx.fillStyle = "rgba(255,255,255,0.94)";
-          ctx.font = "900 13.5px 'Instrument Sans', Inter, sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText("X5", 0, 1);
-        }
-        ctx.restore();
+        drawFlippingCard(ctx, p.x + shk, p.y, cardW, cardH, flipAnim[idx], matched[idx], wrongShake[idx] > 0, deck[idx], false);
       }
     }
 
-    // Grounded Plush Mascot standing cleanly on the bottom-right oak floor beside the velvet table
+    // Status pill cleanly on lower-left oak floor + grounded mascot on lower-right
+    ctx.fillStyle = "rgba(255, 255, 255, 0.90)";
+    ctx.beginPath();
+    ctx.roundRect(24, H - 46, 236, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(45, 134, 37, 0.22)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#1d4628";
+    ctx.font = "700 11.5px 'Instrument Sans', Inter, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      previewLeft > 0 ? `Запоминай расположение: ${Math.ceil(previewLeft)}с...` : `Открыто пар: ${found} из ${MEM_PAIRS.length} · Серия ×${combo}`,
+      38,
+      H - 31,
+    );
+
     const mPose: MascotPose =
       hurtTimer > 0
         ? "wince"
@@ -408,9 +538,9 @@ export function startIsoMemoriesGame(
       hurtTimer > 0
         ? 0
         : cheerTimer > 0
-          ? Math.abs(Math.sin(elapsed * 13)) * 10
-          : Math.sin(elapsed * 2.4) * 2;
-    drawIntegratedMascot(ctx, gender, mPose, W * 0.87, H * 0.80, 108, {
+          ? Math.abs(Math.sin(elapsed * 13)) * 8
+          : Math.sin(elapsed * 2.4) * 1.8;
+    drawIntegratedMascot(ctx, gender, mPose, W - 46, H - 42, 78, {
       hop: mHop,
       wincePhase: hurtTimer,
       sparkle: cheerTimer > 0 ? Math.min(1, cheerTimer) : combo >= 3 ? 0.9 : 0,
@@ -447,7 +577,7 @@ export function startIsoMemoriesGame(
   };
 }
 
-/* ==================== 2. LIVE DETERMINISTIC PREVIEW FOR «ПАРЫ ДОБРА X5» ==================== */
+/* ==================== 2. 100%-SYNCED 2.5D PREVIEW FOR «ПАРЫ ДОБРА X5» ==================== */
 
 const MEM_DURATION = 4.8;
 
@@ -468,8 +598,6 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
       let cheerTimer = 0;
       let flashGold = 0;
       let comboBubbleText = "";
-      let comboBubbleX = 0;
-      let comboBubbleY = 0;
       let comboBubbleTimer = 0;
       let rng = createSeededRng(40444);
       let particles: IsoParticle[] = [];
@@ -477,7 +605,10 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
       let floats: IsoFloatPill[] = [];
       let matchFlags = [false, false, false];
 
-      const DECK: IsoItemKey[] = ["badge5ka", "chizhik", "gift", "badgePerek", "gift", "badge5ka", "badgePerek", "chizhik"];
+      const DECK_DEFS: MemPairDef[] = [
+        MEM_PAIRS[0], MEM_PAIRS[2], MEM_PAIRS[4], MEM_PAIRS[1],
+        MEM_PAIRS[4], MEM_PAIRS[0], MEM_PAIRS[1], MEM_PAIRS[2],
+      ];
 
       const ensureAssets = () => {
         if (assetsRequested) return;
@@ -497,16 +628,25 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
         );
       };
 
+      const tableGeom = () => {
+        const tw = Math.min(width * 0.61, 214);
+        const th = Math.min(height * 0.66, 120);
+        const tx = Math.max(30, width * 0.42 - tw / 2);
+        const ty = height - th - 15;
+        const pad = 10;
+        const gap = 5;
+        const cw = (tw - pad * 2 - gap * 3) / 4;
+        const ch = (th - pad * 2 - gap) / 2;
+        return { tx, ty, tw, th, pad, gap, cw, ch };
+      };
+
       const cardPos = (r: number, c: number) => {
-        const rx = Math.min(26, width * 0.078);
-        const ry = rx * 0.55;
-        const ox = width * 0.46;
-        const oy = height * 0.45;
+        const g = tableGeom();
         return {
-          x: ox + (c - r * 1.1) * rx * 1.12,
-          y: oy + (c * 0.52 + r * 1.15) * ry * 1.12,
-          rx,
-          ry,
+          x: g.tx + g.pad + c * (g.cw + g.gap) + g.cw / 2,
+          y: g.ty + g.pad + r * (g.ch + g.gap) + g.ch / 2,
+          cw: g.cw,
+          ch: g.ch,
         };
       };
 
@@ -519,7 +659,7 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
         if (idx === 7) return t >= 2.18 ? Math.min(1, (t - 2.18) / 0.28) : 0;
         if (idx === 2) return t >= 3.00 ? Math.min(1, (t - 3.00) / 0.28) : 0;
         if (idx === 4) return t >= 3.28 ? Math.min(1, (t - 3.28) / 0.28) : 0;
-        if (idx === 3 || idx === 6) return t >= 4.10 ? Math.min(1, (t - 4.10) / 0.30) : 0;
+        // Leave last pair face-down in final frame so embossed X5 backs & studio fronts BOTH shine!
         return 0;
       };
 
@@ -558,10 +698,10 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
           cheerTimer = 0.9;
           for (const i of [0, 5]) {
             const p = cardPos(Math.floor(i / 4), i % 4);
-            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#e30613", 10, 105, rng, true);
+            spawnIsoBurst(particles, rings, p.x, p.y, "#e30613", 10, 105, rng, false);
           }
           const p5 = cardPos(1, 1);
-          spawnIsoFloat(floats, p5.x, p5.y - 16, "+40 ПАРА!", "#ffffff", "#1d5c16", 0.80, { minY: 36, maxY: height - 42 });
+          spawnIsoFloat(floats, p5.x, p5.y - 14, "+40 ПАРА!", "#ffffff", "#1d5c16", 0.80, { minY: 32, maxY: height - 42 });
         }
         if (!matchFlags[1] && simTime >= 2.48) {
           matchFlags[1] = true;
@@ -571,14 +711,10 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
           flashGold = 0.6;
           for (const i of [1, 7]) {
             const p = cardPos(Math.floor(i / 4), i % 4);
-            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#f59e0b", 13, 120, rng, true);
+            spawnIsoBurst(particles, rings, p.x, p.y, "#f59e0b", 13, 120, rng, false);
           }
-          const p1 = cardPos(0, 1);
           comboBubbleText = "КОМБО ×3!";
-          comboBubbleX = p1.x + 12;
-          comboBubbleY = p1.y - 28;
           comboBubbleTimer = 1.05;
-          spawnIsoFloat(floats, p1.x + 12, p1.y - 18, "+80 ×2!", "#2d8625", "#ffffff", 0.84, { minY: 36, maxY: height - 42 });
         }
         if (!matchFlags[2] && simTime >= 3.58) {
           matchFlags[2] = true;
@@ -588,14 +724,10 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
           flashGold = 0.85;
           for (const i of [2, 4]) {
             const p = cardPos(Math.floor(i / 4), i % 4);
-            spawnIsoBurst(particles, rings, p.x, p.y - 4, "#3fa535", 15, 130, rng, true);
+            spawnIsoBurst(particles, rings, p.x, p.y, "#3fa535", 14, 125, rng, false);
           }
-          const p2 = cardPos(0, 2);
           comboBubbleText = "КОМБО ×4!";
-          comboBubbleX = p2.x;
-          comboBubbleY = p2.y - 32;
           comboBubbleTimer = 1.85;
-          spawnIsoFloat(floats, p2.x, p2.y - 18, "+120 ×4!", "#f59e0b", "#ffffff", 0.84, { minY: 36, maxY: height - 42 });
         }
 
         stepIsoFXOnly(particles, rings, floats, dt);
@@ -608,17 +740,29 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
         drawWindowSunbeams(ctx, width, height, simTime, 0.72);
 
         if (flashGold > 0) {
-          const fg = ctx.createRadialGradient(width * 0.5, height * 0.5, 12, width * 0.5, height * 0.5, width * 0.6);
+          const fg = ctx.createRadialGradient(width * 0.45, height * 0.5, 12, width * 0.45, height * 0.5, width * 0.6);
           fg.addColorStop(0, `rgba(255, 224, 102, ${(flashGold * 0.24).toFixed(3)})`);
           fg.addColorStop(1, "rgba(255, 224, 102, 0)");
           ctx.fillStyle = fg;
           ctx.fillRect(0, 0, width, height);
         }
 
+        // Identical 2.5D Emerald Velvet & Brass Card Table matching real game!
+        const g = tableGeom();
+        drawVelvetCardTable(ctx, g.tx, g.ty, g.tw, g.th, 15, 7);
+
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 4; c++) {
+            const idx = r * 4 + c;
+            const p = cardPos(r, c);
+            drawFlippingCard(ctx, p.x, p.y, p.cw, p.ch, flipOf(idx, simTime), isMatched(idx, simTime), false, DECK_DEFS[idx], true, onReady);
+          }
+        }
+
+        // Grounded Mascot on right side matching gameplay orientation!
         const pose: MascotPose = combo >= 4 && cheerTimer <= 0 ? "heart" : cheerTimer > 0 ? "cheer" : "idle";
-        const hop = cheerTimer > 0 ? Math.abs(Math.sin(simTime * 13)) * 8 : Math.sin(simTime * 2.4) * 1.8;
-        drawIntegratedMascot(ctx, mountCtx.getGender(), pose, width * 0.145, height * 0.50, Math.min(82, height * 0.45), {
-          flipX: true,
+        const hop = cheerTimer > 0 ? Math.abs(Math.sin(simTime * 13)) * 7 : Math.sin(simTime * 2.4) * 1.6;
+        drawIntegratedMascot(ctx, mountCtx.getGender(), pose, width * 0.85, height * 0.60, Math.min(82, height * 0.44), {
           hop,
           sparkle: cheerTimer > 0 ? 0.85 : combo >= 4 ? 0.9 : 0,
           timeSec: simTime,
@@ -628,49 +772,10 @@ export function createMemoriesPreviewEntry(): GamePreviewEntry {
           onReady,
         });
 
-        for (let r = 0; r < 2; r++) {
-          for (let c = 0; c < 4; c++) {
-            const idx = r * 4 + c;
-            const p = cardPos(r, c);
-            const fl = flipOf(idx, simTime);
-            const matched = isMatched(idx, simTime);
-            const flipScale = Math.max(0.14, Math.abs(Math.cos(fl * Math.PI)));
-            const faceUp = fl >= 0.5;
-            const lift = fl > 0.05 && fl < 0.95 ? Math.sin(fl * Math.PI) * 12 : matched ? 3 : 0;
-
-            drawIsoShadow(ctx, p.x, p.y + p.ry + 6, p.rx * 0.86, p.ry * 0.52, 0.20);
-            ctx.save();
-            ctx.translate(p.x, p.y - lift);
-            ctx.scale(flipScale, 1);
-            drawIsoPlinthTile(
-              ctx,
-              0,
-              0,
-              p.rx * 0.94,
-              p.ry * 0.94,
-              6,
-              faceUp ? (matched ? "#eaf9e7" : "#ffffff") : "#1e6b3a",
-              faceUp ? "#cfe6ca" : "#144d29",
-              faceUp ? "#b2d5ac" : "#0e3a1e",
-              matched ? "#3fa535" : faceUp ? "#ffffff" : "#62c370",
-            );
-
-            if (faceUp && flipScale > 0.28) {
-              drawIsoItem(ctx, DECK[idx], 0, -p.ry * 0.34, p.rx * 1.38, { outline: "soft", onReady });
-            } else if (!faceUp && flipScale > 0.32) {
-              ctx.fillStyle = "rgba(255,255,255,0.94)";
-              ctx.font = "900 10.5px 'Instrument Sans', Inter, sans-serif";
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText("X5", 0, 1);
-            }
-            ctx.restore();
-          }
-        }
-
+        // Bubble positioned cleanly above the velvet table top rim — zero overlap with cards!
         if (comboBubbleTimer > 0 && comboBubbleText) {
           const isGold = comboBubbleText.includes("×4");
-          drawIsoComboBubble(ctx, comboBubbleX, comboBubbleY, comboBubbleText, {
+          drawIsoComboBubble(ctx, g.tx + g.tw * 0.50, Math.max(22, g.ty - 6), comboBubbleText, {
             bgTop: isGold ? "#fbbf24" : "#3fa535",
             bgBot: isGold ? "#d97706" : "#1f6e1a",
             fg: isGold ? "#3b1d02" : "#ffffff",

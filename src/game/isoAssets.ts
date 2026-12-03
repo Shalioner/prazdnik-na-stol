@@ -541,26 +541,37 @@ export function drawIsoMotionTrail(
     }
   }
 
-  // 2. Crisp aerodynamic speed streaks
+  // 2. Soft tapered translucent aerodynamic speed streaks
   const head = trail[0];
-  const streakLen = Math.min(26, Math.max(12, vy * 0.065));
-  ctx.save();
-  ctx.strokeStyle =
+  const streakLen = Math.min(28, Math.max(14, vy * 0.068));
+  const rgb =
     kind === "bad"
-      ? "rgba(227, 6, 19, 0.36)"
+      ? "227, 6, 19"
       : kind === "chizhik"
-        ? "rgba(250, 204, 21, 0.72)"
+        ? "250, 204, 21"
         : kind === "magnet"
-          ? "rgba(99, 102, 241, 0.56)"
-          : "rgba(255, 255, 255, 0.72)";
-  ctx.lineWidth = 2.0;
+          ? "99, 102, 241"
+          : "255, 255, 255";
+  const maxA = kind === "bad" ? 0.34 : kind === "chizhik" ? 0.62 : 0.56;
+  ctx.save();
   ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(head.x - size * 0.24, head.y - size * 0.34);
-  ctx.lineTo(head.x - size * 0.24, head.y - size * 0.34 - streakLen);
-  ctx.moveTo(head.x + size * 0.24, head.y - size * 0.28);
-  ctx.lineTo(head.x + size * 0.24, head.y - size * 0.28 - streakLen * 0.76);
-  ctx.stroke();
+  for (const [oxFrac, oyFrac, lenScale, lw] of [
+    [-0.24, -0.30, 1.0, 2.2],
+    [0.24, -0.24, 0.78, 1.8],
+  ] as const) {
+    const x0 = head.x + size * oxFrac;
+    const y0 = head.y + size * oyFrac;
+    const y1 = y0 - streakLen * lenScale;
+    const g = ctx.createLinearGradient(x0, y0, x0, y1);
+    g.addColorStop(0, `rgba(${rgb}, ${maxA})`);
+    g.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.strokeStyle = g;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x0, y1);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -661,6 +672,94 @@ export function drawCachedBackdrop(
     drawCoverImage(ctx, img, w, h, focusX, focusY);
   }
   return true;
+}
+
+/** Draw seamlessly horizontally tiling Cycles diorama at target height with smooth parallax scroll. */
+export function drawScrollingBackdrop(
+  ctx: CanvasRenderingContext2D,
+  key: IsoAssetKey,
+  w: number,
+  h: number,
+  scrollPx: number,
+  fallbackBg = "#e8f4ec",
+  onReady?: () => void,
+): boolean {
+  const img = getIsoImage(key, onReady);
+  if (!img || !img.naturalWidth || !img.naturalHeight) {
+    ctx.fillStyle = fallbackBg;
+    ctx.fillRect(0, 0, w, h);
+    return false;
+  }
+  const tileW = Math.max(w, Math.round((img.naturalWidth / img.naturalHeight) * h));
+  const cacheKey = `scroll|${key}|${tileW}|${Math.round(h)}`;
+  let cached = backdropCache.get(cacheKey);
+  if (!cached && typeof document !== "undefined") {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cached = document.createElement("canvas");
+    cached.width = Math.max(1, Math.round(tileW * dpr));
+    cached.height = Math.max(1, Math.round(h * dpr));
+    const cg = cached.getContext("2d");
+    if (cg) {
+      cg.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cg.drawImage(img, 0, 0, tileW, h);
+      if (backdropCache.size > 24) backdropCache.clear();
+      backdropCache.set(cacheKey, cached);
+    }
+  }
+  const off = ((scrollPx % tileW) + tileW) % tileW;
+  const src: CanvasImageSource = cached || img;
+  for (let x = -off; x < w; x += tileW) {
+    ctx.drawImage(src, x, 0, tileW + 1, h);
+  }
+  return true;
+}
+
+/** Tactile 2.5D rounded extruded plinth tile/card (top face + 3D front lip + specular bevel). */
+export function drawRoundedPlinthTile(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  depth: number,
+  topFill: string | CanvasGradient,
+  edgeFill: string,
+  borderStroke?: string,
+  borderW = 1.4,
+): void {
+  // Subtle contact drop shadow beneath 3D extrusion
+  ctx.fillStyle = "rgba(24, 42, 22, 0.17)";
+  ctx.beginPath();
+  ctx.roundRect(x + 1, y + depth + 2.5, w, h, radius);
+  ctx.fill();
+
+  // 3D extruded lower edge wall
+  ctx.fillStyle = edgeFill;
+  ctx.beginPath();
+  ctx.roundRect(x, y + depth, w, h, radius);
+  ctx.fill();
+
+  // Top face
+  ctx.fillStyle = topFill;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fill();
+
+  // Warm top-left studio rim highlight
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(x + 1, y + 1, w - 2, h - 2, Math.max(2, radius - 1));
+  ctx.stroke();
+
+  if (borderStroke) {
+    ctx.strokeStyle = borderStroke;
+    ctx.lineWidth = borderW;
+    ctx.beginPath();
+    ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, radius);
+    ctx.stroke();
+  }
 }
 
 export function drawIsoShadow(

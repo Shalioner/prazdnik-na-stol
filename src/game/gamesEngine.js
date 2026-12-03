@@ -188,8 +188,8 @@ function startCertificateGame(root, ctxInfo) {
     const idxStr = idxDelta >= 0 ? `+${idxDelta}%` : `${idxDelta}%`;
 
     hud.innerHTML = `
-      <div class="hud-chip"><b>${region.name}</b><span>Росстат ${idxStr}</span></div>
-      <div class="hud-chip ${total > scenario.budget ? "danger" : "hot"}"><b>${total} ₽</b><span>/ ${scenario.budget} ₽</span></div>
+      <div class="hud-chip region-chip"><b>${region.name}</b><span>${idxStr}</span></div>
+      <div class="hud-chip ${total > scenario.budget ? "danger" : "hot"}"><b>${total}</b><span>/${scenario.budget} ₽</span></div>
       <div class="hud-chip"><b id="cert-timer-val">${timeLeft}с</b></div>
     `;
 
@@ -233,10 +233,10 @@ function startCertificateGame(root, ctxInfo) {
     document.getElementById("cert-reg-btn").onclick = () => { sfx.click(); region = regions[Math.floor(Math.random() * regions.length)]; render(); };
 
     const cats = [
-      { id: "all", label: "Все товары" },
+      { id: "all", label: "Все" },
       { id: "hot", label: "Горячее" },
-      { id: "base", label: "Гарнир и салат" },
-      { id: "treat", label: "Фрукты и чай" },
+      { id: "base", label: "Гарнир" },
+      { id: "treat", label: "К чаю" },
     ];
     catBar.innerHTML = cats.map((c) => `
       <button type="button" class="cert-cat-btn ${activeCat === c.id ? "active" : ""}" data-cat="${c.id}">${c.label}</button>
@@ -245,6 +245,10 @@ function startCertificateGame(root, ctxInfo) {
       b.onclick = () => { sfx.click(); activeCat = b.getAttribute("data-cat"); render(); };
     });
 
+    const catTagLabel = (p) => {
+      const c = catOf(p);
+      return c === "hot" ? "Горячее" : c === "base" ? "Гарнир" : "К чаю";
+    };
     const list = activeCat === "all" ? products : products.filter((p) => catOf(p) === activeCat);
     gridEl.innerHTML = list.map((p) => {
       const pickedNow = pickedIds.has(p.id);
@@ -257,7 +261,7 @@ function startCertificateGame(root, ctxInfo) {
             <span class="cert-price-tag">${priceOf(p)} ₽</span>
           </div>
           <div class="cert-prod-name">${p.name}</div>
-          <div class="cert-prod-meta">${p.unit}${!allowed ? " · не по условию" : ""}</div>
+          <div class="cert-prod-meta"><span>${p.unit}${!allowed ? " · мимо" : ""}</span><span class="cert-cat-tag">${catTagLabel(p)}</span></div>
         </button>
       `;
     }).join("");

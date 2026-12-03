@@ -27,12 +27,12 @@ import type { GamePreviewEntry, PreviewInstance, PreviewMountContext } from "./p
 
 const CERT_DURATION = 4.8;
 const CERT_SCRIPT: Array<{ at: number; item: IsoItemKey; slotX: number; slotY: number; price: number; tag: string; color: string }> = [
-  { at: 0.25, item: "chicken", slotX: 0.39, slotY: 0.51, price: 365, tag: "✓ Горячее · 365 ₽", color: "#d97724" },
-  { at: 1.00, item: "salad", slotX: 0.50, slotY: 0.58, price: 290, tag: "✓ Оливье · 290 ₽", color: "#3fa535" },
-  { at: 1.75, item: "mandarin", slotX: 0.32, slotY: 0.57, price: 265, tag: "✓ Фрукты · 265 ₽", color: "#ff8c1a" },
-  { at: 2.50, item: "milk", slotX: 0.46, slotY: 0.45, price: 120, tag: "✓ Молочное · 120 ₽", color: "#0284c7" },
-  { at: 3.20, item: "tea", slotX: 0.56, slotY: 0.49, price: 185, tag: "✓ Чай · 185 ₽", color: "#2d8625" },
-  { at: 3.85, item: "cake", slotX: 0.42, slotY: 0.63, price: 340, tag: "−5% Стол готов!", color: "#e30613" },
+  { at: 0.25, item: "chicken", slotX: 0.42, slotY: 0.49, price: 365, tag: "✓ Горячее · 365 ₽", color: "#d97724" },
+  { at: 1.00, item: "salad", slotX: 0.50, slotY: 0.57, price: 290, tag: "✓ Оливье · 290 ₽", color: "#3fa535" },
+  { at: 1.75, item: "mandarin", slotX: 0.35, slotY: 0.53, price: 265, tag: "✓ Фрукты · 265 ₽", color: "#ff8c1a" },
+  { at: 2.50, item: "milk", slotX: 0.48, slotY: 0.45, price: 120, tag: "✓ Молочное · 120 ₽", color: "#0284c7" },
+  { at: 3.20, item: "tea", slotX: 0.55, slotY: 0.52, price: 185, tag: "✓ Чай · 185 ₽", color: "#2d8625" },
+  { at: 3.85, item: "cake", slotX: 0.43, slotY: 0.60, price: 340, tag: "−5% Стол готов!", color: "#e30613" },
 ];
 
 export function createCertificatePreviewEntry(): GamePreviewEntry {
@@ -137,29 +137,27 @@ export function createCertificatePreviewEntry(): GamePreviewEntry {
         }
 
         const pose: MascotPose = done && cheerTimer <= 0 ? "heart" : cheerTimer > 0 ? "cheer" : "idle";
-        const hop = cheerTimer > 0 ? Math.abs(Math.sin(simTime * 12)) * 8 : Math.sin(simTime * 2.5) * 1.8;
-        drawIntegratedMascot(ctx, mountCtx.getGender(), pose, width * 0.81, height * 0.54, Math.min(86, height * 0.47), {
+        const hop = cheerTimer > 0 ? Math.abs(Math.sin(simTime * 12)) * 7 : Math.sin(simTime * 2.5) * 1.6;
+        drawIntegratedMascot(ctx, mountCtx.getGender(), pose, width * 0.82, height * 0.58, Math.min(82, height * 0.45), {
           hop,
-          sparkle: done ? 0.9 : cheerTimer > 0 ? 0.75 : 0,
+          sparkle: done ? 0.95 : cheerTimer > 0 ? 0.75 : 0,
           timeSec: simTime,
-          reactionText: done ? "Готово!" : undefined,
-          reactionTone: "gold",
           canvasWidth: width,
           onReady,
         });
 
         const sorted = [...placed].sort((a, b) => a.y - b.y);
-        const sz = Math.min(50, height * 0.275);
+        const sz = Math.min(39, height * 0.215);
         for (const p of sorted) {
           const dropT = Math.min(1, p.age / 0.28);
-          const arcY = (1 - dropT) * (1 - dropT) * 52;
-          const bounce = dropT >= 1 && p.age < 0.55 ? Math.sin(((p.age - 0.28) / 0.27) * Math.PI) * 5 : 0;
-          drawIsoShadow(ctx, p.x, p.y + sz * 0.22, sz * 0.38 * (0.65 + 0.35 * dropT), sz * 0.15, 0.28 * dropT);
+          const arcY = (1 - dropT) * (1 - dropT) * 44;
+          const bounce = dropT >= 1 && p.age < 0.55 ? Math.sin(((p.age - 0.28) / 0.27) * Math.PI) * 4 : 0;
+          drawIsoShadow(ctx, p.x, p.y + sz * 0.25, sz * 0.36 * (0.65 + 0.35 * dropT), sz * 0.14, 0.26 * dropT);
           drawIsoItem(ctx, p.item, p.x, p.y - arcY - bounce, sz, { outline: "soft", onReady });
         }
 
         if (done) {
-          drawIsoComboBubble(ctx, width * 0.44, height * 0.26, "−5% СТОЛ ГОТОВ!", {
+          drawIsoComboBubble(ctx, width * 0.45, height * 0.22, "−5% СТОЛ ГОТОВ!", {
             bgTop: "#3fa535",
             bgBot: "#1f6e1a",
             fg: "#ffffff",
@@ -253,9 +251,10 @@ interface CertLiveState {
 
 const certCanvasControllers = new WeakMap<HTMLCanvasElement, CertLiveState>();
 
+// Coordinates aligned squarely onto the white tablecloth surface in diorama-kitchen.webp
 const TABLE_SLOTS: Array<[number, number]> = [
-  [0.34, 0.55], [0.46, 0.48], [0.57, 0.59], [0.25, 0.64],
-  [0.42, 0.67], [0.65, 0.52], [0.52, 0.71], [0.32, 0.45],
+  [0.41, 0.51], [0.49, 0.45], [0.55, 0.57], [0.35, 0.56],
+  [0.45, 0.61], [0.58, 0.50], [0.50, 0.66], [0.42, 0.43],
 ];
 
 /** Live 60 FPS animated interactive tabletop inside playable «Стол по сертификату». */
@@ -349,13 +348,13 @@ export function renderCertInteractiveTable(
               ? Math.abs(Math.sin(st.elapsed * 13)) * 8
               : Math.sin(st.elapsed * 2.4) * 1.8;
 
-        drawIntegratedMascot(ctx, st.gender, mPose, w - 68, h - 58, 106, {
+        drawIntegratedMascot(ctx, st.gender, mPose, w - 72, h - 54, 102, {
           hop: mHop,
-          shadowAlpha: 0.26,
+          shadowAlpha: 0.28,
           wincePhase: st.hurtTimer,
           sparkle: st.allReady ? 0.95 : st.cheerTimer > 0 ? 0.75 : 0,
           timeSec: st.elapsed,
-          reactionText: st.tagTimer > 0 ? st.tag : st.overBudget ? "Лимит!" : st.allReady ? "Готово!" : undefined,
+          reactionText: st.tagTimer > 0 ? st.tag : st.overBudget ? "Лимит!" : undefined,
           reactionTone: st.overBudget || st.hurtTimer > 0 ? "red" : st.allReady ? "gold" : st.tagTone,
           canvasWidth: w,
         });
@@ -380,16 +379,18 @@ export function renderCertInteractiveTable(
           placed.sort((a, b) => a.y - b.y);
           for (const p of placed) {
             const dropT = Math.min(1, p.age / 0.25);
-            const arcY = (1 - dropT) * (1 - dropT) * 34;
-            const bounce = dropT >= 1 && p.age < 0.48 ? Math.sin(((p.age - 0.25) / 0.23) * Math.PI) * 4.5 : 0;
+            const arcY = (1 - dropT) * (1 - dropT) * 32;
+            const bounce = dropT >= 1 && p.age < 0.48 ? Math.sin(((p.age - 0.25) / 0.23) * Math.PI) * 4 : 0;
             const popScale = 0.85 + 0.15 * dropT;
-            drawIsoShadow(ctx, p.x, p.y + 20, 26 * popScale, 9.5, 0.28 * dropT);
-            drawIsoItem(ctx, p.k, p.x, p.y - arcY - bounce, 66 * popScale, { outline: "soft" });
+            drawIsoShadow(ctx, p.x, p.y + 16, 21 * popScale, 8, 0.26 * dropT);
+            drawIsoItem(ctx, p.k, p.x, p.y - arcY - bounce, 52 * popScale, { outline: "soft" });
           }
         }
 
+        stepAndDrawIsoFX(ctx, st.particles, st.rings, st.floats, 0);
+
         if (st.allReady) {
-          drawIsoComboBubble(ctx, w * 0.43, 30, "СТОЛ СОБРАН!", {
+          drawIsoComboBubble(ctx, w * 0.46, 26, "СТОЛ СОБРАН!", {
             bgTop: "#3fa535",
             bgBot: "#1f6e1a",
             fg: "#ffffff",
@@ -397,8 +398,6 @@ export function renderCertInteractiveTable(
             maxW: w,
           });
         }
-
-        stepAndDrawIsoFX(ctx, st.particles, st.rings, st.floats, 0);
       }
 
       st.raf = requestAnimationFrame(tick);
@@ -413,17 +412,18 @@ export function renderCertInteractiveTable(
       const slotPos = TABLE_SLOTS[idx % TABLE_SLOTS.length];
       const sx = w * slotPos[0];
       const sy = h * slotPos[1];
-      spawnIsoBurst(st.particles, st.rings, sx, sy, overBudget ? "#e30613" : "#3fa535", 13, 130, Math.random, true);
+      spawnIsoBurst(st.particles, st.rings, sx, sy, overBudget ? "#e30613" : "#3fa535", 13, 125, Math.random, true);
       if (lastActionLabel) {
+        st.floats.length = 0; // Keep only the latest crisp price pop so pills never clutter the table
         spawnIsoFloat(
           st.floats,
           sx,
-          sy - 16,
+          Math.max(46, sy - 30),
           lastActionLabel,
           overBudget ? "#e30613" : "#2d8625",
           "#ffffff",
-          0.90,
-          { minY: 28, maxX: w - 90, vy: -24 },
+          0.86,
+          { minY: 42, maxX: w - 95, vy: -26 },
         );
       }
     }
