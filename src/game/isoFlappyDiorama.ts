@@ -1,19 +1,21 @@
 /* X5 · Выручаем — «Полёт Пятёрика» Isometric Market-Aisle Diorama Game & Live Preview
-   Uses real plush 3D mascot (hedgehog/squirrel), 3D isometric X5 shelving towers,
-   Cycles-rendered 3D collectibles, dynamic floor shadow, and deterministic card preview. */
+   True 3D isometric X5 shelving towers with oblique perspective faces, stocked shelves,
+   defringed plush mascot, grounded floor shadows, and substepped deterministic card preview. */
 
 import {
+  advanceSubsteps,
   createSeededRng,
-  drawCoverImage,
+  drawCachedBackdrop,
+  drawFastPillBadge,
+  drawIntegratedMascot,
   drawIsoItem,
   drawIsoShadow,
   drawWindowSunbeams,
-  getIsoImage,
-  getMascotImage,
   preloadIsoBundle,
   spawnIsoBurst,
   spawnIsoFloat,
   stepAndDrawIsoFX,
+  stepIsoFXOnly,
   type IsoFloatPill,
   type IsoParticle,
   type IsoShockRing,
@@ -40,16 +42,17 @@ function drawIsoShelfTower(
   h: number,
   isTop: boolean,
   depth: number,
-  floorH: number,
+  shelfStep: number,
+  tagText: string,
 ): void {
-  if (h <= 2) return;
+  if (h <= 4) return;
   const dx = depth;
-  const dy = isTop ? -depth * 0.45 : -depth * 0.45;
+  const dy = -depth * 0.48;
 
-  // Isometric right-side depth face (gives true 3D shelving thickness!)
+  // 1. Isometric right-side wood-and-emerald depth wall
   const sideG = ctx.createLinearGradient(x + w, y, x + w + dx, y);
-  sideG.addColorStop(0, "#245d14");
-  sideG.addColorStop(1, "#18420c");
+  sideG.addColorStop(0, "#235c14");
+  sideG.addColorStop(1, "#163d0b");
   ctx.fillStyle = sideG;
   ctx.beginPath();
   ctx.moveTo(x + w, y);
@@ -59,9 +62,19 @@ function drawIsoShelfTower(
   ctx.closePath();
   ctx.fill();
 
-  // Isometric top bevel face (for bottom column!)
+  // Isometric side shelf trim ribs wrapping from front to right face!
+  ctx.strokeStyle = "rgba(215, 185, 136, 0.35)";
+  ctx.lineWidth = 2;
+  for (let sy = y + 26; sy < y + h - 14; sy += shelfStep) {
+    ctx.beginPath();
+    ctx.moveTo(x + w, sy);
+    ctx.lineTo(x + w + dx, sy + dy);
+    ctx.stroke();
+  }
+
+  // 2. Isometric top beveled cap face (visible on bottom shelving tower, or underside on top tower!)
   if (!isTop) {
-    ctx.fillStyle = "#e8f5df";
+    ctx.fillStyle = "#eaf7e2";
     ctx.beginPath();
     ctx.moveTo(x - 4, y);
     ctx.lineTo(x - 4 + dx, y + dy);
@@ -69,65 +82,111 @@ function drawIsoShelfTower(
     ctx.lineTo(x + w + 4, y);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = "rgba(42, 113, 22, 0.22)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  } else {
+    // Underside isometric depth lip on top tower
+    ctx.fillStyle = "#c8e6b8";
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + h);
+    ctx.lineTo(x + w + 4, y + h);
+    ctx.lineTo(x + w + 4 + dx, y + h + dy);
+    ctx.lineTo(x - 4 + dx, y + h + dy);
+    ctx.closePath();
+    ctx.fill();
   }
 
-  // Main front shelving cabinet body (warm oak frame + botanical X5 green back)
+  // 3. Main front shelving cabinet frame
   const bodyG = ctx.createLinearGradient(x, 0, x + w, 0);
-  bodyG.addColorStop(0, "#64c732");
-  bodyG.addColorStop(0.5, "#3e9b26");
+  bodyG.addColorStop(0, "#63c632");
+  bodyG.addColorStop(0.5, "#3d9a25");
   bodyG.addColorStop(1, "#2a7116");
   ctx.fillStyle = bodyG;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, isTop ? [0, 0, 14, 14] : [14, 14, 0, 0]);
+  ctx.roundRect(x, y, w, h, isTop ? [0, 0, 12, 12] : [12, 12, 0, 0]);
   ctx.fill();
 
-  // Recessed warm oak interior shelving bay with miniature colorful stocked crates!
+  // 4. Recessed warm oak shelving interior with 3D-shaded mini products
   if (h > 44) {
     const pad = 7;
     const bayY = isTop ? y + 6 : y + 22;
     const bayH = Math.max(0, h - 28);
-    ctx.fillStyle = "#d9bc8e";
+    const bayG = ctx.createLinearGradient(x + pad, 0, x + w - pad, 0);
+    bayG.addColorStop(0, "#e5cba0");
+    bayG.addColorStop(1, "#c9a570");
+    ctx.fillStyle = bayG;
     ctx.beginPath();
-    ctx.roundRect(x + pad, bayY, w - pad * 2, bayH, 8);
+    ctx.roundRect(x + pad, bayY, w - pad * 2, bayH, 7);
     ctx.fill();
 
-    // Horizontal oak shelves + tiny product blocks
-    const step = Math.max(30, floorH);
+    // Inner top shadow lip inside bay
+    ctx.fillStyle = "rgba(84, 54, 22, 0.16)";
+    ctx.fillRect(x + pad, bayY, w - pad * 2, 4);
+
     const colors = ["#ff8c1a", "#3fa535", "#0284c7", "#f59e0b", "#e30613"];
     let row = 0;
-    for (let sy = bayY + 24; sy < bayY + bayH - 10; sy += step) {
-      ctx.fillStyle = "#9c7040";
-      ctx.fillRect(x + pad, sy, w - pad * 2, 4);
-      // Mini stocked items sitting on shelf
+    for (let sy = bayY + 24; sy < bayY + bayH - 8; sy += shelfStep) {
+      // Shelf plank + bevel highlight
+      ctx.fillStyle = "#946838";
+      ctx.fillRect(x + pad, sy, w - pad * 2, 4.5);
+      ctx.fillStyle = "rgba(255,244,220,0.45)";
+      ctx.fillRect(x + pad, sy, w - pad * 2, 1.3);
+
+      // Stocked items with tiny isometric side shadow
+      const colW = (w - pad * 2 - 8) / 3;
       for (let b = 0; b < 3; b++) {
-        ctx.fillStyle = colors[(row * 3 + b) % colors.length];
-        const bx = x + pad + 4 + b * ((w - pad * 2 - 8) / 3);
-        const bh = 10 + ((row + b) % 2) * 4;
+        const col = colors[(row * 3 + b) % colors.length];
+        const bx = x + pad + 4 + b * colW;
+        const bw = Math.max(7, colW - 4);
+        const bh = 9 + ((row + b) % 2) * 4;
+        // Shadow right
+        ctx.fillStyle = "rgba(42, 26, 12, 0.18)";
+        ctx.fillRect(bx + 2, sy - bh + 1, bw, bh - 1);
+        // Item body
+        ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.roundRect(bx, sy - bh, 11, bh, 3);
+        ctx.roundRect(bx, sy - bh, bw, bh, 3);
         ctx.fill();
+        // Glossy top highlight
+        ctx.fillStyle = "rgba(255,255,255,0.38)";
+        ctx.fillRect(bx + 1.5, sy - bh + 1.5, bw - 3, 2.2);
       }
       row++;
     }
   }
 
-  // Glossy white/mint header cap near the gap
-  const capH = 18;
+  // 5. Glossy header cap near the gap + mounted X5 / -50% tag on top tower cap
+  const capH = 19;
   const capY = isTop ? y + h - capH : y;
   const capG = ctx.createLinearGradient(0, capY, 0, capY + capH);
   capG.addColorStop(0, "#ffffff");
-  capG.addColorStop(1, "#dcf2d1");
+  capG.addColorStop(1, "#d9f0cd");
   ctx.fillStyle = capG;
   ctx.beginPath();
-  ctx.roundRect(x - 4, capY, w + 8, capH, 9);
+  ctx.roundRect(x - 4, capY, w + 8, capH, 8);
   ctx.fill();
-  ctx.strokeStyle = "rgba(42, 113, 22, 0.25)";
+  ctx.strokeStyle = "rgba(42, 113, 22, 0.28)";
   ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // Vertical glass highlight edge
+  if (isTop && tagText) {
+    ctx.save();
+    ctx.fillStyle = "#e30613";
+    ctx.beginPath();
+    ctx.roundRect(x + w * 0.16, capY + 3, w * 0.68, 13, 6.5);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `800 ${w > 50 ? 9 : 7.5}px 'Instrument Sans', Inter, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tagText, x + w / 2, capY + 9.8);
+    ctx.restore();
+  }
+
+  // Soft vertical studio highlight edge
   ctx.fillStyle = "rgba(255,255,255,0.22)";
-  ctx.fillRect(x + 3, y + 6, 4, Math.max(0, h - 22));
+  ctx.fillRect(x + 3, y + 6, 3.5, Math.max(0, h - 22));
 }
 
 function drawFlappyScene(
@@ -151,54 +210,29 @@ function drawFlappyScene(
   onReady?: () => void,
 ): void {
   const isGame = mode === "game";
-  const floorH = isGame ? 46 : Math.max(24, h * 0.16);
+  const floorH = isGame ? 48 : Math.max(24, h * 0.16);
   const floorTop = h - floorH;
 
-  // 1. Sunlit Isometric X5 Market Aisle Backdrop
-  const bg = getIsoImage("aisleCard", onReady);
-  if (bg) {
-    ctx.save();
-    // Subtle slow parallax shift inside aisle
-    const fx = 0.45 + 0.08 * Math.sin(scrollX * 0.0025);
-    drawCoverImage(ctx, bg, w, h, fx, 0.42);
-    // Airy bright morning wash so foreground shelving & mascot pop with 100% clarity
-    const veil = ctx.createLinearGradient(0, 0, 0, h);
-    veil.addColorStop(0, "rgba(232, 247, 255, 0.62)");
-    veil.addColorStop(0.55, "rgba(246, 252, 241, 0.42)");
-    veil.addColorStop(1, "rgba(235, 246, 226, 0.25)");
-    ctx.fillStyle = veil;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  } else {
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, "#dff2ff");
-    sky.addColorStop(0.65, "#f5fbf0");
-    sky.addColorStop(1, "#e2f2d2");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
-  }
+  // 1. Cached Sunlit Isometric Market Aisle Backdrop
+  drawCachedBackdrop(ctx, "aisleCard", w, h, 0.48, 0.44, "#e6f4ec", onReady);
+  // Subtle airy mist wash so flying mascot & 3D shelving pop crisply
+  const veil = ctx.createLinearGradient(0, 0, 0, h);
+  veil.addColorStop(0, "rgba(232, 247, 255, 0.56)");
+  veil.addColorStop(0.55, "rgba(246, 252, 241, 0.36)");
+  veil.addColorStop(1, "rgba(235, 246, 226, 0.20)");
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 0, w, h);
 
-  // Soft sunlit diagonal beams from skylights
-  drawWindowSunbeams(ctx, w, h, timeSec, isGame ? 0.72 : 0.65);
+  drawWindowSunbeams(ctx, w, h, timeSec, isGame ? 0.68 : 0.62);
 
-  // 2. Isometric 3D X5 Shelving Gates + Volumetric 3D Collectibles
-  const depth = isGame ? 14 : 9;
+  // 2. Isometric 3D X5 Shelving Towers + Ground Contact Shadows + 3D Collectibles
+  const depth = isGame ? 20 : 12;
   for (const g of gates) {
-    drawIsoShelfTower(ctx, g.x, -12, g.w, g.gapY + 12, true, depth, isGame ? 34 : 24);
-    drawIsoShelfTower(ctx, g.x, g.gapY + g.gap, g.w, floorTop - (g.gapY + g.gap) + 10, false, depth, isGame ? 34 : 24);
+    // Grounded shadow beneath bottom shelf on the tiled floor
+    drawIsoShadow(ctx, g.x + g.w * 0.5 + depth * 0.35, floorTop + 8, g.w * 0.65, isGame ? 10 : 6, 0.24, "24, 48, 22");
 
-    // 3D Red X5 Promo Tag
-    ctx.save();
-    ctx.fillStyle = "#e30613";
-    ctx.beginPath();
-    ctx.roundRect(g.x + g.w * 0.16, g.gapY - 16, g.w * 0.68, 14, 7);
-    ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `800 ${isGame ? 9.5 : 8}px 'Instrument Sans', Inter, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(g.tag, g.x + g.w / 2, g.gapY - 9);
-    ctx.restore();
+    drawIsoShelfTower(ctx, g.x, -12, g.w, g.gapY + 12, true, depth, isGame ? 34 : 24, g.tag);
+    drawIsoShelfTower(ctx, g.x, g.gapY + g.gap, g.w, floorTop - (g.gapY + g.gap) + 8, false, depth, isGame ? 34 : 24, "");
 
     if (!g.itemTaken) {
       const bob = Math.sin(timeSec * 4.6 + g.x * 0.04) * (isGame ? 5 : 3);
@@ -217,7 +251,7 @@ function drawFlappyScene(
     }
   }
 
-  // 3. Scrolling Isometric Market Floor Strip (warm oak rim + mint-cream tiles)
+  // 3. Scrolling Isometric Market Floor Strip
   const floorG = ctx.createLinearGradient(0, floorTop, 0, h);
   floorG.addColorStop(0, "#d8b989");
   floorG.addColorStop(0.22, "#c6a16b");
@@ -225,7 +259,6 @@ function drawFlappyScene(
   ctx.fillStyle = floorG;
   ctx.fillRect(0, floorTop, w, floorH);
 
-  // Scrolling isometric tile chevrons along top of floor
   const tileW = isGame ? 38 : 26;
   const off = Math.floor(scrollX) % (tileW * 2);
   ctx.fillStyle = "#4caf2c";
@@ -254,14 +287,11 @@ function drawFlappyScene(
     ctx.fill();
   }
 
-  // 6. Real Plush 3D Mascot (Hedgehog / Squirrel!) flying through the aisle!
-  const mascotImg = getMascotImage(gender, true, onReady);
+  // 6. Defringed Plush 3D Mascot flying through the market aisle!
   const mSize = isGame ? 68 : Math.min(48, h * 0.27);
+  const tilt = started ? Math.max(-0.34, Math.min(0.45, vy / 620)) : Math.sin(timeSec * 3.5) * 0.06;
   ctx.save();
   ctx.translate(px, py);
-  const tilt = started ? Math.max(-0.34, Math.min(0.45, vy / 620)) : Math.sin(timeSec * 3.5) * 0.06;
-  ctx.rotate(tilt);
-  // Soft studio rim glow behind mascot for crystal-clear silhouette
   const mg = ctx.createRadialGradient(0, 0, mSize * 0.1, 0, 0, mSize * 0.62);
   mg.addColorStop(0, "rgba(255, 255, 255, 0.72)");
   mg.addColorStop(1, "rgba(255, 255, 255, 0)");
@@ -269,17 +299,13 @@ function drawFlappyScene(
   ctx.beginPath();
   ctx.arc(0, 0, mSize * 0.62, 0, Math.PI * 2);
   ctx.fill();
-
-  if (mascotImg) {
-    const mw = mSize * (mascotImg.naturalWidth / Math.max(1, mascotImg.naturalHeight));
-    ctx.drawImage(mascotImg, -mw / 2, -mSize / 2, mw, mSize);
-  } else {
-    ctx.fillStyle = gender === "female" ? "#f07c2e" : "#4ea832";
-    ctx.beginPath();
-    ctx.arc(0, 0, mSize * 0.32, 0, Math.PI * 2);
-    ctx.fill();
-  }
   ctx.restore();
+
+  drawIntegratedMascot(ctx, gender, "cheer", px, py, mSize, {
+    rot: tilt,
+    shadowAlpha: 0,
+    onReady,
+  });
 
   // 7. Particles & Pills
   stepAndDrawIsoFX(ctx, particles, rings, floats, 0);
@@ -287,13 +313,10 @@ function drawFlappyScene(
   // 8. Start hint in game or crisp score pill in preview
   if (isGame && !started) {
     ctx.save();
-    ctx.fillStyle = "rgba(22, 46, 28, 0.84)";
-    ctx.shadowColor = "rgba(0,0,0,0.22)";
-    ctx.shadowBlur = 14;
+    ctx.fillStyle = "rgba(22, 46, 28, 0.86)";
     ctx.beginPath();
     ctx.roundRect(w / 2 - 148, 360, 296, 46, 23);
     ctx.fill();
-    ctx.shadowColor = "transparent";
     ctx.fillStyle = "#ffffff";
     ctx.font = "700 13.5px 'Instrument Sans', Inter, sans-serif";
     ctx.textAlign = "center";
@@ -301,24 +324,7 @@ function drawFlappyScene(
     ctx.fillText("Нажми, тапни или Пробел — взлететь!", w / 2, 383);
     ctx.restore();
   } else if (!isGame && scoreBadge) {
-    ctx.save();
-    ctx.font = "800 11px 'Instrument Sans', Inter, sans-serif";
-    const tw = ctx.measureText(scoreBadge).width;
-    const pw = tw + 20;
-    const bx = w - pw - 10;
-    const by = h - 30;
-    ctx.shadowColor = "rgba(20, 46, 26, 0.22)";
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-    ctx.beginPath();
-    ctx.roundRect(bx, by, pw, 22, 11);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.fillStyle = "#1d5c16";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(scoreBadge, bx + pw / 2, by + 11.5);
-    ctx.restore();
+    drawFastPillBadge(ctx, w - 10, h - 30, scoreBadge, "rgba(255, 255, 255, 0.94)", "#1d5c16");
   }
 }
 
@@ -368,17 +374,29 @@ export function startIsoFlappyGame(
     (document.activeElement as HTMLElement).blur();
   }
 
-  let started = false, stopped = false, dying = false, deathTimer = 0;
-  let py = 250, vy = 0;
+  let started = false;
+  let stopped = false;
+  let dying = false;
+  let deathTimer = 0;
+  let py = 250;
+  let vy = 0;
   const px = 122;
-  let pipesPassed = 0, bonusPts = 0, chizhik = false;
-  let scrollX = 0, shake = 0, prevGapY = 180, pipesCreated = 0, elapsed = 0;
+  let pipesPassed = 0;
+  let bonusPts = 0;
+  let chizhik = false;
+  let scrollX = 0;
+  let shake = 0;
+  let prevGapY = 180;
+  let pipesCreated = 0;
+  let elapsed = 0;
   const gates: ShelfGate[] = [];
   const particles: IsoParticle[] = [];
   const rings: IsoShockRing[] = [];
   const floats: IsoFloatPill[] = [];
   const trail: Array<{ x: number; y: number; life: number }> = [];
-  let last = performance.now(), raf = 0, lastHudKey = "";
+  let last = performance.now();
+  let raf = 0;
+  let lastHudKey = "";
 
   const circleHitsRect = (cx: number, cy: number, r: number, rx: number, ry: number, rw: number, rh: number) => {
     const closestX = Math.max(rx, Math.min(cx, rx + rw));
@@ -410,7 +428,7 @@ export function startIsoFlappyGame(
     pipesCreated += 1;
     const gap = Math.max(138, 168 - pipesPassed * 1.1);
     const minGapY = 82;
-    const maxGapY = H - 46 - gap - 82;
+    const maxGapY = H - 48 - gap - 82;
     const raw = prevGapY + (Math.random() - 0.5) * 240;
     const gapY = Math.max(minGapY, Math.min(maxGapY, raw));
     prevGapY = gapY;
@@ -529,23 +547,7 @@ export function startIsoFlappyGame(
     drawFlappyScene(ctx, W, H, "game", scrollX, px, py, vy, started, gates, trail, particles, rings, floats, elapsed, gender, "");
     ctx.restore();
 
-    // Advance FX
-    for (let i = rings.length - 1; i >= 0; i--) {
-      rings[i].life -= dt;
-      if (rings[i].life <= 0) rings.splice(i, 1);
-    }
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const pt = particles[i];
-      pt.life -= dt;
-      if (pt.life <= 0) { particles.splice(i, 1); continue; }
-      pt.vy += 380 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.rot += pt.vrot * dt;
-    }
-    for (let i = floats.length - 1; i >= 0; i--) {
-      const f = floats[i];
-      f.life -= dt;
-      if (f.life <= 0) { floats.splice(i, 1); continue; }
-      f.y += f.vy * dt * 0.7;
-    }
+    stepIsoFXOnly(particles, rings, floats, dt);
 
     const curScore = pipesPassed * 25 + bonusPts;
     const hudKey = `${pipesPassed}|${curScore}|${chizhik ? 1 : 0}`;
@@ -571,16 +573,25 @@ export function startIsoFlappyGame(
 
 /* ==================== DETERMINISTIC PREVIEW FOR «ПОЛЁТ ПЯТЁРИКА» ==================== */
 
-const FLAPPY_PREVIEW_DUR = 4.6;
+const FLAPPY_PREVIEW_DUR = 4.9;
 
 export function createFlappyPreviewEntry(): GamePreviewEntry {
   return {
     id: "flappy",
     mount(mountCtx: PreviewMountContext): PreviewInstance {
       let { ctx, width, height } = mountCtx;
-      let raf = 0, playing = false, paused = false, destroyed = false;
-      let simTime = 0, lastTs = 0, scrollX = 0, score = 0, passed = 0;
-      let py = height * 0.45, vy = 0;
+      let raf = 0;
+      let playing = false;
+      let paused = false;
+      let destroyed = false;
+      let assetsRequested = false;
+      let simTime = 0;
+      let lastTs = 0;
+      let scrollX = 0;
+      let score = 0;
+      let passed = 0;
+      let py = height * 0.45;
+      let vy = 0;
       let gates: ShelfGate[] = [];
       let particles: IsoParticle[] = [];
       let rings: IsoShockRing[] = [];
@@ -588,31 +599,46 @@ export function createFlappyPreviewEntry(): GamePreviewEntry {
       let trail: Array<{ x: number; y: number; life: number }> = [];
       let rng = createSeededRng(7711);
 
+      const ensureAssets = () => {
+        if (assetsRequested) return;
+        assetsRequested = true;
+        const g = mountCtx.getGender();
+        preloadIsoBundle(["aisleCard", "items", g === "female" ? "squirrelCheer" : "hedgehogCheer"], () => {
+          if (!playing && !destroyed) render();
+        });
+      };
+
       const reset = () => {
         rng = createSeededRng(7711);
-        simTime = 0; scrollX = 0; score = 0; passed = 0;
-        py = height * 0.46; vy = 0;
-        particles = []; rings = []; floats = []; trail = [];
+        simTime = 0;
+        scrollX = 0;
+        score = 0;
+        passed = 0;
+        py = height * 0.46;
+        vy = 0;
+        particles = [];
+        rings = [];
+        floats = [];
+        trail = [];
         const gap = Math.max(66, height * 0.44);
         gates = [
-          { x: width * 0.56, w: 40, gapY: height * 0.16, gap, passed: false, itemY: height * 0.16 + gap / 2, itemKind: "mandarin", itemTaken: false, tag: "X5" },
-          { x: width * 1.12, w: 40, gapY: height * 0.30, gap, passed: false, itemY: height * 0.30 + gap / 2, itemKind: "mandarin", itemTaken: false, tag: "−50%" },
-          { x: width * 1.68, w: 40, gapY: height * 0.19, gap, passed: false, itemY: height * 0.19 + gap / 2, itemKind: "chizhik", itemTaken: false, tag: "X5" },
-          { x: width * 2.24, w: 40, gapY: height * 0.25, gap, passed: false, itemY: height * 0.25 + gap / 2, itemKind: "mandarin", itemTaken: false, tag: "−50%" },
+          { x: width * 0.52, w: 42, gapY: height * 0.16, gap, passed: false, itemY: height * 0.16 + gap / 2, itemKind: "mandarin", itemTaken: false, tag: "X5" },
+          { x: width * 1.00, w: 42, gapY: height * 0.28, gap, passed: false, itemY: height * 0.28 + gap / 2, itemKind: "mandarin", itemTaken: false, tag: "−50%" },
+          { x: width * 1.46, w: 42, gapY: height * 0.20, gap, passed: false, itemY: height * 0.20 + gap / 2, itemKind: "chizhik", itemTaken: false, tag: "X5" },
+          { x: width * 2.34, w: 42, gapY: height * 0.24, gap, passed: false, itemY: height * 0.24 + gap / 2, itemKind: "chizhik", itemTaken: false, tag: "−50%" },
         ];
       };
 
       const step = (dt: number) => {
         simTime = Math.min(FLAPPY_PREVIEW_DUR, simTime + dt);
-        const speed = width * 0.33;
-        const px = width * 0.32;
+        const speed = width * 0.34;
+        const px = width * 0.30;
         scrollX += speed * dt;
 
-        // Smooth autopilot steering directly toward next gate center!
         const nextGate = gates.find((g) => g.x + g.w > px - 6) || gates[gates.length - 1];
         const targetY = nextGate ? nextGate.gapY + nextGate.gap * 0.5 : height * 0.42;
         const prevY = py;
-        const desiredY = targetY + Math.sin(simTime * 5.2) * 8;
+        const desiredY = targetY + Math.sin(simTime * 5.2) * 7;
         py += (desiredY - py) * Math.min(1, dt * 6.5);
         vy = (py - prevY) / Math.max(0.008, dt);
 
@@ -636,7 +662,7 @@ export function createFlappyPreviewEntry(): GamePreviewEntry {
             if (g.itemKind === "chizhik") {
               score += 35;
               spawnIsoBurst(particles, rings, g.x + g.w / 2, g.itemY, "#eab308", 16, 120, rng);
-              spawnIsoFloat(floats, g.x + g.w / 2, g.itemY - 14, "ЧИЖИК ×1.1!", "#eab308", "#1f2937", 0.82);
+              spawnIsoFloat(floats, g.x + g.w / 2, g.itemY - 14, "ЧИЖИК ×1.1!", "#eab308", "#1f2937", 0.80);
             } else {
               score += 15;
               spawnIsoBurst(particles, rings, g.x + g.w / 2, g.itemY, "#ff8c1a", 10, 95, rng);
@@ -645,30 +671,21 @@ export function createFlappyPreviewEntry(): GamePreviewEntry {
           }
         }
 
-        for (let i = rings.length - 1; i >= 0; i--) { rings[i].life -= dt; if (rings[i].life <= 0) rings.splice(i, 1); }
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const pt = particles[i]; pt.life -= dt;
-          if (pt.life <= 0) { particles.splice(i, 1); continue; }
-          pt.vy += 320 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.rot += pt.vrot * dt;
-        }
-        for (let i = floats.length - 1; i >= 0; i--) {
-          const f = floats[i]; f.life -= dt;
-          if (f.life <= 0) { floats.splice(i, 1); continue; }
-          f.y += f.vy * dt * 0.65;
-        }
+        stepIsoFXOnly(particles, rings, floats, dt);
       };
 
       const render = () => {
         if (destroyed) return;
         const badge = score > 0 ? (passed >= 2 ? `×1.1 · ${score}` : `${score} очк.`) : "";
         drawFlappyScene(
-          ctx, width, height, "preview", scrollX, width * 0.32, py, vy, true,
+          ctx, width, height, "preview", scrollX, width * 0.30, py, vy, true,
           gates, trail, particles, rings, floats, simTime, mountCtx.getGender(), badge,
           () => { if (!playing && !destroyed) render(); },
         );
       };
 
       const seekToTime = (tSec: number) => {
+        ensureAssets();
         reset();
         const s = 1 / 60;
         const n = Math.round(Math.max(0, Math.min(FLAPPY_PREVIEW_DUR, tSec)) / s);
@@ -678,11 +695,11 @@ export function createFlappyPreviewEntry(): GamePreviewEntry {
 
       const tick = (now: number) => {
         if (!playing || paused || destroyed) return;
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+        const wallDt = (now - lastTs) / 1000;
         lastTs = now;
-        step(dt);
+        advanceSubsteps(wallDt, FLAPPY_PREVIEW_DUR - simTime, step);
         render();
-        if (simTime >= FLAPPY_PREVIEW_DUR) {
+        if (simTime >= FLAPPY_PREVIEW_DUR - 0.0005) {
           playing = false;
           cancelAnimationFrame(raf);
           mountCtx.onComplete();
@@ -691,16 +708,12 @@ export function createFlappyPreviewEntry(): GamePreviewEntry {
         raf = requestAnimationFrame(tick);
       };
 
-      const g = mountCtx.getGender();
-      preloadIsoBundle(["aisleCard", "items", g === "female" ? "squirrelCheer" : "hedgehogCheer"], () => {
-        if (!playing && !destroyed) render();
-      });
       reset();
       render();
 
       return {
         resize(w, h) { width = w; height = h; ctx = mountCtx.canvas.getContext("2d")!; seekToTime(simTime); },
-        play() { cancelAnimationFrame(raf); reset(); playing = true; paused = false; lastTs = performance.now(); raf = requestAnimationFrame(tick); },
+        play() { ensureAssets(); cancelAnimationFrame(raf); reset(); playing = true; paused = false; lastTs = performance.now(); raf = requestAnimationFrame(tick); },
         pause() { paused = true; cancelAnimationFrame(raf); },
         resume() { if (!playing || destroyed) return; paused = false; lastTs = performance.now(); raf = requestAnimationFrame(tick); },
         renderFinalFrame() { playing = false; paused = false; cancelAnimationFrame(raf); seekToTime(FLAPPY_PREVIEW_DUR); },

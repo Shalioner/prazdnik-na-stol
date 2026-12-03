@@ -103,6 +103,7 @@ class PreviewRegistry {
                   } else if (slot.playing) {
                     slot.entry.stop(slot.instance);
                     slot.playing = false;
+                    slot.cover.classList.remove("is-preview-playing");
                   }
                 } else {
                   if (reduced) {
@@ -111,11 +112,13 @@ class PreviewRegistry {
                   } else if (!slot.playedInitial) {
                     slot.playedInitial = true;
                     slot.playing = true;
+                    slot.cover.classList.add("is-preview-playing");
                     slot.entry.play(slot.instance);
                   } else if (touch && slot.wasOutOfView && !slot.playing) {
                     // On touch screens, re-entering viewport replays the preview gently
                     slot.wasOutOfView = false;
                     slot.playing = true;
+                    slot.cover.classList.add("is-preview-playing");
                     slot.entry.play(slot.instance);
                   } else if (slot.playing && slot.instance.resume) {
                     slot.instance.resume();
@@ -310,6 +313,19 @@ class PreviewRegistry {
       if (!slot.playing) {
         slot.entry.renderFinalFrame(slot.instance);
       }
+    }
+  }
+
+  pauseAll(): void {
+    for (const slot of this.slots.values()) {
+      if (slot.playing) slot.instance.pause?.();
+    }
+  }
+
+  resumeAll(): void {
+    if (document.hidden) return;
+    for (const slot of this.slots.values()) {
+      if (slot.inView && slot.playing) slot.instance.resume?.();
     }
   }
 

@@ -1,24 +1,27 @@
 /* X5 · Выручаем — «Корзина доброты» Isometric Diorama Game & Live Preview Engine
-   Shared Cycles-rendered isometric diorama, split-layer 3D basket occlusion,
-   dynamic ground shadows, live mascot reaction, and deterministic card preview. */
+   Shared Cycles-rendered isometric diorama, seamless split-layer 3D basket occlusion,
+   true ground-projected shadows, defringed mascot integration, substepped deterministic preview. */
 
 import {
+  advanceSubsteps,
   createSeededRng,
-  drawCoverImage,
+  drawCachedBackdrop,
+  drawFastPillBadge,
+  drawIntegratedMascot,
   drawIsoBasketLayer,
   drawIsoItem,
   drawIsoShadow,
   drawWindowSunbeams,
-  getIsoImage,
-  getMascotImage,
   preloadIsoBundle,
   spawnIsoBurst,
   spawnIsoFloat,
   stepAndDrawIsoFX,
+  stepIsoFXOnly,
   type IsoFloatPill,
   type IsoItemKey,
   type IsoParticle,
   type IsoShockRing,
+  type MascotPose,
 } from "./isoAssets";
 import type { GamePreviewEntry, PreviewInstance, PreviewMountContext } from "./previewRegistry";
 
@@ -52,7 +55,7 @@ interface DropEntity {
 
 interface NestledItem {
   sprite: IsoItemKey;
-  slotX: number; // -1..1 inside basket
+  slotX: number;
   slotY: number;
   rot: number;
   age: number;
@@ -63,7 +66,7 @@ interface BasketVisualState {
   bx: number;
   prevBx: number;
   tilt: number;
-  squash: number; // damped spring 0..1 on catch
+  squash: number;
   squashVel: number;
   cheerTimer: number;
   hurtTimer: number;
@@ -93,194 +96,84 @@ function drawDioramaScene(
   onAssetReady?: () => void,
 ): void {
   const isGame = mode === "game";
-  const floorY = isGame ? h - 54 : h * 0.80;
-  const basketY = isGame ? h - 78 : h * 0.72;
-  const basketSize = isGame ? 136 : Math.min(96, h * 0.50);
-  const itemSize = isGame ? 68 : Math.min(46, h * 0.245);
+  // Keep floor shadows comfortably inside the wooden isometric floor slab!
+  const floorY = isGame ? h - 76 : h * 0.79;
+  const basketY = isGame ? h - 98 : h * 0.705;
+  const basketSize = isGame ? 132 : Math.min(94, h * 0.49);
+  const itemSize = isGame ? 66 : Math.min(46, h * 0.245);
 
   ctx.save();
   if (shakeX || shakeY) ctx.translate(shakeX, shakeY);
 
-  // 1. Pre-rendered Blender Cycles Isometric Diorama Backdrop
-  const bgKey = isGame ? "shopStage" : "shopCard";
-  const bgImg = getIsoImage(bgKey, onAssetReady);
-  if (bgImg) {
-    drawCoverImage(ctx, bgImg, w, h, 0.5, isGame ? 0.52 : 0.48);
-  } else {
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#edf6e7");
-    grad.addColorStop(0.6, "#f7f5eb");
-    grad.addColorStop(1, "#e5d7be");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-  }
+  // 1. Cached Blender Cycles Isometric Diorama Backdrop
+  drawCachedBackdrop(
+    ctx,
+    isGame ? "shopStage" : "shopCard",
+    w,
+    h,
+    0.5,
+    isGame ? 0.50 : 0.48,
+    "#eef5e9",
+    onAssetReady,
+  );
 
   // Fever golden sunlit wash when Combo x3!
   const fever = state.combo >= 10;
   if (fever || state.comboFlash > 0) {
     const auraAlpha = (fever ? 0.14 + 0.05 * Math.sin(timeSec * 5) : 0) + state.comboFlash * 0.16;
-    const fg = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.65);
-    fg.addColorStop(0, `rgba(255, 224, 102, ${(auraAlpha * 1.1).toFixed(3)})`);
-    fg.addColorStop(0.65, `rgba(120, 218, 66, ${(auraAlpha * 0.55).toFixed(3)})`);
+    const fg = ctx.createRadialGradient(w * 0.48, h * 0.50, 20, w * 0.48, h * 0.50, Math.max(w, h) * 0.65);
+    fg.addColorStop(0, `rgba(255, 224, 102, ${(auraAlpha * 1.15).toFixed(3)})`);
+    fg.addColorStop(0.65, `rgba(120, 218, 66, ${(auraAlpha * 0.50).toFixed(3)})`);
     fg.addColorStop(1, "rgba(255, 224, 102, 0)");
     ctx.fillStyle = fg;
     ctx.fillRect(0, 0, w, h);
   }
 
   // 2. Soft dynamic window sunbeams + floating dust motes
-  drawWindowSunbeams(ctx, w, h, timeSec, isGame ? 0.92 : 0.78);
+  drawWindowSunbeams(ctx, w, h, timeSec, isGame ? 0.88 : 0.74);
 
-  // 3. Live Plush 3D Mascot standing inside the diorama (near counter right-back!)
-  const cheering = state.cheerTimer > 0 || fever;
-  const mascotImg = getMascotImage(gender, cheering, onAssetReady);
-  if (mascotImg) {
-    const mx = isGame ? w * 0.81 : w * 0.82;
-    const my = isGame ? h * 0.555 : h * 0.545;
-    const mh = isGame ? 116 : Math.min(82, h * 0.46);
-    const mw = mh * (mascotImg.naturalWidth / Math.max(1, mascotImg.naturalHeight));
-    const hop = state.cheerTimer > 0 ? Math.abs(Math.sin(timeSec * 14)) * (isGame ? 12 : 8) : Math.sin(timeSec * 2.6) * 2.2;
-    const lookTilt = Math.max(-0.08, Math.min(0.08, ((state.bx - mx) / w) * 0.12));
-
-    drawIsoShadow(ctx, mx, my + mh * 0.43, mw * 0.34, mw * 0.12, 0.22 - hop * 0.005);
-    ctx.save();
-    ctx.translate(mx, my - hop);
-    ctx.rotate(lookTilt);
-    ctx.drawImage(mascotImg, -mw / 2, -mh / 2, mw, mh);
-    ctx.restore();
-  }
-
-  // 4. Dynamic Floor Shadows projected by every falling 3D item!
+  // 3. Dynamic Floor Shadows projected by every falling 3D item onto the sunlit floor mat
   for (const d of drops) {
-    const normH = Math.max(0, Math.min(1, (floorY - d.y) / (floorY + 30)));
-    const sRadius = (isGame ? 26 : 17) * (1.28 - normH * 0.55);
-    const sAlpha = Math.max(0.04, (1 - normH) * 0.34);
+    const normH = Math.max(0, Math.min(1, (floorY - d.y) / (floorY + 24)));
+    const sRadius = (isGame ? 25 : 16) * (1.24 - normH * 0.52);
+    const sAlpha = Math.max(0.05, (1 - normH) * 0.32);
     const tint = d.kind === "bad" ? "165, 16, 28" : d.kind === "magnet" ? "55, 65, 195" : "44, 34, 18";
-    drawIsoShadow(ctx, d.x, floorY + 8, sRadius, sRadius * 0.38, sAlpha, tint);
+    drawIsoShadow(ctx, d.x, floorY + 2, sRadius, sRadius * 0.36, sAlpha, tint);
 
     if (d.kind === "bad") {
-      // Subtle pulsing isometric danger ring on floor so hazard reads instantly
       ctx.save();
-      ctx.translate(d.x, floorY + 8);
-      ctx.scale(1, 0.38);
-      ctx.strokeStyle = `rgba(227, 6, 19, ${(0.22 + 0.25 * (1 - normH) * (0.6 + 0.4 * Math.sin(timeSec * 12))).toFixed(3)})`;
-      ctx.lineWidth = isGame ? 2.4 : 1.8;
+      ctx.translate(d.x, floorY + 2);
+      ctx.scale(1, 0.36);
+      ctx.strokeStyle = `rgba(227, 6, 19, ${(0.24 + 0.24 * (1 - normH) * (0.6 + 0.4 * Math.sin(timeSec * 12))).toFixed(3)})`;
+      ctx.lineWidth = isGame ? 2.4 : 1.7;
       ctx.beginPath();
-      ctx.arc(0, 0, sRadius * 0.92, 0, Math.PI * 2);
+      ctx.arc(0, 0, sRadius * 0.90, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
   }
 
-  // 5. Isometric Basket: Ground Shadow + Aura + Back Shell + Nestled Items + Front Shell
-  const squashScaleX = 1 + state.squash * 0.15;
-  const squashScaleY = 1 - state.squash * 0.13;
-  const magnetOn = state.magnet > 0;
+  // 4. Back-depth drops (items still high above the floor behind mascot plane)
+  const mascotX = isGame ? w * 0.83 : w * 0.825;
+  const mascotY = isGame ? h * 0.56 : h * 0.535;
+  const mascotH = isGame ? 118 : Math.min(80, h * 0.44);
 
-  // Ground shadow
-  drawIsoShadow(
-    ctx,
-    state.bx,
-    floorY + (isGame ? 8 : 6),
-    basketSize * 0.45 * squashScaleX,
-    basketSize * 0.16,
-    0.29,
-    magnetOn ? "38, 42, 145" : "30, 52, 22",
-  );
-
-  // Isometric floor combo / magnet aura ring
-  if (magnetOn || fever || state.combo >= 5) {
-    const ringCol = magnetOn ? "99, 102, 241" : fever ? "245, 158, 11" : "63, 165, 53";
-    const pulse = 1 + 0.07 * Math.sin(timeSec * (magnetOn ? 10 : 6));
-    ctx.save();
-    ctx.translate(state.bx, floorY + (isGame ? 6 : 4));
-    ctx.scale(1, 0.38);
-    ctx.strokeStyle = `rgba(${ringCol}, ${(0.48 + 0.22 * Math.sin(timeSec * 7)).toFixed(3)})`;
-    ctx.lineWidth = isGame ? 3.5 : 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, basketSize * 0.56 * pulse, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Magnetic field attraction ribbons to nearby good drops
-  if (magnetOn) {
-    ctx.save();
-    for (const d of drops) {
-      if (d.kind === "bad" || d.y < h * 0.15) continue;
-      ctx.strokeStyle = `rgba(99, 102, 241, ${(0.28 + 0.2 * Math.sin(timeSec * 14)).toFixed(3)})`;
-      ctx.lineWidth = isGame ? 2.4 : 1.6;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(d.x, d.y);
-      ctx.quadraticCurveTo((d.x + state.bx) / 2, Math.min(d.y, basketY) - 24, state.bx, basketY - 12);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // Draw Basket BACK layer
-  ctx.save();
-  ctx.translate(state.bx, basketY);
-  ctx.rotate(state.tilt);
-  ctx.scale(squashScaleX, squashScaleY);
-  const hasIsoBasket = drawIsoBasketLayer(ctx, magnetOn, "back", 0, 0, basketSize, onAssetReady);
-
-  // Draw Nestled Caught 3D Groceries visibly sitting INSIDE the basket cavity!
-  for (const n of state.nestled) {
-    const settle = n.age < 0.22 ? Math.sin((n.age / 0.22) * Math.PI) * (isGame ? 16 : 10) : 0;
-    const fade = n.age > n.life - 0.3 ? Math.max(0, (n.life - n.age) / 0.3) : 1;
-    const nx = n.slotX * basketSize * 0.21;
-    const ny = -basketSize * 0.14 + n.slotY * basketSize * 0.06 - settle;
-    drawIsoItem(ctx, n.sprite, nx, ny, basketSize * 0.36, {
-      rot: n.rot,
-      alpha: fade,
-      onReady: onAssetReady,
-    });
-  }
-
-  // Draw Basket FRONT slatted shell (true 3D front occlusion!)
-  if (hasIsoBasket) {
-    drawIsoBasketLayer(ctx, magnetOn, "front", 0, 0, basketSize, onAssetReady);
-  } else {
-    // Clean isometric vector fallback during initial decode frame
-    const bw = basketSize * 0.44;
-    const bh = basketSize * 0.22;
-    const bg = ctx.createLinearGradient(0, -bh, 0, bh);
-    bg.addColorStop(0, magnetOn ? "#6366f1" : "#64c932");
-    bg.addColorStop(1, magnetOn ? "#3730a3" : "#2f7a16");
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.roundRect(-bw, -bh, bw * 2, bh * 2, 14);
-    ctx.fill();
-  }
-
-  // Subtle magnet countdown arc right above basket rim (diegetic HUD!)
-  if (magnetOn && isGame) {
-    const frac = Math.max(0, Math.min(1, state.magnet / 6));
-    ctx.strokeStyle = "#6366f1";
-    ctx.lineWidth = 3.2;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.arc(0, 0, basketSize * 0.50, -Math.PI * 0.85, -Math.PI * 0.85 + Math.PI * 0.7 * frac);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  // 6. Falling Isometric 3D Items (with aura glows for specials & hazard)
-  for (const d of drops) {
+  const drawSingleDrop = (d: DropEntity) => {
+    const normH = Math.max(0, Math.min(1, (floorY - d.y) / (floorY + 24)));
+    const depthScale = 0.88 + 0.16 * (1 - normH);
     const key: IsoItemKey =
       d.kind === "bad" ? "bad" : d.kind === "magnet" ? "magnet" : d.kind === "chizhik" ? "chizhik" : d.item.sprite;
-    const sz = itemSize * (d.scale ?? (d.kind === "bad" ? 1.02 : d.kind === "good" ? 1.0 : 1.08));
+    const sz = itemSize * depthScale * (d.scale ?? (d.kind === "bad" ? 1.02 : d.kind === "good" ? 1.0 : 1.08));
 
     if (d.kind === "bad" || d.kind === "chizhik" || d.kind === "magnet") {
       ctx.save();
       const glowCol =
         d.kind === "bad"
-          ? "rgba(227, 6, 19, 0.34)"
+          ? "rgba(227, 6, 19, 0.32)"
           : d.kind === "chizhik"
-            ? "rgba(250, 204, 21, 0.48)"
-            : "rgba(99, 102, 241, 0.42)";
-      const rGlow = sz * (0.58 + 0.08 * Math.sin(timeSec * 9));
+            ? "rgba(250, 204, 21, 0.46)"
+            : "rgba(99, 102, 241, 0.40)";
+      const rGlow = sz * (0.58 + 0.07 * Math.sin(timeSec * 9));
       const g = ctx.createRadialGradient(d.x, d.y, sz * 0.12, d.x, d.y, rGlow);
       g.addColorStop(0, glowCol);
       g.addColorStop(1, "rgba(255,255,255,0)");
@@ -292,15 +185,122 @@ function drawDioramaScene(
     }
 
     drawIsoItem(ctx, key, d.x, d.y, sz, {
-      rot: d.rot * 0.42, // gentle wobble preserves isometric silhouette readability
+      rot: d.rot * 0.36,
+      onReady: onAssetReady,
+    });
+  };
+
+  for (const d of drops) {
+    if (d.y < mascotY + mascotH * 0.18) drawSingleDrop(d);
+  }
+
+  // 5. Defringed Plush 3D Mascot standing grounded by the checkout counter!
+  const pose: MascotPose = fever && state.cheerTimer <= 0 ? "heart" : state.cheerTimer > 0 ? "cheer" : "idle";
+  const hop = state.cheerTimer > 0 ? Math.abs(Math.sin(timeSec * 14)) * (isGame ? 11 : 7) : Math.sin(timeSec * 2.5) * 1.8;
+  const lookTilt = Math.max(-0.07, Math.min(0.07, ((state.bx - mascotX) / w) * 0.10));
+  drawIntegratedMascot(ctx, gender, pose, mascotX, mascotY, mascotH, {
+    rot: lookTilt,
+    hop,
+    shadowAlpha: 0.24,
+    onReady: onAssetReady,
+  });
+
+  // 6. Isometric Basket: Ground Shadow + Aura + Back Shell + Nestled Items + Front Shell
+  const squashScaleX = 1 + state.squash * 0.15;
+  const squashScaleY = 1 - state.squash * 0.13;
+  const magnetOn = state.magnet > 0;
+
+  drawIsoShadow(
+    ctx,
+    state.bx,
+    floorY + 3,
+    basketSize * 0.45 * squashScaleX,
+    basketSize * 0.155,
+    0.29,
+    magnetOn ? "38, 42, 145" : "30, 52, 22",
+  );
+
+  if (magnetOn || fever || state.combo >= 5) {
+    const ringCol = magnetOn ? "99, 102, 241" : fever ? "245, 158, 11" : "63, 165, 53";
+    const pulse = 1 + 0.065 * Math.sin(timeSec * (magnetOn ? 10 : 6));
+    ctx.save();
+    ctx.translate(state.bx, floorY + 2);
+    ctx.scale(1, 0.37);
+    ctx.strokeStyle = `rgba(${ringCol}, ${(0.52 + 0.22 * Math.sin(timeSec * 7)).toFixed(3)})`;
+    ctx.lineWidth = isGame ? 3.5 : 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, basketSize * 0.56 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (magnetOn) {
+    ctx.save();
+    for (const d of drops) {
+      if (d.kind === "bad" || d.y < h * 0.14) continue;
+      ctx.strokeStyle = `rgba(99, 102, 241, ${(0.30 + 0.2 * Math.sin(timeSec * 14)).toFixed(3)})`;
+      ctx.lineWidth = isGame ? 2.4 : 1.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.quadraticCurveTo((d.x + state.bx) / 2, Math.min(d.y, basketY) - 24, state.bx, basketY - 12);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(state.bx, basketY);
+  ctx.rotate(state.tilt);
+  ctx.scale(squashScaleX, squashScaleY);
+  const hasIsoBasket = drawIsoBasketLayer(ctx, magnetOn, "back", 0, 0, basketSize, onAssetReady);
+
+  for (const n of state.nestled) {
+    const settle = n.age < 0.22 ? Math.sin((n.age / 0.22) * Math.PI) * (isGame ? 16 : 10) : 0;
+    const fade = n.age > n.life - 0.3 ? Math.max(0, (n.life - n.age) / 0.3) : 1;
+    const nx = n.slotX * basketSize * 0.21;
+    const ny = -basketSize * 0.13 + n.slotY * basketSize * 0.06 - settle;
+    drawIsoItem(ctx, n.sprite, nx, ny, basketSize * 0.35, {
+      rot: n.rot,
+      alpha: fade,
       onReady: onAssetReady,
     });
   }
 
-  // 7. Particles, Shockwave Rings, & Tactile Score Pills
+  if (hasIsoBasket) {
+    drawIsoBasketLayer(ctx, magnetOn, "front", 0, 0, basketSize, onAssetReady);
+  } else {
+    const bw = basketSize * 0.44;
+    const bh = basketSize * 0.22;
+    const bg = ctx.createLinearGradient(0, -bh, 0, bh);
+    bg.addColorStop(0, magnetOn ? "#6366f1" : "#64c932");
+    bg.addColorStop(1, magnetOn ? "#3730a3" : "#2f7a16");
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(-bw, -bh, bw * 2, bh * 2, 14);
+    ctx.fill();
+  }
+
+  if (magnetOn && isGame) {
+    const frac = Math.max(0, Math.min(1, state.magnet / 6));
+    ctx.strokeStyle = "#6366f1";
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, 0, basketSize * 0.50, -Math.PI * 0.85, -Math.PI * 0.85 + Math.PI * 0.7 * frac);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 7. Foreground drops (in front of mascot plane)
+  for (const d of drops) {
+    if (d.y >= mascotY + mascotH * 0.18) drawSingleDrop(d);
+  }
+
+  // 8. Particles, Shockwave Rings & Tactile Score Pills
   stepAndDrawIsoFX(ctx, particles, rings, floats, 0);
 
-  // 8. Hazard Damage Crimson Vignette Flash
+  // 9. Hazard Damage Crimson Vignette Flash
   if (flashBad > 0) {
     const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.22, w / 2, h / 2, Math.max(w, h) * 0.65);
     vg.addColorStop(0, "rgba(227, 6, 19, 0)");
@@ -309,68 +309,24 @@ function drawDioramaScene(
     ctx.fillRect(0, 0, w, h);
   }
 
-  // 9. Diegetic Combo Bar inside game top-left (shows combo progression to x2 / x3!)
-  if (isGame && state.combo > 0) {
-    const mult = state.combo >= 10 ? 3 : state.combo >= 5 ? 2 : 1;
-    const nextGoal = mult === 1 ? 5 : mult === 2 ? 10 : 10;
-    const prevGoal = mult === 1 ? 0 : mult === 2 ? 5 : 10;
-    const fillFrac = mult === 3 ? 1 : (state.combo - prevGoal) / (nextGoal - prevGoal);
-    ctx.save();
-    ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
-    ctx.shadowColor = "rgba(25, 48, 34, 0.14)";
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.roundRect(14, 14, 134, 28, 14);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-
-    ctx.fillStyle = mult === 3 ? "#f59e0b" : mult === 2 ? "#2d8625" : "#4ea832";
-    ctx.font = "800 11.5px 'Instrument Sans', Inter, sans-serif";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(mult === 3 ? "FEVER ×3" : `КОМБО ×${mult}`, 24, 28.5);
-
-    ctx.fillStyle = "rgba(25, 48, 34, 0.10)";
-    ctx.beginPath();
-    ctx.roundRect(92, 24.5, 46, 7, 3.5);
-    ctx.fill();
-    ctx.fillStyle = mult === 3 ? "#f59e0b" : "#3fa535";
-    ctx.beginPath();
-    ctx.roundRect(92, 24.5, Math.max(6, 46 * fillFrac), 7, 3.5);
-    ctx.fill();
-    ctx.restore();
-  }
-
   // 10. Crisp Miniature Live HUD Pill on Card Preview (bottom-right, never covers badge!)
   if (!isGame && state.score > 0) {
     const mult = state.combo >= 10 ? 3 : state.combo >= 5 ? 2 : 1;
-    ctx.save();
     const label = mult > 1 ? `×${mult} · ${state.score}` : `${state.score} очк.`;
-    ctx.font = "800 11px 'Instrument Sans', Inter, sans-serif";
-    const tw = ctx.measureText(label).width;
-    const pw = tw + 20;
-    const px = w - pw - 10;
-    const py = h - 30;
-    ctx.shadowColor = "rgba(20, 46, 26, 0.22)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 3;
-    ctx.fillStyle = mult >= 3 ? "rgba(245, 158, 11, 0.95)" : "rgba(255, 255, 255, 0.92)";
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, 22, 11);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.fillStyle = mult >= 3 ? "#ffffff" : "#1d5c16";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, px + pw / 2, py + 11.5);
-    ctx.restore();
+    drawFastPillBadge(
+      ctx,
+      w - 10,
+      h - 30,
+      label,
+      mult >= 3 ? "rgba(245, 158, 11, 0.96)" : "rgba(255, 255, 255, 0.94)",
+      mult >= 3 ? "#ffffff" : "#1d5c16",
+    );
   }
 
   ctx.restore();
 }
 
 function advanceBasketPhysics(state: BasketVisualState, dt: number): void {
-  // Spring squash-and-stretch recovery
   const springK = 190;
   const damping = 16;
   state.squashVel += (-springK * state.squash - damping * state.squashVel) * dt;
@@ -399,7 +355,7 @@ function pushNestled(state: BasketVisualState, sprite: IsoItemKey, slotSeed: num
   state.nestled.push({
     sprite,
     slotX,
-    slotY: (slotSeed % 2 === 0 ? -0.35 : 0.25),
+    slotY: slotSeed % 2 === 0 ? -0.35 : 0.25,
     rot: ((slotSeed % 5) - 2) * 0.09,
     age: 0,
     life,
@@ -426,13 +382,13 @@ export function startIsoBasketGame(
   const H = 560;
   const gender = ctxInfo.gender || "male";
 
-  // Lazy-load full portrait shop diorama + shared atlases + active mascot
   preloadIsoBundle([
     "shopStage",
     "items",
     "basket",
     gender === "female" ? "squirrelIdle" : "hedgehogIdle",
     gender === "female" ? "squirrelCheer" : "hedgehogCheer",
+    gender === "female" ? "squirrelHeart" : "hedgehogHeart",
   ]);
 
   const hud = document.createElement("div");
@@ -449,9 +405,12 @@ export function startIsoBasketGame(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   root.append(hud, canvas);
 
+  const MIN_X = 68;
+  const MAX_X = W - 104; // Keep basket comfortably inside open floor lane, clear of right counter/mascot!
+
   const state: BasketVisualState = {
-    bx: W / 2,
-    prevBx: W / 2,
+    bx: W * 0.45,
+    prevBx: W * 0.45,
     tilt: 0,
     squash: 0,
     squashVel: 0,
@@ -465,7 +424,7 @@ export function startIsoBasketGame(
     nestled: [],
   };
 
-  let targetBx = W / 2;
+  let targetBx = W * 0.45;
   let lives = 3;
   let timeLeft = 35;
   let maxCombo = 0;
@@ -478,7 +437,7 @@ export function startIsoBasketGame(
   let chizhikSpawned = 0;
   let nextMagnetAt = 7.5;
   let nextChizhikAt = 10.0;
-  let lastSpawnX = W / 2;
+  let lastSpawnX = W * 0.45;
   let nestSlot = 0;
 
   const keys = { left: false, right: false };
@@ -492,7 +451,7 @@ export function startIsoBasketGame(
 
   const setTarget = (clientX: number) => {
     const r = canvas.getBoundingClientRect();
-    targetBx = Math.max(60, Math.min(W - 60, ((clientX - r.left) / r.width) * W));
+    targetBx = Math.max(MIN_X, Math.min(MAX_X, ((clientX - r.left) / r.width) * W));
   };
   const onPtr = (e: PointerEvent) => setTarget(e.clientX);
   const onKeyD = (e: KeyboardEvent) => {
@@ -534,8 +493,8 @@ export function startIsoBasketGame(
     if (shake > 0) shake = Math.max(0, shake - dt * 28);
     if (flashBad > 0) flashBad = Math.max(0, flashBad - dt * 2.4);
 
-    if (keys.left) targetBx = Math.max(60, targetBx - 440 * dt);
-    if (keys.right) targetBx = Math.min(W - 60, targetBx + 440 * dt);
+    if (keys.left) targetBx = Math.max(MIN_X, targetBx - 440 * dt);
+    if (keys.right) targetBx = Math.min(MAX_X, targetBx + 440 * dt);
     state.prevBx = state.bx;
     state.bx += (targetBx - state.bx) * Math.min(1, dt * 18);
     state.tilt = Math.max(-0.20, Math.min(0.20, (state.bx - state.prevBx) * 0.015));
@@ -570,9 +529,9 @@ export function startIsoBasketGame(
         kind = "bad";
       }
 
-      let sx = 46 + Math.random() * (W - 92);
-      if (Math.abs(sx - lastSpawnX) < 56) {
-        sx = lastSpawnX < W / 2 ? Math.min(W - 46, lastSpawnX + 88) : Math.max(46, lastSpawnX - 88);
+      let sx = MIN_X + Math.random() * (MAX_X - MIN_X);
+      if (Math.abs(sx - lastSpawnX) < 52) {
+        sx = lastSpawnX < (MIN_X + MAX_X) / 2 ? Math.min(MAX_X, lastSpawnX + 86) : Math.max(MIN_X, lastSpawnX - 86);
       }
       lastSpawnX = sx;
 
@@ -581,8 +540,8 @@ export function startIsoBasketGame(
         x: sx,
         y: -36,
         vy: 180 + progress * 115 + Math.random() * 80,
-        rot: (Math.random() - 0.5) * 0.45,
-        vrot: (Math.random() - 0.5) * 1.8,
+        rot: (Math.random() - 0.5) * 0.42,
+        vrot: (Math.random() - 0.5) * 1.7,
         kind,
         item: g,
       });
@@ -596,7 +555,7 @@ export function startIsoBasketGame(
       d.y += d.vy * dt;
       d.rot += d.vrot * dt;
 
-      if (d.y >= H - 102 && d.y <= H - 36 && Math.abs(d.x - state.bx) < 62) {
+      if (d.y >= H - 112 && d.y <= H - 46 && Math.abs(d.x - state.bx) < 62) {
         if (d.kind === "bad") {
           lives -= 1;
           state.combo = 0;
@@ -657,12 +616,10 @@ export function startIsoBasketGame(
       }
     }
 
-    // Advance FX physics separately from draw so drawDioramaScene stays pure
     const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
     const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
     drawDioramaScene(ctx, W, H, "game", state, drops, particles, rings, floats, elapsed, gender, sx, sy, flashBad);
-    // Advance FX positions for next frame
-    stepParticlesOnly(particles, rings, floats, dt);
+    stepIsoFXOnly(particles, rings, floats, dt);
 
     const mult = state.combo >= 10 ? 3 : state.combo >= 5 ? 2 : 1;
     const sec = Math.ceil(timeLeft);
@@ -690,40 +647,6 @@ export function startIsoBasketGame(
   };
 }
 
-function stepParticlesOnly(
-  particles: IsoParticle[],
-  rings: IsoShockRing[],
-  floats: IsoFloatPill[],
-  dt: number,
-): void {
-  for (let i = rings.length - 1; i >= 0; i--) {
-    rings[i].life -= dt;
-    if (rings[i].life <= 0) rings.splice(i, 1);
-  }
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const pt = particles[i];
-    pt.life -= dt;
-    if (pt.life <= 0) {
-      particles.splice(i, 1);
-      continue;
-    }
-    pt.vy += 380 * dt;
-    pt.x += pt.vx * dt;
-    pt.y += pt.vy * dt;
-    pt.rot += pt.vrot * dt;
-  }
-  for (let i = floats.length - 1; i >= 0; i--) {
-    const f = floats[i];
-    f.life -= dt;
-    if (f.life <= 0) {
-      floats.splice(i, 1);
-      continue;
-    }
-    const p = 1 - f.life / f.maxLife;
-    f.y += f.vy * dt * (1 - p * 0.45);
-  }
-}
-
 /* ==================== 2. DETERMINISTIC LIVE PREVIEW FOR «КОРЗИНА ДОБРОТЫ» ==================== */
 
 const PREVIEW_DURATION = 5.0;
@@ -736,29 +659,28 @@ interface ScriptedDrop {
   vyFrac: number;
 }
 
-// Choreographed 5-second deterministic showcase (catch, combo, dodge hazard, Chizhik x1.1, Fever x3 finale!)
+// Choreographed 5s showcase: catches, dodge hazard, Chizhik x1.1, Fever x3, and a crisp balanced hero finale!
 const BASKET_SCRIPT: ScriptedDrop[] = [
-  { spawnAt: 0.05, xFrac: 0.30, kind: "good", goodIdx: 0, vyFrac: 0.92 }, // Mandarin catch
-  { spawnAt: 0.72, xFrac: 0.62, kind: "good", goodIdx: 1, vyFrac: 0.95 }, // Milk catch
-  { spawnAt: 1.38, xFrac: 0.34, kind: "bad", goodIdx: 0, vyFrac: 0.96 },  // Spiky hazard — dodged!
-  { spawnAt: 1.62, xFrac: 0.68, kind: "good", goodIdx: 3, vyFrac: 0.94 }, // Cheese catch right
-  { spawnAt: 2.28, xFrac: 0.46, kind: "chizhik", goodIdx: 0, vyFrac: 0.95 }, // Golden Chizhik x1.1!
-  { spawnAt: 2.95, xFrac: 0.28, kind: "good", goodIdx: 5, vyFrac: 0.96 }, // Cake catch -> combo x2
-  { spawnAt: 3.55, xFrac: 0.56, kind: "good", goodIdx: 4, vyFrac: 0.98 }, // Tea catch -> combo x3 fever!
-  { spawnAt: 4.18, xFrac: 0.34, kind: "good", goodIdx: 0, vyFrac: 0.46 }, // Floating mandarin in hero frame
-  { spawnAt: 4.28, xFrac: 0.16, kind: "bad", goodIdx: 0, vyFrac: 0.44 },  // Hazard cleanly framed left, clear of top-right badge!
+  { spawnAt: 0.04, xFrac: 0.28, kind: "good", goodIdx: 0, vyFrac: 0.94 }, // Mandarin
+  { spawnAt: 0.65, xFrac: 0.58, kind: "good", goodIdx: 1, vyFrac: 0.96 }, // Milk
+  { spawnAt: 1.25, xFrac: 0.30, kind: "bad", goodIdx: 0, vyFrac: 0.96 },  // Hazard dodged!
+  { spawnAt: 1.50, xFrac: 0.63, kind: "good", goodIdx: 3, vyFrac: 0.96 }, // Cheese
+  { spawnAt: 2.10, xFrac: 0.44, kind: "chizhik", goodIdx: 0, vyFrac: 0.96 }, // Chizhik x1.1
+  { spawnAt: 2.75, xFrac: 0.27, kind: "good", goodIdx: 5, vyFrac: 0.96 }, // Cake
+  { spawnAt: 3.30, xFrac: 0.54, kind: "good", goodIdx: 4, vyFrac: 1.00 }, // Tea -> Fever x3!
+  { spawnAt: 4.10, xFrac: 0.28, kind: "good", goodIdx: 0, vyFrac: 0.52 }, // Hero frame mandarin (clean mid-air left!)
+  { spawnAt: 4.22, xFrac: 0.14, kind: "bad", goodIdx: 0, vyFrac: 0.55 },  // Hero frame hazard (well below top edge & clear of badge!)
 ];
 
-// Scripted basket X keyframes (normalized 0..1)
 const BASKET_PATH: Array<[number, number]> = [
-  [0.0, 0.50],
-  [0.72, 0.30], // catch mandarin
-  [1.42, 0.62], // catch milk & clear hazard lane
-  [2.25, 0.68], // catch cheese while hazard falls left
-  [2.98, 0.46], // catch Chizhik x1.1
-  [3.66, 0.28], // catch cake
-  [4.30, 0.56], // catch tea -> Fever x3!
-  [5.00, 0.50], // hero center showcase pose
+  [0.0, 0.48],
+  [0.68, 0.28],
+  [1.35, 0.58],
+  [2.15, 0.63],
+  [2.78, 0.44],
+  [3.44, 0.27],
+  [4.05, 0.54],
+  [5.00, 0.47], // Hero center showcase pose
 ];
 
 function samplePath(keys: Array<[number, number]>, t: number): number {
@@ -786,6 +708,7 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
       let simTime = 0;
       let lastTs = 0;
       let destroyed = false;
+      let assetsRequested = false;
 
       let state!: BasketVisualState;
       let drops: DropEntity[] = [];
@@ -795,6 +718,25 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
       let spawnedFlags: boolean[] = [];
       let rng = createSeededRng(5052026);
       let nestIdx = 0;
+
+      const ensureAssets = () => {
+        if (assetsRequested) return;
+        assetsRequested = true;
+        const g = mountCtx.getGender();
+        preloadIsoBundle(
+          [
+            "shopCard",
+            "items",
+            "basket",
+            g === "female" ? "squirrelIdle" : "hedgehogIdle",
+            g === "female" ? "squirrelCheer" : "hedgehogCheer",
+            g === "female" ? "squirrelHeart" : "hedgehogHeart",
+          ],
+          () => {
+            if (!playing && !destroyed) renderCurrent();
+          },
+        );
+      };
 
       const resetSim = () => {
         rng = createSeededRng(5052026);
@@ -806,8 +748,8 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
         rings = [];
         floats = [];
         state = {
-          bx: width * 0.5,
-          prevBx: width * 0.5,
+          bx: width * 0.48,
+          prevBx: width * 0.48,
           tilt: 0,
           squash: 0,
           squashVel: 0,
@@ -834,8 +776,8 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
               x: width * sc.xFrac,
               y: -18,
               vy: height * sc.vyFrac,
-              rot: (rng() - 0.5) * 0.35,
-              vrot: (rng() - 0.5) * 1.4,
+              rot: (rng() - 0.5) * 0.32,
+              vrot: (rng() - 0.5) * 1.3,
               kind: sc.kind,
               item: BASKET_GOOD_ITEMS[sc.goodIdx],
             });
@@ -852,7 +794,7 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
           d.y += d.vy * dt;
           d.rot += d.vrot * dt;
 
-          if (d.kind !== "bad" && d.y >= catchY - 12 && d.y <= catchY + 26 && Math.abs(d.x - state.bx) < 38) {
+          if (d.kind !== "bad" && d.y >= catchY - 12 && d.y <= catchY + 26 && Math.abs(d.x - state.bx) < 42) {
             state.squash = 0.78;
             if (d.kind === "chizhik") {
               state.chizhik = true;
@@ -863,13 +805,12 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
               spawnIsoBurst(particles, rings, d.x, d.y, "#f59e0b", 16, 130, rng, true);
               spawnIsoFloat(floats, d.x, d.y - 16, "ЧИЖИК ×1.1!", "#eab308", "#1f2937", 0.86);
             } else {
-              // Ramp cleanly to Fever x3 on the final scripted catch!
               state.combo += d.item.sprite === "tea" ? 5 : 2;
               const mult = state.combo >= 10 ? 3 : state.combo >= 5 ? 2 : 1;
               const add = d.item.pts * mult + (mult === 3 ? 85 : 14);
               state.score += add;
               if (mult >= 2) {
-                state.cheerTimer = 1.45;
+                state.cheerTimer = 1.35;
                 state.comboFlash = 0.85;
               }
               pushNestled(state, d.item.sprite, nestIdx++, 8.0);
@@ -887,13 +828,13 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
             drops.splice(i, 1);
           } else if (d.y > height + 22) {
             if (d.kind === "bad") {
-              spawnIsoBurst(particles, rings, d.x, height * 0.82, "#e30613", 7, 70, rng, true);
+              spawnIsoBurst(particles, rings, d.x, height * 0.80, "#e30613", 7, 70, rng, true);
             }
             drops.splice(i, 1);
           }
         }
 
-        stepParticlesOnly(particles, rings, floats, dt);
+        stepIsoFXOnly(particles, rings, floats, dt);
       };
 
       const renderCurrent = () => {
@@ -921,6 +862,7 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
       };
 
       const seekToTime = (targetSec: number) => {
+        ensureAssets();
         resetSim();
         const step = 1 / 60;
         const steps = Math.round(Math.max(0, Math.min(PREVIEW_DURATION, targetSec)) / step);
@@ -930,11 +872,11 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
 
       const tick = (now: number) => {
         if (!playing || paused || destroyed) return;
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+        const wallDt = (now - lastTs) / 1000;
         lastTs = now;
-        stepSim(dt);
+        advanceSubsteps(wallDt, PREVIEW_DURATION - simTime, stepSim);
         renderCurrent();
-        if (simTime >= PREVIEW_DURATION) {
+        if (simTime >= PREVIEW_DURATION - 0.0005) {
           playing = false;
           cancelAnimationFrame(raf);
           mountCtx.onComplete();
@@ -942,15 +884,6 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
         }
         raf = requestAnimationFrame(tick);
       };
-
-      // Lazy preload card diorama + shared sprites
-      const g = mountCtx.getGender();
-      preloadIsoBundle(
-        ["shopCard", "items", "basket", g === "female" ? "squirrelIdle" : "hedgehogIdle", g === "female" ? "squirrelCheer" : "hedgehogCheer"],
-        () => {
-          if (!playing && !destroyed) renderCurrent();
-        },
-      );
 
       resetSim();
       renderCurrent();
@@ -963,6 +896,7 @@ export function createBasketPreviewEntry(): GamePreviewEntry {
           seekToTime(simTime);
         },
         play() {
+          ensureAssets();
           cancelAnimationFrame(raf);
           resetSim();
           playing = true;

@@ -3,11 +3,9 @@ import { X5GamesEngine } from "../game/gamesEngine.js";
 import { X5PreviewRegistry } from "../game/previewRegistry";
 import { createBasketPreviewEntry } from "../game/isoBasketDiorama";
 import { createFlappyPreviewEntry } from "../game/isoFlappyDiorama";
-import {
-  createCertificatePreviewEntry,
-  createMatch3PreviewEntry,
-  createMemoriesPreviewEntry,
-} from "../game/isoTabletopPreviews";
+import { createMatch3PreviewEntry } from "../game/isoMatch3Diorama";
+import { createMemoriesPreviewEntry } from "../game/isoMemoriesDiorama";
+import { createCertificatePreviewEntry } from "../game/isoTabletopPreviews";
 import { apiClient } from "../core/transport";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import { attachSlidingPill, initX5Shell } from "../game/shell";
@@ -514,6 +512,7 @@ function closeStage() {
   stageBox.classList.remove("wide");
   stageBox.removeAttribute("data-theme");
   stageBody.innerHTML = "";
+  X5PreviewRegistry.resumeAll();
 }
 byId("stage-close").onclick = closeStage;
 stageBackdrop.addEventListener("click", (e: any) => { if (e.target === stageBackdrop) closeStage(); });
@@ -560,6 +559,7 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
 
 function launchGame(gameId: any) {
   if (cleanupGame) { try { cleanupGame(); } catch {} cleanupGame = null; }
+  X5PreviewRegistry.pauseAll();
   X5GamesEngine?.sfx?.click();
   stageBox.classList.toggle("wide", gameId === "certificate");
   stageBox.setAttribute("data-theme", gameId);
