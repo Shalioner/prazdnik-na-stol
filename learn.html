@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>X5 · Выручаем — Школа осознанных покупок</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <style id="x5-fouc-guard">
+      html, body { margin: 0; background: #f1f7ef; }
+      .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
+    </style>
+    <link rel="stylesheet" href="/src/styles/x5-ui.css" />
+    <link rel="stylesheet" href="/src/styles/learn.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./sl-ui/dock-navigation/buttons.css" />
+    <script src="./sl-ui/dock-navigation/buttons.js" defer></script>
+  </head>
+  <body class="learn-body">
+    <main class="learn-shell" id="learn-app">
+      <header class="learn-topbar">
+        <div class="learn-brand-wrap">
+          <span class="learn-kicker">X5 · Фонд «Выручаем» · Обучение</span>
+          <h1 class="learn-title">Школа осознанных покупок</h1>
+        </div>
+        <div class="learn-top-controls">
+          <button type="button" class="learn-pill-btn" id="learn-reset-btn">
+            Начать заново
+          </button>
+          <a class="learn-pill-btn" href="./index.html">В квартиру</a>
+        </div>
+      </header>
+
+      <section class="learn-stage" aria-label="Интерактивное обучение с маскотами">
+        <aside class="mascot-panel" id="mascot-panel">
+          <div class="mascot-speech" id="mascot-speech" aria-live="polite" role="status">
+            <span class="mascot-speech-speaker" id="mascot-speaker">Белка и Ёжик</span>
+            <span id="mascot-speech-text">Выбирай модуль — разберём нормы питания и чтение этикеток без лишней теории.</span>
+          </div>
+          <div class="mascot-figure-wrap" id="mascot-figure-wrap"></div>
+          <div class="mascot-switch-row" id="mascot-switch-row">
+            <button type="button" class="mascot-chip active" data-mascot-tap="squirrel">Белка</button>
+            <button type="button" class="mascot-chip" data-mascot-tap="hedgehog">Ёжик</button>
+          </div>
+        </aside>
+
+        <div class="learn-workspace" id="learn-workspace"></div>
+      </section>
+
+      <footer class="x5-site-footer">
+        <a href="./fund.html">Для фонда и жюри</a>
+      </footer>
+    </main>
+
+    <div class="game-bottom">
+      <div id="x5-unified-dock-wrap"></div>
+    </div>
+
+    <script type="module" src="/src/pages/learn.ts"></script>
+  </body>
+</html>

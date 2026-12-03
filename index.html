@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>X5 · Выручаем — 3D Квартира и Гардероб</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <style id="x5-fouc-guard">
+      html, body { margin: 0; background: #f2f7f1; }
+      .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
+      .edge-tab svg { width: 22px; height: 22px; }
+    </style>
+    <link rel="stylesheet" href="/src/styles/x5-ui.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./sl-ui/dock-navigation/buttons.css" />
+    <script src="./sl-ui/dock-navigation/buttons.js" defer></script>
+  </head>
+  <body>
+    <div id="scene-wrap"></div>
+    <div class="speech-bubble" id="speech-bubble">Добро пожаловать домой!</div>
+
+    <!-- Compact First-Screen Pill & Expandable Popover: "Праздник на стол" -->
+    <aside class="holiday-hero-card collapsed" id="holiday-hero-card" aria-label="Праздник на стол">
+      <div class="hh-pill-trigger" id="hh-pill-trigger">
+        <div class="hh-ring-wrap" aria-hidden="true">
+          <svg class="hh-ring-svg" viewBox="0 0 40 40" width="40" height="40">
+            <circle class="hh-ring-track" cx="20" cy="20" r="17" />
+            <circle class="hh-ring-fill" id="hh-ring-progress" cx="20" cy="20" r="17" stroke-dasharray="106.8" stroke-dashoffset="69.4" />
+          </svg>
+          <img
+            id="hh-pill-mascot"
+            class="hh-pill-mascot"
+            src="./assets/mascots/squirrel-neutral-34.webp"
+            width="384"
+            height="480"
+            loading="lazy"
+            decoding="async"
+            fetchpriority="low"
+            alt="Белка — талисман акции Праздник на стол"
+          />
+        </div>
+        <div class="hh-pill-meta">
+          <div class="hh-pill-title">Праздник на стол</div>
+          <div class="hh-pill-sub"><b id="hh-progress-rub">1 750 ₽</b> / 5 000 ₽ · <span id="hh-dishes-count">3 / 6 блюд</span></div>
+        </div>
+        <button type="button" class="chip-pill clickable hh-toggle-btn" id="btn-holiday-card-toggle" aria-expanded="false" aria-controls="holiday-hero-body">Открыть</button>
+      </div>
+
+      <div class="holiday-hero-body" id="holiday-hero-body">
+        <div class="holiday-hero-body-inner">
+          <div class="hh-mascot-strip" id="hh-mascot-strip">
+            <div class="hh-mascot-duo" aria-label="Талисманы акции: нажмите для подсказки">
+              <button type="button" class="hh-mascot-btn" id="hh-btn-squirrel" aria-label="Спросить подсказку у Белки">
+                <img
+                  id="hh-mascot-squirrel"
+                  class="hh-mascot-img"
+                  src="./assets/mascots/squirrel-neutral-34.webp"
+                  width="384"
+                  height="480"
+                  loading="lazy"
+                  decoding="async"
+                  fetchpriority="low"
+                  alt="Белка — талисман акции Праздник на стол и БФ Выручаем"
+                />
+              </button>
+              <button type="button" class="hh-mascot-btn" id="hh-btn-hedgehog" aria-label="Спросить подсказку у Ежа">
+                <img
+                  id="hh-mascot-hedgehog"
+                  class="hh-mascot-img"
+                  src="./assets/mascots/hedgehog-neutral-34.webp"
+                  width="384"
+                  height="480"
+                  loading="lazy"
+                  decoding="async"
+                  fetchpriority="low"
+                  alt="Ёж — талисман акции Праздник на стол и БФ Выручаем"
+                />
+              </button>
+            </div>
+            <div class="hh-mascot-copy">
+              <p class="hh-mascot-line" id="hh-mascot-line" aria-live="polite">Поможем собрать корзину по ценам вашего региона и посчитать запас дней.</p>
+              <div class="hh-cta-row">
+                <a href="./holiday.html" id="btn-open-holiday-primary" class="btn-primary hh-main-cta">Праздник на стол →</a>
+                <button type="button" class="hh-fund-link" id="btn-hh-card-link" data-open-card-link>Привязать карту</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="holiday-hero-bar">
+            <div class="holiday-hero-fill" id="hh-progress-fill" style="width:35%"></div>
+          </div>
+
+          <div style="font-size:11.5px;color:var(--x5-secondary);margin-bottom:5px;">Округление чека</div>
+          <div class="holiday-quick-row" id="hh-chain-row">
+            <button type="button" class="holiday-step-chip active" data-hh-chain="5ka">Пятёрочка</button>
+            <button type="button" class="holiday-step-chip" data-hh-chain="perekrestok">Перекрёсток</button>
+            <button type="button" class="holiday-step-chip" data-hh-chain="chizhik">Чижик ×1.1</button>
+          </div>
+          <div class="holiday-quick-row" id="hh-step-row">
+            <button type="button" class="holiday-step-chip" data-hh-step="1">1 ₽</button>
+            <button type="button" class="holiday-step-chip active" data-hh-step="10">10 ₽</button>
+            <button type="button" class="holiday-step-chip" data-hh-step="50">50 ₽</button>
+            <button type="button" class="holiday-step-chip" data-hh-step="100">100 ₽</button>
+          </div>
+          <div class="holiday-quick-row" style="margin-top:8px;">
+            <input id="hh-check-input" type="number" min="50" max="20000" value="463" aria-label="Сумма чека в рублях" style="width:74px;padding:6px 8px;border-radius:10px;border:1px solid var(--x5-rule);font-weight:700;font-size:12.5px;" />
+            <span style="font-size:12px;font-weight:700;color:var(--x5-green-action);" id="hh-round-preview">+7 ₽</span>
+            <button type="button" class="btn-primary" id="btn-quick-round-donate" style="padding:7px 12px;font-size:12px;flex:1;">Округлить</button>
+          </div>
+          <div id="hh-active-campaigns" class="x5-sub" style="font-size:11px;margin-top:5px;line-height:1.35;"></div>
+          <div class="holiday-quick-row" style="margin-top:8px;">
+            <a href="./holiday.html" id="btn-open-holiday-hub" class="btn-secondary" style="text-decoration:none;padding:6px 11px;font-size:12px;flex:1;text-align:center;">Конструктор и QR →</a>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Iconic X5 Green Right Edge Tab -> Bathroom -->
+    <a class="edge-tab right" id="btn-wash-room" href="./bathroom.html" title="Перейти в санузел">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-3zM6 12V7a2 2 0 0 1 4 0"/></svg>
+      <svg width="22" height="22" class="edge-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 18l6-6-6-6"/></svg>
+    </a>
+
+    <!-- Cooking Masterpiece Modal -->
+    <div class="modal-backdrop" id="cook-modal">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h2>Кухня X5</h2>
+          <button type="button" class="modal-close" id="cook-close">✕</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="font-size:12.5px;color:var(--x5-secondary);">
+            Проверь свежесть продуктов и приготовь блюдо.
+          </div>
+          <button type="button" class="btn-secondary" id="btn-scan-receipt">+ Чек X5</button>
+        </div>
+        <div class="pantry-chips" id="pantry-chips"></div>
+        <div id="cook-body"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Unified Dock + Expandable Wardrobe / Decor / Apartments Drawer -->
+    <div class="game-bottom">
+      <div class="x5-drawer" id="room-drawer">
+        <div class="drawer-top-row">
+          <div class="seg-switch" id="mode-switch">
+            <button type="button" class="seg-btn active" id="mode-wardrobe">Гардероб</button>
+            <button type="button" class="seg-btn" id="mode-decor">Интерьер</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div class="seg-switch" id="apt-switch">
+              <button type="button" class="seg-btn active" id="apt-studio">Студия</button>
+              <button type="button" class="seg-btn" id="apt-whitebox">Whitebox ЖК</button>
+            </div>
+            <div class="apt-progress-pill" id="apt-progress-pill">
+              <span id="apt-prog-text">6/12</span>
+              <span class="apt-progress-track"><span class="apt-progress-fill" id="apt-prog-fill" style="width:50%"></span></span>
+            </div>
+            <button type="button" class="seg-btn green-cta" id="btn-buy-whitebox" style="display:none">Купить Whitebox · 500 ★</button>
+          </div>
+        </div>
+        <div id="wardrobe-char-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:11.5px;font-weight:700;color:var(--x5-secondary);">Персонаж</span>
+            <div id="dw-gender-switch" class="x5-pill-dark" style="display:inline-flex;align-items:center;gap:6px;">
+              <button type="button" class="chip-pill clickable" id="dw-male">Пятёрик</button>
+              <button type="button" class="chip-pill clickable" id="dw-female">Пятюша</button>
+            </div>
+          </div>
+          <button type="button" class="chip-pill clickable" id="dw-undress">Сбросить образ</button>
+        </div>
+        <div class="cat-tabs-wrap">
+          <button type="button" class="cat-scroll-btn" id="cat-prev" title="Влево" style="display:none;">‹</button>
+          <div class="cat-tabs x5-pill-dark" id="cat-tabs"></div>
+          <button type="button" class="cat-scroll-btn" id="cat-next" title="Вправо" style="display:none;">›</button>
+        </div>
+        <div class="variants-row" id="variants-row"></div>
+      </div>
+
+      <div class="mini-status-pill">
+        <span class="dot" id="stat-clean-dot"></span>
+        <span>Чистота <b id="stat-clean-val">100%</b></span>
+        <span style="opacity:0.4">·</span>
+        <span>Сытость <b id="stat-satiety-val">64%</b></span>
+        <span style="opacity:0.4">·</span>
+        <span id="stat-apt-name">Студия</span>
+        <button type="button" class="chip-pill clickable" id="btn-open-kitchen" style="padding:3px 10px;font-size:11.5px;margin-left:4px;">Кухня</button>
+        <a href="./learn.html" class="chip-pill clickable" id="btn-open-learn" style="padding:3px 10px;font-size:11.5px;text-decoration:none;color:var(--x5-ink);">Обучение</a>
+      </div>
+
+      <div id="x5-unified-dock-wrap"></div>
+    </div>
+
+    <footer class="x5-hud-footer"><a href="./fund.html">Для фонда и жюри</a></footer>
+
+    <script type="module" src="/src/pages/room.ts"></script>
+  </body>
+</html>

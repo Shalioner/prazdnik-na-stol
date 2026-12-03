@@ -1,0 +1,165 @@
+/* Proportional Font Scale Stepper + Crisp A4/A5 Open-Card Print Styles */
+
+#holiday-main-shell {
+  --x5-scale: 1;
+}
+
+#holiday-main-shell .ach-hero h1 {
+  font-size: calc(20px * var(--x5-scale, 1));
+  line-height: 1.25;
+}
+
+#holiday-main-shell .ach-hero p,
+#holiday-main-shell .c-chip-btn,
+#holiday-main-shell .btn-primary,
+#holiday-main-shell .btn-secondary,
+#holiday-main-shell .c-select,
+#holiday-main-shell .c-input,
+#holiday-main-shell .contrast-mini,
+#holiday-main-shell .x5-sub,
+#holiday-main-shell .ach-kpi span {
+  font-size: calc(12.5px * var(--x5-scale, 1));
+  line-height: 1.42;
+}
+
+#holiday-main-shell .c-label,
+#holiday-main-shell .checklist-dept-title {
+  font-size: calc(11.5px * var(--x5-scale, 1));
+}
+
+#holiday-main-shell .c-chip-btn,
+#holiday-main-shell .btn-primary,
+#holiday-main-shell .btn-secondary {
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  line-height: 1.3;
+  padding: calc(7px * var(--x5-scale, 1)) calc(12px * var(--x5-scale, 1));
+}
+
+#holiday-main-shell .print-card {
+  font-size: calc(13.5px * var(--x5-scale, 1));
+  line-height: 1.48;
+}
+
+#holiday-main-shell .print-card h2 {
+  font-size: calc(20px * var(--x5-scale, 1));
+  line-height: 1.24;
+}
+
+#holiday-main-shell .dishes-list,
+#holiday-main-shell #c-card-summary {
+  font-size: calc(13px * var(--x5-scale, 1));
+  line-height: 1.45;
+}
+
+#holiday-main-shell .checklist-row {
+  font-size: calc(13px * var(--x5-scale, 1));
+  padding: calc(9px * var(--x5-scale, 1)) calc(12px * var(--x5-scale, 1));
+  flex-wrap: wrap;
+}
+
+#holiday-main-shell .checklist-unit {
+  font-size: calc(11.5px * var(--x5-scale, 1));
+}
+
+#holiday-main-shell.holiday-scale-high .constructor-grid {
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+#holiday-main-shell.holiday-scale-high .c-pills-3,
+#holiday-main-shell.holiday-scale-high .c-pills-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#holiday-main-shell.holiday-scale-high .c-chip-btn,
+#holiday-main-shell.holiday-scale-high .btn-primary,
+#holiday-main-shell.holiday-scale-high .btn-secondary {
+  min-height: 44px;
+  line-height: 1.44;
+}
+
+#holiday-main-shell.holiday-scale-high .hide-on-large-font {
+  display: none !important;
+}
+
+@media (max-width: 960px) {
+  #holiday-main-shell .constructor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    overflow: visible !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .game-top,
+  .game-bottom,
+  #x5-unified-top,
+  #x5-unified-dock-wrap,
+  .ach-hero,
+  .ach-tabs,
+  .no-print,
+  #ach-toast,
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  .ach-scroll-shell {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .ach-page {
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+
+  #tab-constructor {
+    display: block !important;
+  }
+
+  .constructor-grid {
+    display: block !important;
+  }
+
+  .constructor-controls {
+    display: none !important;
+  }
+
+  .print-card {
+    box-shadow: none !important;
+    border: 1.5pt solid #111111 !important;
+    border-radius: 8pt !important;
+    padding: 12pt !important;
+    page-break-inside: avoid;
+    color: #000000 !important;
+    background: #ffffff !important;
+  }
+
+  .print-card a {
+    color: #000000 !important;
+    text-decoration: none !important;
+  }
+
+  .checklist-dept-block {
+    break-inside: avoid;
+  }
+
+  .print-only-source {
+    display: block !important;
+  }
+}

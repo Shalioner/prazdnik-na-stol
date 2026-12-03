@@ -1,0 +1,27 @@
+{
+  "name": "x5-prazdnik-na-stol",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:ip": "node scripts/check_ip_cleanliness.mjs",
+    "verify:e2e": "node scripts/verify_live_e2e.mjs",
+    "data:update": "python3 scripts/update_rosstat_prices.py"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/qrcode-generator": "^0.0.16",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^3.0.4"
+  }
+}

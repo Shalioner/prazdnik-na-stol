@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>X5 · Выручаем — Игры, Лиги городов и Гранты добра</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <style id="x5-fouc-guard">
+      html, body { margin: 0; background: #f2f7f1; }
+      .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
+      .edge-tab svg { width: 22px; height: 22px; }
+    </style>
+    <link rel="stylesheet" href="/src/styles/x5-ui.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./sl-ui/dock-navigation/buttons.css" />
+    <script src="./sl-ui/dock-navigation/buttons.js" defer></script>
+    <style>
+      html, body {
+        overflow: hidden;
+        background: #f3f6f1;
+      }
+      .games-shell {
+        position: fixed;
+        inset: 72px 0 110px 0;
+        overflow-y: auto;
+        padding: 8px 22px 28px;
+      }
+      @media (max-width: 640px) {
+        .games-shell {
+          inset: 106px 0 96px 0;
+          padding: 8px 12px 24px;
+        }
+      }
+      .games-inner {
+        max-width: 1140px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .games-hero {
+        display: flex; align-items: center; justify-content: space-between;
+        flex-wrap: wrap; gap: 14px; padding: 16px 20px; border-radius: 22px;
+        background: rgba(254, 254, 254, 0.92); backdrop-filter: blur(18px);
+        border: 1px solid var(--x5-rule);
+        box-shadow: 0 10px 28px rgba(25, 48, 34, 0.07);
+      }
+      .hero-title { font-size: 20px; font-weight: 800; letter-spacing: -0.025em; }
+      .hero-sub { margin-top: 3px; font-size: 12.5px; color: var(--x5-secondary); }
+      .hero-pills { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .week-pill {
+        display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px;
+        background: var(--x5-green-soft); color: var(--x5-ink); border: 1px solid var(--x5-rule);
+        font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+      }
+      .tab-switch { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--x5-capsule); gap: 4px; border: 1px solid var(--x5-rule); }
+      .tab-btn {
+        height: 34px; padding: 0 16px; border-radius: 999px; border: none;
+        background: transparent; color: var(--x5-secondary);
+        font-family: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all 0.16s ease;
+      }
+      .tab-btn.active { background: var(--x5-green-action); color: #fff; box-shadow: 0 4px 12px rgba(0, 141, 48, 0.25); }
+
+      .games-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
+      .game-card {
+        display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; background: #fff;
+        border: 1px solid var(--x5-rule); box-shadow: 0 10px 26px rgba(25, 48, 34, 0.06);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease; cursor: pointer;
+      }
+      .game-card:hover { transform: translateY(-4px); box-shadow: 0 16px 36px rgba(25, 48, 34, 0.13); }
+      .game-cover { position: relative; height: 142px; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 16px; }
+      .game-cover.theme-basket { background: #eef6e8; }
+      .game-cover.theme-match3 { background: #f5f2e8; }
+      .game-cover.theme-cert { background: #fbf4e2; }
+      .game-cover.theme-mem { background: #e8f4ec; }
+      .game-cover.theme-flappy { background: #edf4ee; }
+      .cover-tile {
+        width: 72px; height: 72px; border-radius: 20px; background: #ffffff;
+        box-shadow: 0 8px 18px rgba(25, 48, 34, 0.08); display: flex; align-items: center; justify-content: center; padding: 10px;
+      }
+      .cover-tile.aqua { background: #1e6b3a; }
+      .cover-tile svg { width: 100%; height: 100%; display: block; }
+      .cover-badge {
+        position: absolute; top: 12px; right: 12px; padding: 5px 10px; border-radius: 999px;
+        background: rgba(255,255,255,0.92); font-size: 11px; font-weight: 700; color: var(--x5-ink);
+      }
+      .cover-badge.red { background: var(--x5-red); color: #fff; }
+      .game-body { padding: 15px 18px 17px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+      .game-title { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; }
+      .game-desc { font-size: 12.5px; line-height: 1.45; color: var(--x5-secondary); flex: 1; }
+      .game-meta {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--x5-rule); font-size: 12.5px; color: var(--x5-secondary);
+      }
+      .game-play-btn {
+        height: 36px; padding: 0 18px; border-radius: 9px; border: none;
+        background: var(--x5-green-action); color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+      }
+      .game-play-btn:hover { background: var(--x5-green-hover); }
+
+      /* Leaderboards */
+      .lb-layout { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; }
+      @media (max-width: 880px) { .lb-layout { grid-template-columns: 1fr; } }
+      .lb-card {
+        padding: 18px 20px; border-radius: 22px; background: rgba(254, 254, 254, 0.94);
+        border: 1px solid var(--x5-rule); box-shadow: 0 10px 26px rgba(25, 48, 34, 0.06);
+        display: flex; flex-direction: column; gap: 12px;
+      }
+      .lb-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .lb-table { display: flex; flex-direction: column; gap: 7px; }
+      .lb-row {
+        display: grid; grid-template-columns: 36px 1fr auto auto; align-items: center; gap: 10px;
+        padding: 10px 13px; border-radius: 14px; background: var(--x5-sage-paper); border: 1px solid transparent;
+        font-size: 13px; font-variant-numeric: tabular-nums;
+      }
+      .lb-row.me { background: var(--x5-green-soft); border-color: var(--x5-green-action); font-weight: 600; }
+      .lb-rank { width: 28px; height: 28px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; }
+      .lb-row.top1 .lb-rank { background: #fde047; color: #713f12; }
+      .lb-row.top2 .lb-rank { background: #e5e7eb; color: #374151; }
+      .lb-row.top3 .lb-rank { background: #fed7aa; color: #7c2d12; }
+      .lb-name { font-weight: 700; }
+      .lb-sub { font-size: 11.5px; color: var(--x5-secondary); }
+      .lb-score { font-weight: 800; font-size: 14px; color: var(--x5-green-action); }
+      .prize-item { padding: 11px 14px; border-radius: 14px; background: var(--x5-sage-paper); border: 1px solid var(--x5-rule); font-size: 12.5px; }
+
+      .city-card {
+        padding: 13px 15px; border-radius: 16px; background: var(--x5-sage-paper);
+        border: 1px solid var(--x5-rule); display: flex; flex-direction: column; gap: 8px;
+      }
+      .city-card.supported { background: var(--x5-green-soft); border-color: var(--x5-green-action); }
+      .city-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .city-roster { display: none; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--x5-rule); }
+      .city-roster.open { display: flex; }
+      .roster-row { display: flex; justify-content: space-between; font-size: 11.5px; padding: 3px 6px; border-radius: 7px; }
+      .roster-row.me { background: rgba(0, 141, 48, 0.14); font-weight: 700; }
+
+      /* Grant Roulette Wheel */
+      .roulette-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+      .wheel-stage { position: relative; width: 256px; height: 256px; display: flex; align-items: center; justify-content: center; }
+      .wheel-pointer {
+        position: absolute; top: -6px; left: 50%; transform: translateX(-50%); z-index: 6;
+        width: 26px; height: 28px; pointer-events: none;
+        filter: drop-shadow(0 4px 6px rgba(25, 48, 34, 0.34));
+      }
+      .wheel-svg {
+        width: 248px; height: 248px; border-radius: 50%;
+        box-shadow: 0 16px 36px rgba(16, 39, 28, 0.22), 0 0 0 4px #fff;
+        transition: transform 3.3s cubic-bezier(0.12, 0.86, 0.16, 1);
+      }
+      .wheel-svg.no-spin-anim { transition: none !important; }
+      .proj-card {
+        padding: 13px 15px; border-radius: 15px; background: var(--x5-sage-paper);
+        border: 1px solid var(--x5-rule); display: flex; flex-direction: column; gap: 7px;
+      }
+      .proj-card.community { background: #f8fbf6; border-color: #9ed4a8; }
+      .proj-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 11px; color: var(--x5-secondary); }
+      .proj-src { padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; background: var(--x5-ink); color: #fff; }
+      .proj-src.community { background: var(--x5-green-action); }
+
+      /* Game Stage Modal */
+      .stage-backdrop { position: fixed; inset: 0; z-index: 42; background: rgba(16, 39, 28, 0.56); backdrop-filter: blur(14px); display: none; align-items: center; justify-content: center; padding: 14px; }
+      .stage-backdrop.open { display: flex; }
+      .stage-box { width: min(500px, 96vw); max-height: 94vh; overflow-y: auto; padding: 18px; border-radius: 28px; background: #fff; box-shadow: 0 28px 80px rgba(0,0,0,0.28); display: flex; flex-direction: column; gap: 12px; }
+      .stage-box.wide { width: min(800px, 96vw); }
+      .stage-box[data-theme="basket"] { background: #f2f8ee; }
+      .stage-box[data-theme="match3"] { background: #f6f4ec; }
+      .stage-box[data-theme="memories"] { background: #eef6f0; }
+      .stage-box[data-theme="flappy"] { background: #f1f6f0; }
+      .stage-box[data-theme="certificate"] { background: #faf6ea; }
+      .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .stage-title { font-size: 17.5px; font-weight: 800; letter-spacing: -0.02em; }
+      .stage-close { width: 34px; height: 34px; border-radius: 50%; border: none; background: rgba(255,255,255,0.9); cursor: pointer; font-size: 15px; font-weight: 800; }
+
+      .studio-hud { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      .hud-chip { display: inline-flex; align-items: baseline; gap: 5px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,0.9); font-size: 13px; }
+      .hud-chip b { font-size: 15px; font-weight: 800; }
+      .hud-chip span { font-size: 11.5px; font-weight: 600; color: var(--x5-secondary); }
+      .hud-chip.hot { background: var(--x5-green); } .hud-chip.hot b, .hud-chip.hot span { color: #fff; }
+      .hud-chip.danger { background: var(--x5-red); } .hud-chip.danger b, .hud-chip.danger span { color: #fff; }
+      .hud-chip.lives { align-items: center; gap: 6px; padding: 9px 14px; }
+      .heart { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #d1d5db; }
+      .heart.on { background: #e30613; }
+      .studio-canvas { display: block; margin: 0 auto; border-radius: 22px; touch-action: none; cursor: pointer; }
+      .studio-hint { text-align: center; font-size: 12px; font-weight: 600; color: rgba(25,48,34,0.65); }
+
+      .table-progress-x5 { display: flex; gap: 6px; justify-content: space-between; padding: 8px; border-radius: 18px; background: rgba(255,255,255,0.75); }
+      .table-dish-x5 { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 12px; opacity: 0.42; font-size: 10.5px; font-weight: 700; }
+      .table-dish-x5 .dish-svg { width: 28px; height: 28px; } .table-dish-x5 .dish-svg svg { width: 100%; height: 100%; }
+      .table-dish-x5.unlocked { opacity: 1; background: #fff; color: var(--x5-green-action); }
+      .m3-board-x5 { padding: 12px; border-radius: 24px; background: rgba(255,255,255,0.5); }
+      .m3-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; max-width: 420px; width: 100%; margin: 0 auto; }
+      .m3-squircle { position: relative; aspect-ratio: 1; border-radius: 18px; border: none; padding: 6px; background: linear-gradient(180deg,#fff,#f1f8ff); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+      .m3-squircle.selected { box-shadow: 0 0 0 3px var(--x5-green); }
+      .m3-squircle .tile-art { width: 88%; height: 88%; } .m3-squircle .tile-art svg { width: 100%; height: 100%; }
+      .sp-pill { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); padding: 1px 5px; border-radius: 999px; font-size: 8.5px; font-weight: 800; color: #fff; }
+      .sp-pill.row { background: #f59e0b; } .sp-pill.bomb { background: #e30613; }
+
+      .mem-preview-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.7); overflow: hidden; }
+      .mem-preview-fill { height: 100%; width: 100%; background: var(--x5-green-action); transition: width 3s linear; }
+      .mem-grid-x5 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 430px; width: 100%; margin: 0 auto; perspective: 1000px; }
+      .mem-tile-3d { aspect-ratio: 1; border: none; background: transparent; padding: 0; cursor: pointer; perspective: 900px; }
+      .mem-tile-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.42s cubic-bezier(0.22,1,0.36,1); }
+      .mem-tile-3d.is-flipped .mem-tile-inner { transform: rotateY(180deg); }
+      .mem-face-x5 { position: absolute; inset: 0; border-radius: 20px; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+      .mem-back-x5 { background: #1e6b3a; }
+      .mem-back-mark { width: 42px; height: 42px; border-radius: 14px; background: rgba(255,255,255,0.22); color: #fff; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+      .mem-front-x5 { transform: rotateY(180deg); background: #fff; padding: 8px; }
+      .mem-tile-3d.is-matched .mem-front-x5 { background: var(--x5-green-soft); box-shadow: 0 0 0 2.5px var(--x5-green); }
+      .mem-art { width: 52px; height: 52px; } .mem-art svg { width: 100%; height: 100%; }
+      .mem-label-x5 { font-size: 10px; font-weight: 800; }
+
+      .cert-table-visual { padding: 12px 16px; border-radius: 18px; background: rgba(255,255,255,0.85); min-height: 64px; display: flex; align-items: center; justify-content: center; }
+      .cert-table-cloth { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+      .cert-plate { width: 44px; height: 44px; border-radius: 50%; background: #fff; padding: 5px; display: inline-flex; align-items: center; justify-content: center; }
+      .cert-plate svg { width: 100%; height: 100%; }
+      .cert-mission { padding: 12px 14px; border-radius: 18px; background: rgba(255,255,255,0.85); display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+      .cert-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+      .cert-toggle { padding: 6px 12px; border-radius: 999px; background: #fff; border: 1.5px solid var(--x5-rule); font-size: 12px; font-weight: 700; cursor: pointer; }
+      .cert-toggle.on { background: var(--x5-green); border-color: var(--x5-green); color: #fff; }
+      .cert-bar-wrap { height: 10px; border-radius: 999px; background: rgba(0,0,0,0.08); overflow: hidden; }
+      .cert-bar { height: 100%; background: var(--x5-green); } .cert-bar.over { background: var(--x5-red); }
+      .cert-checklist { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11.5px; }
+      .cert-chip { padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.05); font-weight: 700; }
+      .cert-chip.ok { background: var(--x5-green-soft); color: var(--x5-green-action); }
+      .cert-cats { display: flex; gap: 6px; flex-wrap: wrap; }
+      .cert-cat-btn { height: 32px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(255,255,255,0.9); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .cert-cat-btn.active { background: var(--x5-ink); color: #fff; }
+      .cert-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 9px; max-height: 240px; overflow-y: auto; }
+      .cert-prod-x5 { padding: 10px; border-radius: 16px; border: 2px solid transparent; background: #fff; text-align: left; cursor: pointer; font-family: inherit; display: flex; flex-direction: column; gap: 4px; }
+      .cert-prod-x5.picked { border-color: var(--x5-green); background: var(--x5-green-soft); }
+      .cert-prod-x5.forbidden { opacity: 0.5; }
+      .cert-prod-top { display: flex; justify-content: space-between; align-items: center; }
+      .cert-prod-art { width: 34px; height: 34px; } .cert-prod-art svg { width: 100%; height: 100%; }
+      .cert-price-tag { padding: 3px 8px; border-radius: 999px; background: #f1f5f9; font-size: 12px; font-weight: 800; }
+      .cert-prod-x5.picked .cert-price-tag { background: var(--x5-green); color: #fff; }
+      .cert-prod-name { font-size: 12px; font-weight: 700; }
+      .cert-prod-meta { font-size: 10.5px; color: var(--x5-secondary); }
+      .cert-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+      .result-box { padding: 24px 20px; border-radius: 22px; background: #fff; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+      .result-art { width: 68px; height: 68px; } .result-art svg { width: 100%; height: 100%; }
+      .result-big { font-size: 28px; font-weight: 900; color: var(--x5-green-action); }
+      .result-rewards { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+      .reward-pill { padding: 7px 13px; border-radius: 999px; background: var(--x5-sage-paper); border: 1px solid var(--x5-rule); font-size: 12.5px; font-weight: 700; }
+      .result-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    </style>
+  </head>
+  <body>
+    <div class="speech-bubble" id="speech-bubble">Выбирай мини-игру и открывай гранты на добрые дела для своего города!</div>
+
+    <main class="games-shell">
+      <div class="games-inner">
+        <section class="games-hero">
+          <div>
+            <div class="hero-title">Игры добра и города X5</div>
+          </div>
+          <div class="hero-pills">
+            <a href="./learn.html" class="btn-secondary" id="btn-games-learn" style="text-decoration:none;display:inline-flex;align-items:center;height:36px;">Обучение →</a>
+            <div class="tab-switch" id="main-tabs">
+              <button type="button" class="tab-btn active" id="tab-games">Мини-игры (5)</button>
+              <button type="button" class="tab-btn" id="tab-personal">Личный рейтинг</button>
+              <button type="button" class="tab-btn" id="tab-city">Гранты и проекты</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5 Games Grid -->
+        <section class="games-grid" id="view-games">
+          <article class="game-card" data-play="basket">
+            <div class="game-cover theme-basket" data-cover="mandarin,basketIcon,bad"><span class="cover-badge">35 сек · Комбо ×3</span></div>
+            <div class="game-body">
+              <div class="game-title">Корзина доброты</div>
+              <div class="game-desc">Лови свежие продукты X5, уворачивайся от переплаты, хватай магнит и «Чижик ×1.1».</div>
+              <div class="game-meta"><span>Рекорд: <b id="best-basket">0</b></span><button type="button" class="game-play-btn" data-play="basket">Играть</button></div>
+            </div>
+          </article>
+          <article class="game-card" data-play="match3">
+            <div class="game-cover theme-match3" data-cover="milk,mandarin,gift"><span class="cover-badge">18 ходов · Три в ряд</span></div>
+            <div class="game-body">
+              <div class="game-title">Праздник на стол</div>
+              <div class="game-desc">Свайпай плитки продуктов, собирай комбо 4 и 5 в ряд и накрой весь праздничный стол.</div>
+              <div class="game-meta"><span>Рекорд: <b id="best-match3">0</b></span><button type="button" class="game-play-btn" data-play="match3">Играть</button></div>
+            </div>
+          </article>
+          <article class="game-card" data-play="certificate">
+            <div class="game-cover theme-cert" data-cover="chicken,salad,tea"><span class="cover-badge red">85 регионов</span></div>
+            <div class="game-body">
+              <div class="game-title">Стол по сертификату</div>
+              <div class="game-desc">Собери стол по ценам регионов РФ в пределах 5 000 ₽ со скидкой −5%.</div>
+              <div class="game-meta"><span>Рекорд: <b id="best-certificate">0</b></span><button type="button" class="game-play-btn" data-play="certificate">Играть</button></div>
+            </div>
+          </article>
+          <article class="game-card" data-play="memories">
+            <div class="game-cover theme-mem" data-cover="badge5ka,badgeFund,badgePerek" data-aqua="1"><span class="cover-badge">Карточки · Комбо ×4</span></div>
+            <div class="game-body">
+              <div class="game-title">Пары добра X5</div>
+              <div class="game-desc">Запомни карточки сетей X5 и фонда «Выручаем» и открывай пары подряд.</div>
+              <div class="game-meta"><span>Рекорд: <b id="best-memories">0</b></span><button type="button" class="game-play-btn" data-play="memories">Играть</button></div>
+            </div>
+          </article>
+          <article class="game-card" data-play="flappy">
+            <div class="game-cover theme-flappy" data-cover="apple,chizhik,mandarin"><span class="cover-badge red">Аркада</span></div>
+            <div class="game-body">
+              <div class="game-title" id="flappy-card-title">Полёт Пятёрика</div>
+              <div class="game-desc">Проведи маскота между полками X5, собирай мандарины и «Чижик ×1.1» на золото!</div>
+              <div class="game-meta"><span>Рекорд: <b id="best-flappy">0</b></span><button type="button" class="game-play-btn" data-play="flappy">Играть</button></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Personal Weekly Leaderboard -->
+        <section class="lb-layout" id="view-personal" style="display:none;">
+          <div class="lb-card">
+            <div class="lb-head">
+              <div>
+                <div class="stage-title" id="lb-week-title">Личный рейтинг недели</div>
+                <div class="hero-sub">Обновляется каждый понедельник в 00:00 UTC</div>
+              </div>
+              <button type="button" class="btn-secondary" id="btn-sim-reset">Новая неделя (демо)</button>
+            </div>
+            <div class="lb-table" id="lb-rows"></div>
+          </div>
+          <div class="lb-card">
+            <div class="stage-title">Твой прогресс</div>
+            <div class="prize-item"><b id="lb-my-summary">Место #— · 0 очков</b><div id="lb-my-games" class="x5-sub">Сыграно игр: 0</div></div>
+            <div class="stage-title" style="margin-top:4px;">Призы недели</div>
+            <div id="lb-prizes" style="display:flex;flex-direction:column;gap:8px;"></div>
+            <div id="lb-last-week" class="x5-sub"></div>
+          </div>
+        </section>
+
+        <!-- City Group Leaderboard (Fairness Coefs + Projects) & Grants -->
+        <section class="lb-layout" id="view-city" style="display:none;">
+          <div class="lb-card">
+            <div class="lb-head">
+              <div>
+                <div class="stage-title">Команды городов</div>
+                <div class="hero-sub">Шансы крупных и малых городов выравниваются автоматически</div>
+              </div>
+              <button type="button" class="btn-secondary" id="btn-open-region-modal">Сменить город</button>
+            </div>
+            <div class="fact-box" id="city-support-banner"></div>
+            <div class="chip-row x5-pill-dark" id="league-filters">
+              <button type="button" class="chip-pill clickable active" data-league="all">Общий баланс</button>
+              <button type="button" class="chip-pill clickable" data-league="megapolis">Мегаполисы (150)</button>
+              <button type="button" class="chip-pill clickable" data-league="medium">Средние</button>
+              <button type="button" class="chip-pill clickable" data-league="small">Малые</button>
+            </div>
+            <div id="city-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+            <div class="x5-section-card" id="city-news-card" style="margin-top:8px;">
+              <div class="x5-card-title" style="flex-wrap:wrap;gap:8px;">
+                <span>Сводки по проектам</span>
+                <div class="chip-row" id="news-filter-pills">
+                  <button type="button" class="chip-pill clickable active" data-news-filter="all">Все проекты</button>
+                  <button type="button" class="chip-pill clickable" data-news-filter="voted">Мои голоса</button>
+                </div>
+              </div>
+              <div id="city-news-feed" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </div>
+
+          <div class="lb-card">
+            <div class="stage-title">Гранты на добрые дела X5</div>
+            <div class="x5-sub">Определяется город-получатель — затем реализуется выбранный жителями проект</div>
+            <div class="roulette-wrap">
+              <div class="wheel-stage">
+                <svg class="wheel-pointer" viewBox="0 0 26 28" aria-hidden="true">
+                  <path d="M13 26 L3 6 Q2 2 7 2 L19 2 Q24 2 23 6 Z" fill="#e30613" stroke="#ffffff" stroke-width="2.2"/>
+                  <circle cx="13" cy="8" r="2.6" fill="#fde047"/>
+                </svg>
+                <svg class="wheel-svg" id="roulette-svg" viewBox="-112 -112 224 224"></svg>
+              </div>
+              <button type="button" class="btn-primary" id="btn-spin-roulette" style="width:100%;height:42px;font-size:14px;">Определить грант добра</button>
+            </div>
+            <div id="roulette-result" class="fact-box">Нажми «Определить грант добра», чтобы выбрать город-получатель.</div>
+            <div id="roulette-legend" style="display:flex;flex-direction:column;gap:5px;"></div>
+          </div>
+        </section>
+
+        <footer class="x5-site-footer">
+          <a href="./fund.html">Для фонда и жюри</a>
+        </footer>
+      </div>
+    </main>
+
+    <!-- City Projects Inspection & Community Proposal Modal -->
+    <div class="modal-backdrop" id="city-projects-modal">
+      <div class="modal-box">
+        <div class="modal-head">
+          <div>
+            <h2 id="proj-modal-title">Проекты города</h2>
+            <div class="x5-sub" id="proj-modal-sub">Поддержите проект или предложите инициативу</div>
+          </div>
+          <button type="button" class="modal-close" id="proj-modal-close">✕</button>
+        </div>
+        <div class="x5-section-card">
+          <div class="x5-card-title">
+            <span>Предложить проект от жителей</span>
+            <button type="button" class="btn-secondary" id="btn-toggle-propose">+ Новый проект</button>
+          </div>
+          <form id="proj-propose-form" style="display:none;flex-direction:column;gap:8px;">
+            <div class="x5-grid-2">
+              <input class="x5-input" id="proj-new-title" placeholder="Название (например, Тёплые лавочки у поликлиники №4)" required />
+              <select class="x5-select" id="proj-new-cat">
+                <option value="Забота о старших">Забота о старших</option>
+                <option value="Детям и школы">Детям и школы</option>
+                <option value="Городская среда">Городская среда</option>
+                <option value="Помощь семьям">Помощь семьям</option>
+                <option value="Доступная среда">Доступная среда</option>
+              </select>
+            </div>
+            <input class="x5-input" id="proj-new-summary" placeholder="Что именно нужно сделать и кому это поможет..." required />
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="x5-sub">+25 ★ за инициативу сообщества и публикация до начала голосования</span>
+              <button type="submit" class="btn-primary">Опубликовать проект</button>
+            </div>
+          </form>
+        </div>
+        <div id="proj-modal-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </div>
+
+    <!-- Game Stage Modal -->
+    <div class="stage-backdrop" id="stage-backdrop">
+      <div class="stage-box" id="stage-box">
+        <div class="stage-head">
+          <div class="stage-title" id="stage-title">Мини-игра</div>
+          <button type="button" class="stage-close" id="stage-close">✕</button>
+        </div>
+        <div id="stage-body"></div>
+      </div>
+    </div>
+
+    <div class="game-bottom">
+      <div class="mini-status-pill">
+        <span class="dot"></span>
+        <span>Чистота <b id="stat-clean-val">100%</b></span>
+        <span style="opacity:0.4">·</span>
+        <span>Сытость <b id="stat-satiety-val">64%</b></span>
+        <span style="opacity:0.4">·</span>
+        <span>Место <b id="stat-rank-val">#—</b></span>
+      </div>
+      <div id="x5-unified-dock-wrap"></div>
+    </div>
+
+        <script type="module" src="/src/pages/games.ts"></script>
+  </body>
+</html>

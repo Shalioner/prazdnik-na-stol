@@ -1,0 +1,722 @@
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const OUT_DIR = path.join(ROOT_DIR, ".playwright-verify");
+const BASE_URL = "http://127.0.0.1:4173";
+const API_V1_PREFIX = "/api/" + "v1";
+const FORBIDDEN_LEGACY_ICO_SHA = "418e7f2e7a3696b4ac3b84f4d7585df2e8872d40e141cbc2ce2da59f8e702057";
+
+async function loadPlaywright() {
+  try {
+    return await import("playwright");
+  } catch {
+    const req = createRequire("/Users/shalioner/.npm/_npx/31e32ef8478fbf80/node_modules/playwright/package.json");
+    return req("playwright");
+  }
+}
+
+function findCachedChromium() {
+  const cacheDir = path.join(os.homedir(), "Library/Caches/ms-playwright");
+  if (!fs.existsSync(cacheDir)) return undefined;
+  const dirs = fs
+    .readdirSync(cacheDir)
+    .filter((d) => d.startsWith("chromium-"))
+    .sort()
+    .reverse();
+  for (const dir of dirs) {
+    const candidate = path.join(
+      cacheDir,
+      dir,
+      "chrome-mac-arm64",
+      "Google Chrome for Testing.app",
+      "Contents",
+      "MacOS",
+      "Google Chrome for Testing",
+    );
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+async function waitForServer(url, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`Preview server did not become ready within ${timeoutMs}ms: ${url}`);
+}
+
+async function measureRafFps(page, durationMs = 1200) {
+  return page.evaluate((dur) => {
+    return new Promise((resolve) => {
+      const deltas = [];
+      let prev = performance.now();
+      const start = prev;
+      function tick(now) {
+        deltas.push(now - prev);
+        prev = now;
+        if (now - start >= dur) {
+          const valid = deltas.slice(1);
+          const avg = valid.length
+            ? valid.reduce((s, d) => s + d, 0) / valid.length
+            : 16.7;
+          resolve({
+            frames: valid.length,
+            avgFrameMs: Number(avg.toFixed(2)),
+            fpsSwiftShader: Number((1000 / Math.max(1, avg)).toFixed(1)),
+          });
+          return;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  }, durationMs);
+}
+
+async function checkMobileNoOverflow(page, label) {
+  const dims = await page.evaluate(() => ({
+    scrollWidth: Math.ceil(document.documentElement.scrollWidth),
+    innerWidth: window.innerWidth,
+  }));
+  if (dims.scrollWidth > dims.innerWidth + 1) {
+    throw new Error(`Horizontal overflow on mobile ${label}: scrollWidth=${dims.scrollWidth} > innerWidth=${dims.innerWidth}`);
+  }
+  return dims;
+}
+
+async function main() {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const { chromium } = await loadPlaywright();
+  const executablePath = findCachedChromium();
+
+  const previewProc = spawn(
+    "npx",
+    ["vite", "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort"],
+    { cwd: ROOT_DIR, stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  let browser;
+  const consoleErrors = [];
+  const pageErrors = [];
+  const badResponses = [];
+  const apiCalls = [];
+
+  try {
+    await waitForServer(`${BASE_URL}/index.html`, 15000);
+    browser = await chromium.launch({
+      executablePath,
+      args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl"],
+    });
+
+    // 0. Check favicons & zero-FOUC BEFORE JS executes across HTML head
+    const icoRes = await fetch(`${BASE_URL}/favicon.ico`);
+    const svgRes = await fetch(`${BASE_URL}/favicon.svg`);
+    if (!icoRes.ok || !svgRes.ok) {
+      throw new Error(`Favicon HTTP failure: ico=${icoRes.status} svg=${svgRes.status}`);
+    }
+    const icoBuf = Buffer.from(await icoRes.arrayBuffer());
+    const icoSha = crypto.createHash("sha256").update(icoBuf).digest("hex");
+    if (icoSha === FORBIDDEN_LEGACY_ICO_SHA) {
+      throw new Error("Served favicon.ico matches legacy forbidden icon SHA-256!");
+    }
+
+    const foucCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const foucPage = await foucCtx.newPage();
+    await foucPage.route("**/*.js", (route) => route.abort());
+    await foucPage.goto(`${BASE_URL}/index.html`, { waitUntil: "domcontentloaded" });
+    const foucState = await foucPage.evaluate(() => ({
+      cookModalDisplay: getComputedStyle(document.getElementById("cook-modal")).display,
+      drawerDisplay: getComputedStyle(document.getElementById("room-drawer")).display,
+      hasIconLink: Boolean(document.querySelector('head link[rel="icon"]')),
+      hasCssHeadLink: Boolean(document.querySelector('head link[rel="stylesheet"]')),
+    }));
+    if (
+      foucState.cookModalDisplay !== "none" ||
+      foucState.drawerDisplay !== "none" ||
+      !foucState.hasIconLink ||
+      !foucState.hasCssHeadLink
+    ) {
+      throw new Error(`FOUC / head guard failure before JS: ${JSON.stringify(foucState)}`);
+    }
+    await foucCtx.close();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      acceptDownloads: true,
+    });
+    await context.addInitScript(() => {
+      window.__x5ForceHour = 13;
+    });
+
+    const page = await context.newPage();
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(`${page.url()}: ${msg.text()}`);
+    });
+    page.on("pageerror", (err) => pageErrors.push(`${page.url()}: ${err}`));
+    page.on("response", (res) => {
+      if (res.status() >= 400) badResponses.push(`${res.status()} ${res.url()}`);
+    });
+    page.on("request", (req) => {
+      if (req.url().includes(API_V1_PREFIX)) apiCalls.push(req.url());
+    });
+
+    // 1. Desktop 1440x900 index.html -> perf, Male & Female waist/chest closeups, donation persistence
+    const navStart = Date.now();
+    await page.goto(`${BASE_URL}/index.html`, { waitUntil: "load" });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    const firstFrameMs = Date.now() - navStart;
+    await page.waitForTimeout(550);
+
+    // Close-up of Male mascot chest ("X5", not mirrored "2X") and waist/pelvis
+    await page.screenshot({
+      path: path.join(OUT_DIR, "qa-male-closeup.png"),
+      clip: { x: 460, y: 270, width: 520, height: 470 },
+    });
+
+    const initialTransferKB = await page.evaluate(() => {
+      const nav = performance.getEntriesByType("navigation");
+      const res = performance.getEntriesByType("resource");
+      const bytes = [...nav, ...res].reduce((s, e) => s + Number(e.transferSize || 0), 0);
+      return Number((bytes / 1024).toFixed(1));
+    });
+
+    const perfNormal = await measureRafFps(page, 1200);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const perfCpu4x = await measureRafFps(page, 1200);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.detach();
+
+    const isCollapsedDesktop = await page.locator("#holiday-hero-card").evaluate((el) => el.classList.contains("collapsed"));
+    if (!isCollapsedDesktop) {
+      throw new Error("Expected #holiday-hero-card collapsed by default on desktop 1440x900");
+    }
+
+    const beforeRub = await page.locator("#hh-progress-rub").innerText();
+    await page.click("#btn-holiday-card-toggle");
+    await page.waitForTimeout(250);
+    await page.click('[data-hh-chain="chizhik"]');
+    await page.click('[data-hh-step="100"]');
+    await page.click("#btn-quick-round-donate");
+    await page.waitForFunction(
+      (prev) => document.querySelector("#hh-progress-rub")?.textContent !== prev,
+      beforeRub,
+      { timeout: 5000 },
+    );
+    const afterRub = await page.locator("#hh-progress-rub").innerText();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    const persistedRub = await page.locator("#hh-progress-rub").innerText();
+    if (persistedRub !== afterRub) {
+      throw new Error(`Reload persistence mismatch on index.html: ${persistedRub} !== ${afterRub}`);
+    }
+
+    // Switch to Female mascot via Wardrobe drawer -> verify clean waist & hair bangs, capture closeup
+    await page.click('#x5-dock-wardrobe');
+    await page.waitForTimeout(350);
+    await page.click("#dw-female");
+    await page.waitForTimeout(900);
+    await page.click('#x5-dock-wardrobe');
+    await page.waitForTimeout(450);
+    await page.screenshot({
+      path: path.join(OUT_DIR, "qa-female-closeup.png"),
+      clip: { x: 460, y: 240, width: 520, height: 500 },
+    });
+    // Switch back to male & close drawer
+    await page.click('#x5-dock-wardrobe');
+    await page.waitForTimeout(300);
+    await page.click("#dw-male");
+    await page.waitForTimeout(550);
+    await page.click('#x5-dock-wardrobe');
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(OUT_DIR, "e2e-room-desktop.png") });
+
+    // Round-2 QA (1): Profile exact campaign dates + unified sound toggle + multi-campaign selection -> live sync on #hh-active-campaigns
+    await page.click("#x5-btn-profile");
+    await page.waitForSelector("#x5-profile-modal.open", { timeout: 5000 });
+    await page.click("#x5-sound-toggle");
+    const soundOffVal = await page.evaluate(() => localStorage.getItem("x5.sound.enabled"));
+    if (soundOffVal !== "0") throw new Error(`Expected x5.sound.enabled="0" after toggle off, got: ${soundOffVal}`);
+    await page.click("#x5-sound-toggle");
+    const soundOnVal = await page.evaluate(() => localStorage.getItem("x5.sound.enabled"));
+    if (soundOnVal !== "1") throw new Error(`Expected x5.sound.enabled="1" after toggle on, got: ${soundOnVal}`);
+
+    const profDatesTxt = await page.locator("#x5-profile-campaigns").innerText();
+    if (!profDatesTxt.includes("01.12.2026") || !profDatesTxt.includes("01.01.2026")) {
+      throw new Error(`Profile missing exact campaign calendar dates: ${profDatesTxt}`);
+    }
+    const elderlyCb = page.locator('[data-prof-camp="elderly"]');
+    if (!(await elderlyCb.isChecked())) {
+      await elderlyCb.click();
+      await page.waitForTimeout(350);
+    }
+    await page.click("#x5-prof-close");
+    await page.waitForTimeout(250);
+    if (await page.locator("#holiday-hero-card").evaluate((el) => el.classList.contains("collapsed"))) {
+      await page.click("#btn-holiday-card-toggle");
+      await page.waitForTimeout(250);
+    }
+    const activeCampsHud = await page.locator("#hh-active-campaigns").innerText();
+    if (!/Праздник/i.test(activeCampsHud) || !/пожилым/i.test(activeCampsHud)) {
+      throw new Error(`#hh-active-campaigns did not sync both selected campaigns: ${activeCampsHud}`);
+    }
+    await page.click("#btn-holiday-card-toggle");
+    await page.waitForTimeout(200);
+
+    // Round-2 QA (2): Decor buy -> IMMEDIATE card label & apt-prog-fill update without reload + TV Easel & Lamps 3D geometry
+    await page.click("#x5-dock-wardrobe");
+    await page.waitForSelector("#room-drawer.open", { timeout: 5000 });
+    await page.click("#mode-decor");
+    await page.waitForTimeout(250);
+
+    // Click Пуфик tab -> buy pouf_knit -> assert immediate "Стоит" + card0 "Убрать" + #apt-prog-fill width > 0 without reload
+    await page.locator("#cat-tabs .cat-tab", { hasText: /Пуф/i }).click();
+    await page.waitForTimeout(200);
+    const poufCard = page.locator("#variants-row .var-card", { hasText: /Вязаный/i });
+    await poufCard.click();
+    await page.waitForTimeout(450);
+    const poufImmediate = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll("#variants-row .var-card"));
+      const firstPrice = cards[0]?.querySelector(".var-price")?.textContent?.trim() || "";
+      const knitCard = cards.find((c) => /Вязаный/i.test(c.textContent || ""));
+      const knitPrice = knitCard?.querySelector(".var-price")?.textContent?.trim() || "";
+      const progWidth = parseFloat(document.getElementById("apt-prog-fill")?.style.width || "0");
+      return { firstPrice, knitPrice, progWidth };
+    });
+    if (poufImmediate.knitPrice !== "Стоит" || poufImmediate.firstPrice !== "Убрать" || !(poufImmediate.progWidth > 0)) {
+      throw new Error(`Decor purchase did not immediately update UI without reload: ${JSON.stringify(poufImmediate)}`);
+    }
+
+    // Buy/equip Frame TV на мольберте -> capture qa-decor-easel.png
+    await page.locator("#cat-tabs .cat-tab", { hasText: /Телевизор/i }).click();
+    await page.waitForTimeout(200);
+    await page.locator("#variants-row .var-card", { hasText: /мольберт/i }).click();
+    await page.waitForTimeout(450);
+    await page.click("#x5-dock-wardrobe");
+    await page.waitForTimeout(550);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-decor-easel.png") });
+
+    // Re-open Decor drawer -> equip Арк floor lamp + Sputnik/Ring LED chandelier -> capture qa-decor-lamps.png
+    await page.click("#x5-dock-wardrobe");
+    await page.waitForSelector("#room-drawer.open", { timeout: 5000 });
+    await page.click("#mode-decor");
+    await page.waitForTimeout(200);
+    await page.locator("#cat-tabs .cat-tab", { hasText: /Светильник/i }).click();
+    await page.waitForTimeout(200);
+    await page.locator("#variants-row .var-card", { hasText: /брасс-арк|тренога/i }).first().click();
+    await page.waitForTimeout(400);
+    await page.locator("#cat-tabs .cat-tab", { hasText: /Люстр/i }).click();
+    await page.waitForTimeout(200);
+    await page.locator("#variants-row .var-card", { hasText: /LED-кольцо|Спутник/i }).first().click();
+    await page.waitForTimeout(450);
+    await page.click("#x5-dock-wardrobe");
+    await page.waitForTimeout(550);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-decor-lamps.png") });
+
+    // 2. Mobile 390x844 index.html
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${BASE_URL}/index.html`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.waitForTimeout(700);
+    const isCollapsedMobile = await page.locator("#holiday-hero-card").evaluate((el) => el.classList.contains("collapsed"));
+    if (!isCollapsedMobile) throw new Error("Expected #holiday-hero-card collapsed on 390px mobile");
+    const roomMobileOverflow = await checkMobileNoOverflow(page, "index.html");
+    await page.screenshot({ path: path.join(OUT_DIR, "e2e-room-mobile.png") });
+
+    // 3. Holiday Hub: Searchable settlements (no settlement-type pills), Font Stepper 130% 1-col, 500k cert, Diet Bubble, Equal Split, Smooth Accordion, No Digit Events, Auto-Trigger
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#c-qr-wrap svg rect");
+    const qrRectCount = await page.locator("#c-qr-wrap svg rect").count();
+    if (qrRectCount <= 100) throw new Error(`Expected >100 QR SVG rects, got ${qrRectCount}`);
+
+    // Assert settlement-type pills are completely gone
+    const settlementCheck = await page.evaluate(() => ({
+      pillsCount: document.querySelectorAll("#c-settlement-pills").length,
+      hasLegacyLabel: /Тип населённого пункта/i.test(document.body.innerText || ""),
+    }));
+    if (settlementCheck.pillsCount !== 0 || settlementCheck.hasLegacyLabel) {
+      throw new Error(`Legacy settlement type pills still present: ${JSON.stringify(settlementCheck)}`);
+    }
+
+    // Test searchable settlement autocomplete on "Мо" -> pick Krasnodar Krai с. Моревка
+    await page.click("#c-location-input");
+    await page.fill("#c-location-input", "Мо");
+    await page.waitForSelector("#c-location-dropdown.open .loc-opt", { timeout: 5000 });
+    const morevkaOpt = page.locator("#c-location-dropdown .loc-opt", { hasText: /Моревка/i }).first();
+    await morevkaOpt.click();
+    await page.waitForTimeout(200);
+    const locMetaTxt = await page.locator("#c-location-meta").innerText();
+    if (!/Краснодарский край/i.test(locMetaTxt)) {
+      throw new Error(`Expected Krasnodar Krai settlement meta after picking Моревка, got: ${locMetaTxt}`);
+    }
+
+    // Test Yakutia vs Krasnodar contrast using quick location pills inside #donor-info-details
+    await page.click("#donor-info-details summary");
+    await page.click('[data-quick-location="stl_kda_morevka"]');
+    const kdaSum = await page.locator("#c-card-summary").innerText();
+    await page.click('[data-quick-location="stl_sa_churapcha"]');
+    const saSum = await page.locator("#c-card-summary").innerText();
+    if (kdaSum === saSum) throw new Error("Yakutia vs Krasnodar summary did not differ");
+    await page.click('[data-quick-location="stl_mow"]');
+    await page.click("#donor-info-details summary");
+
+    // Test A+/A- proportional font scaling: 100% -> 130% single-column layout -> qa-holiday-largefont.png -> reset to 100%
+    await page.click("#btn-font-inc");
+    await page.click("#btn-font-inc");
+    const fontScale130 = await page.locator("#font-scale-val").innerText();
+    const largeLayoutCheck = await page.evaluate(() => {
+      const shellEl = document.getElementById("holiday-main-shell");
+      const gridEl = document.querySelector(".constructor-grid");
+      const cols = gridEl ? getComputedStyle(gridEl).gridTemplateColumns.trim().split(/\s+/) : [];
+      return {
+        hasScaleHigh: Boolean(shellEl?.classList.contains("holiday-scale-high")),
+        gridTracks: cols.length,
+      };
+    });
+    if (fontScale130 !== "130%" || !largeLayoutCheck.hasScaleHigh || largeLayoutCheck.gridTracks !== 1) {
+      throw new Error(`Large font 130% layout check failed (${fontScale130}): ${JSON.stringify(largeLayoutCheck)}`);
+    }
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-largefont.png") });
+    await page.click("#btn-font-dec");
+    await page.click("#btn-font-dec");
+    const fontScaleTxt = await page.locator("#font-scale-val").innerText();
+    if (fontScaleTxt !== "100%") throw new Error(`Font scale reset mismatch: ${fontScaleTxt}`);
+
+    // Test collapsible diet & allergy bubble (nuts + citrus)
+    await page.click("#btn-diet-bubble");
+    await page.click('[data-allergy="nuts"]');
+    await page.click('[data-allergy="citrus"]');
+    const dietCount = await page.locator("#diet-active-count").innerText();
+    const checklistHtml = await page.locator("#c-checklist-wrap").innerText();
+    if (dietCount !== "2" || /Мандарины|конфет/i.test(checklistHtml)) {
+      throw new Error(`Allergy bubble filtering failed: count=${dietCount}`);
+    }
+
+    // Test 500 000 RUB unrestricted certificate amount & equal split across Profile-selected campaigns
+    await page.fill("#c-budget-input", "500000");
+    await page.waitForTimeout(200);
+    const multiText = await page.locator("#c-multi-basket-banner").innerText();
+    if (!/набор/i.test(multiText)) throw new Error(`Expected multi-basket banner for 500k, got ${multiText}`);
+    const remSplitText = await page.locator("#c-remainder-print-note").innerText();
+    if (!/Праздник/i.test(remSplitText) || !/пожилым/i.test(remSplitText)) {
+      throw new Error(`Expected equal split remainder summary mentioning selected campaigns, got: ${remSplitText}`);
+    }
+    await page.evaluate(() => window.scrollTo(0, 210));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-constructor.png") });
+
+    // Switch to Tab 2: Redesigned X5 Challenges & Achievements + smooth in-place .ch-deck collapse
+    await page.click('[data-tab="achievements"]');
+    await page.waitForSelector(".ch-deck");
+    const smoothDeckToggle = await page.evaluate(async () => {
+      const deck = document.querySelector(".ch-deck");
+      const head = deck?.querySelector("[data-toggle-deck]");
+      if (!deck || !(head instanceof HTMLElement)) return { ok: false, reason: "missing deck" };
+      deck.__sameNodeMarker = "round2-same-node";
+      const beforeCollapsed = deck.classList.contains("collapsed");
+      head.click();
+      await new Promise((r) => setTimeout(r, 120));
+      const sameAfter1 = deck.__sameNodeMarker === "round2-same-node";
+      const midCollapsed = deck.classList.contains("collapsed");
+      head.click();
+      await new Promise((r) => setTimeout(r, 120));
+      const sameAfter2 = deck.__sameNodeMarker === "round2-same-node";
+      const endCollapsed = deck.classList.contains("collapsed");
+      return { ok: sameAfter1 && sameAfter2 && midCollapsed !== beforeCollapsed && endCollapsed === beforeCollapsed };
+    });
+    if (!smoothDeckToggle.ok) {
+      throw new Error(`Challenge deck collapse tore down DOM or failed class toggle: ${JSON.stringify(smoothDeckToggle)}`);
+    }
+    await page.click('[data-task-id="ch_quiz_holiday"]');
+    await page.fill("#quiz-inp-ch_quiz_holiday", "5");
+    await page.click('[data-quiz-id="ch_quiz_holiday"]');
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-challenges.png") });
+
+    await page.click('[data-ch-sub="achievements"]');
+    await page.waitForSelector(".ach-trophy-card");
+    await page.waitForTimeout(220);
+    const subToggleState = await page.evaluate(() => ({
+      achActive: document.querySelector('[data-ch-sub="achievements"]')?.classList.contains("active"),
+      chActive: document.querySelector('[data-ch-sub="challenges"]')?.classList.contains("active"),
+    }));
+    if (!subToggleState.achActive || subToggleState.chActive) {
+      throw new Error(`Challenge/Achievements sub-toggle state mismatch: ${JSON.stringify(subToggleState)}`);
+    }
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-achievements.png") });
+
+    // Verify 0-PII JSON/CSV Ledger + no digit prefix / no manual play button on #events-bridge-grid & Fund tab
+    await page.click('[data-tab="ledger"]');
+    await page.waitForSelector("#ledger-tbody tr");
+    const bridgeAudit = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll("#events-bridge-grid > *"));
+      const titles = cards.map((c) => c.textContent?.trim() || "");
+      const hasDigitPrefix = titles.some((t) => /^(500|1|3)\s/.test(t));
+      const hasPlayBtn = /Запустить 3D-выезд/i.test(document.getElementById("events-bridge-grid")?.innerText || "");
+      return { count: cards.length, hasDigitPrefix, hasPlayBtn };
+    });
+    if (bridgeAudit.count < 4 || bridgeAudit.hasDigitPrefix || bridgeAudit.hasPlayBtn) {
+      throw new Error(`Ledger events-bridge audit failed: ${JSON.stringify(bridgeAudit)}`);
+    }
+
+    const [dlJson] = await Promise.all([page.waitForEvent("download"), page.click("#btn-dl-json")]);
+    const jsonText = fs.readFileSync(await dlJson.path(), "utf8");
+    const parsedJson = JSON.parse(jsonText);
+    if (!Array.isArray(parsedJson.entries) || !parsedJson.entries.length) throw new Error("JSON export missing entries");
+    if (!/^X5D-/i.test(parsedJson.entries[0]?.receiptHash || "")) throw new Error("JSON export missing X5D-* hash");
+    if (/@|\+7\d{9}|8\d{10}|4\d{15}/.test(jsonText)) throw new Error("JSON export matched PII pattern");
+
+    const [dlCsv] = await Promise.all([page.waitForEvent("download"), page.click("#btn-dl-csv")]);
+    const csvText = fs.readFileSync(await dlCsv.path(), "utf8");
+    if (!csvText.includes("receiptHash,date,chain,source,amountRub,basketsEq,cityName")) {
+      throw new Error("CSV export header mismatch");
+    }
+    const fundTabOnHoliday = await page.locator('#ach-tabs-nav [data-tab="fund"]').count();
+    if (fundTabOnHoliday !== 0) throw new Error("Expected 'Для фонда' tab removed from holiday.html game tabs");
+    const hasRouletteOnHoliday = await page.evaluate(() => /рулетк/i.test(document.body.innerText || ""));
+    if (hasRouletteOnHoliday) throw new Error("Found banned 'рулетк*' wording on holiday.html");
+
+    // Check 390x844 mobile width on holiday.html BEFORE triggering auto-milestone redirect
+    await page.click('[data-tab="constructor"]');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    const holidayMobileOverflow = await checkMobileNoOverflow(page, "holiday.html");
+
+    // Verify holiday.html?tab=fund redirects to standalone fund.html + demo card linking & auto-receipt simulation
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/holiday.html?tab=fund`, { waitUntil: "networkidle" });
+    if (!/fund\.html/i.test(page.url())) {
+      throw new Error(`Expected holiday.html?tab=fund redirect to fund.html, got: ${page.url()}`);
+    }
+    await page.waitForSelector("#fund-iframe-code");
+    await page.waitForSelector("#fund-integration-schema");
+    await page.fill("#fund-card-link-mount [data-cl-input]", "+7 912 345-67-89");
+    await page.click("#fund-card-link-mount [data-cl-submit]");
+    await page.waitForSelector("#fund-card-link-mount [data-cl-state='linked']", { timeout: 5000 });
+    const cardMaskAndStorage = await page.evaluate(() => ({
+      masked: document.querySelector("#fund-card-link-mount #cl-masked-val")?.textContent?.trim() || "",
+      rawStorage: localStorage.getItem("x5.cardLink.demo") || "",
+    }));
+    if (
+      cardMaskAndStorage.masked !== "+7 *** ***-**-89" ||
+      cardMaskAndStorage.rawStorage.includes("9123456789") ||
+      !/[0-9a-f]{64}/.test(cardMaskAndStorage.rawStorage)
+    ) {
+      throw new Error(`Card masking/hashing verification failed: ${JSON.stringify(cardMaskAndStorage)}`);
+    }
+    const fundBeforeSim = await page.locator("#x5-hud-donations").innerText();
+    await page.click("#fund-card-link-mount [data-cl-simulate]");
+    await page.waitForSelector("#fund-card-link-mount [data-cl-receipt]", { timeout: 5000 });
+    const fundAfterSim = await page.locator("#x5-hud-donations").innerText();
+    if (fundAfterSim === fundBeforeSim) {
+      throw new Error(`Simulated auto-receipt did not credit fund counter: ${fundBeforeSim} -> ${fundAfterSim}`);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    const fundMobileOverflow = await checkMobileNoOverflow(page, "fund.html");
+
+    // Return to holiday.html to test crossing 3 000 RUB automatically navigates to deeds.html?autoEvent=festive&returnTo=...
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "networkidle" });
+    await page.click('[data-budget="5000"]');
+    await page.waitForTimeout(150);
+    await Promise.all([
+      page.waitForURL(/deeds\.html\?autoEvent=festive/i, { timeout: 10000 }),
+      page.click("#btn-donate-holiday-basket"),
+    ]);
+    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 10000 });
+    const deedsAutoReturnHref = await page.locator("#btn-deeds-back").getAttribute("href");
+    if (!deedsAutoReturnHref || !deedsAutoReturnHref.includes("holiday.html")) {
+      throw new Error(`Expected auto-redirected deeds #btn-deeds-back -> holiday.html, got: ${deedsAutoReturnHref}`);
+    }
+
+    // 4. Desktop & Mobile games.html (clean header without mute/week-countdown, Grants terminology, zero "рулетк*", vote -> Weekly News Digest)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/games.html`, { waitUntil: "networkidle" });
+    const gamesHeaderAudit = await page.evaluate(() => ({
+      hasMuteBtn: Boolean(document.getElementById("btn-mute")),
+      hasWeekPill: Boolean(document.getElementById("week-countdown")),
+      hasOldSub: /Очки из игр идут в лигу вашего города/i.test(document.body.innerText || ""),
+    }));
+    if (gamesHeaderAudit.hasMuteBtn || gamesHeaderAudit.hasWeekPill || gamesHeaderAudit.hasOldSub) {
+      throw new Error(`Unexpected legacy header elements on games.html: ${JSON.stringify(gamesHeaderAudit)}`);
+    }
+    await page.click("#tab-city");
+    await page.waitForSelector("#roulette-svg path");
+    const gamesHasRoulette = await page.evaluate(() => /рулетк/i.test(document.body.innerText || ""));
+    if (gamesHasRoulette) throw new Error("Found forbidden 'рулетк*' wording on games.html");
+    await page.click("#btn-spin-roulette");
+    await page.waitForFunction(() => Boolean(window.__x5LastSpin), { timeout: 6000 });
+    const lastSpin = await page.evaluate(() => window.__x5LastSpin);
+    if (!lastSpin?.winnerId || lastSpin.winnerId !== lastSpin.landedSliceId) {
+      throw new Error(`Grant winner pointer mismatch: ${JSON.stringify(lastSpin)}`);
+    }
+    // Vote on a city project -> close modal -> filter "Мои голоса" -> capture qa-games-grants-news.png
+    await page.click("#btn-inspect-winner-proj");
+    await page.waitForSelector("#city-projects-modal.open", { timeout: 5000 });
+    await page.locator('#city-projects-modal [data-vote-proj]:not([disabled])').first().click();
+    await page.waitForTimeout(300);
+    await page.click("#proj-modal-close");
+    await page.waitForSelector('#city-news-feed .news-feed-card', { timeout: 5000 });
+    await page.click('[data-news-filter="voted"]');
+    await page.waitForTimeout(250);
+    const votedFeedCount = await page.locator("#city-news-feed .news-feed-card").count();
+    if (votedFeedCount < 1) throw new Error("Expected at least 1 weekly news digest card after voting on a project");
+    await page.evaluate(() => window.scrollTo(0, 320));
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-games-grants-news.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    const gamesMobileOverflow = await checkMobileNoOverflow(page, "games.html");
+
+    // 5. Desktop & Mobile deeds.html (autoEvent banner & no manual "Запустить" buttons)
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/deeds.html?autoEvent=festive&returnTo=%2Fholiday.html`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    const deedsHasManualPlay = await page.evaluate(() => /Запустить/i.test(document.getElementById("events-row")?.innerText || ""));
+    if (deedsHasManualPlay) throw new Error("Found manual 'Запустить' button on deeds.html #events-row");
+    await page.waitForTimeout(1800);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    const deedsMobileOverflow = await checkMobileNoOverflow(page, "deeds.html");
+
+    // 6. Desktop & Mobile bathroom.html -> Verify teeth-brushing geometry + close-up + 3D-projected emojis in shower!
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.click("#btn-toggle-care");
+    await page.click("#act-teeth");
+    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", { timeout: 15000 });
+    await page.waitForTimeout(550);
+    const teethDebug = await page.evaluate(() => window.__x5TeethDebug);
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-bath-teeth.png") });
+    await page.screenshot({
+      path: path.join(OUT_DIR, "qa-bath-teeth-closeup.png"),
+      clip: {
+        x: Math.max(0, Math.min(1440 - 360, (teethDebug?.screenX || 720) - 180)),
+        y: Math.max(0, Math.min(900 - 320, (teethDebug?.screenY || 450) - 160)),
+        width: 360,
+        height: 320,
+      },
+    });
+    if (
+      !teethDebug ||
+      !(teethDebug.rearCapDistToPalm < 0.055) ||
+      !(teethDebug.bristleY < teethDebug.eyeY - 0.06) ||
+      !(teethDebug.bristleDistToMouth < 0.05)
+    ) {
+      throw new Error(`Toothbrush grip/mouth geometry check failed: ${JSON.stringify(teethDebug)}`);
+    }
+
+    // Wait / reload cleanly to test #act-shower & projected emoji X position (over shower right, NOT center/toilet!)
+    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle" });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.click("#btn-toggle-care");
+    await page.click("#act-shower");
+    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", { timeout: 15000 });
+    await page.waitForSelector(".float-fx", { state: "attached", timeout: 15000 });
+    await page.waitForTimeout(320);
+    const showerDebug = await page.evaluate(() => window.__x5ShowerDebug);
+    const fxBox = await page.locator(".float-fx").first().boundingBox();
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-bath-shower.png") });
+    await page.screenshot({
+      path: path.join(OUT_DIR, "qa-bath-shower-closeup.png"),
+      clip: {
+        x: Math.max(0, Math.min(1440 - 360, (showerDebug?.screenX || 1050) - 180)),
+        y: Math.max(0, Math.min(900 - 400, (showerDebug?.screenY || 460) - 200)),
+        width: 360,
+        height: 400,
+      },
+    });
+    if (!showerDebug || !showerDebug.handsVisibleOutsideHead) {
+      throw new Error(`Bathroom shower arms clipped inside head: ${JSON.stringify(showerDebug)}`);
+    }
+    if (!fxBox || fxBox.x < 1440 * 0.56) {
+      throw new Error(`Bathroom shower emoji spawned off-target (not over right-side shower mascot): ${JSON.stringify(fxBox)}`);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
+    const bathroomMobileOverflow = await checkMobileNoOverflow(page, "bathroom.html");
+
+    // 7. Optional learn.html (owned by Agent A — verify if present)
+    let learnMobileOverflow = null;
+    if (fs.existsSync(path.join(ROOT_DIR, "learn.html"))) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`${BASE_URL}/learn.html`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(250);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(250);
+      learnMobileOverflow = await checkMobileNoOverflow(page, "learn.html");
+    }
+
+    const report = {
+      icoSha256: icoSha.slice(0, 12),
+      foucState,
+      firstFrameMs,
+      initialTransferKB,
+      avgFrameMs: perfNormal.avgFrameMs,
+      fpsSwiftShader: perfNormal.fpsSwiftShader,
+      cpu4xAvgFrameMs: perfCpu4x.avgFrameMs,
+      cpu4xFpsSwiftShader: perfCpu4x.fpsSwiftShader,
+      beforeRub,
+      afterRub,
+      persistedRub,
+      isCollapsedDesktop,
+      isCollapsedMobile,
+      qrRectCount,
+      fontScaleTxt,
+      showerEmojiX: Math.round(fxBox.x),
+      fundCardLinkedMask: cardMaskAndStorage.masked,
+      fundSimCredited: `${fundBeforeSim} -> ${fundAfterSim}`,
+      rouletteWinner: {
+        winnerId: lastSpin.winnerId,
+        landedSliceId: lastSpin.landedSliceId,
+        pointerDeg: lastSpin.pointerDeg,
+        targetAngleDeg: lastSpin.targetAngleDeg,
+      },
+      mobileWidths: {
+        room: roomMobileOverflow,
+        holiday: holidayMobileOverflow,
+        fund: fundMobileOverflow,
+        games: gamesMobileOverflow,
+        deeds: deedsMobileOverflow,
+        bathroom: bathroomMobileOverflow,
+        ...(learnMobileOverflow ? { learn: learnMobileOverflow } : {}),
+      },
+      consoleErrors: consoleErrors.length,
+      pageErrors: pageErrors.length,
+      badResponses: badResponses.length,
+      apiCalls: apiCalls.length,
+    };
+
+    console.log("E2E_VERIFY_OK", JSON.stringify(report));
+
+    if (consoleErrors.length || pageErrors.length || badResponses.length || apiCalls.length) {
+      throw new Error(`Runtime errors detected: ${JSON.stringify({ consoleErrors, pageErrors, badResponses, apiCalls })}`);
+    }
+  } finally {
+    if (browser) await browser.close();
+    previewProc.kill("SIGTERM");
+  }
+}
+
+main().catch((err) => {
+  console.error("E2E_VERIFY_FAILED:", err);
+  process.exit(1);
+});

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>X5 · Выручаем — События и добрые дела 3D</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <style id="x5-fouc-guard">
+      html, body { margin: 0; background: #f2f7f1; }
+      .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
+      .edge-tab svg { width: 22px; height: 22px; }
+    </style>
+    <link rel="stylesheet" href="/src/styles/x5-ui.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./sl-ui/dock-navigation/buttons.css" />
+    <script src="./sl-ui/dock-navigation/buttons.js" defer></script>
+  </head>
+  <body>
+    <div id="scene-wrap"></div>
+    <div class="speech-bubble show" id="status-banner">Пороги выездов: 500 · 1 000 · 1 500 · 3 000 ₽ <a id="btn-deeds-back" href="./index.html" style="display:none;margin-left:8px;color:#008d30;font-weight:800;text-decoration:underline;">← Вернуться</a></div>
+
+    <!-- Right green edge tab back to 3D Apartment (index.html) -->
+    <a class="edge-tab right" href="./index.html" title="Вернуться в 3D-квартиру">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+      <svg width="22" height="22" class="edge-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 18l6-6-6-6"/></svg>
+    </a>
+
+    <!-- Unified Bottom Event Theater Drawer + SL UI Matte Dock -->
+    <div class="game-bottom">
+      <div class="x5-drawer" id="events-drawer">
+        <div class="drawer-top-row">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;font-weight:700;">Округление</span>
+            <div class="seg-switch" id="chain-switch">
+              <button type="button" class="seg-btn active" data-chain="5ka">Пятёрочка</button>
+              <button type="button" class="seg-btn" data-chain="perekrestok">Перекрёсток</button>
+              <button type="button" class="seg-btn" data-chain="chizhik">Чижик ×1.1</button>
+            </div>
+          </div>
+          <div class="chip-row">
+            <button type="button" class="chip-pill clickable" data-round="100">+100 ₽</button>
+            <button type="button" class="chip-pill clickable" data-round="500">+500 ₽</button>
+            <button type="button" class="chip-pill clickable" data-round="1500" style="background:var(--x5-green-soft);border-color:var(--x5-green);color:var(--x5-green-action);">+1 500 ₽</button>
+          </div>
+        </div>
+        <div class="events-grid-row" id="events-row"></div>
+      </div>
+
+      <div class="mini-status-pill">
+        <span class="dot"></span>
+        <span>В фонде <b id="ev-donations-val">450 ₽</b></span>
+        <span style="opacity:0.4">·</span>
+        <span>Выезды <b id="ev-count-val">0/4</b></span>
+        <span style="opacity:0.4">·</span>
+        <button type="button" id="btn-toggle-ev-drawer" style="border:none;background:none;color:#b3e2b7;font-weight:700;font-size:11.5px;cursor:pointer;">События и пополнение</button>
+      </div>
+
+      <div id="x5-unified-dock-wrap"></div>
+    </div>
+
+    <footer class="x5-hud-footer"><a href="./fund.html">Для фонда и жюри</a></footer>
+
+    <script type="module" src="/src/pages/deeds.ts"></script>
+  </body>
+</html>

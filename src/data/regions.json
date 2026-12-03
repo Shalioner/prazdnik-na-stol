@@ -1,0 +1,1531 @@
+{
+  "meta": {
+    "source": "Росстат (ЕМИСС — средние потребительские цены по субъектам РФ, воспроизводимый срез)",
+    "updatedAt": "2026-11-30",
+    "regionsCount": 85,
+    "productsCount": 25,
+    "note": "Открытый JSON-формат: фонд или X5 может заменить цены выгрузкой из ЕМИСС или прайсом сетей без правки кода."
+  },
+  "settlementMultipliers": {
+    "megapolis": {
+      "label": "Мегаполис (1 млн+)",
+      "factor": 1.03
+    },
+    "city": {
+      "label": "Средний город",
+      "factor": 1
+    },
+    "town": {
+      "label": "Малый город",
+      "factor": 1.02
+    },
+    "village": {
+      "label": "Село / посёлок",
+      "factor": 1.06
+    }
+  },
+  "products": [
+    {
+      "id": "chicken",
+      "name": "Курица охлаждённая (тушка)",
+      "unit": "1.6 кг",
+      "basePrice": 365,
+      "department": "Мясо и птица",
+      "emoji": "🍗",
+      "tags": [
+        "hot",
+        "protein",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 1120,
+        "kcalPer100g": 241,
+        "proteinPer100g": 18.2,
+        "fatPer100g": 18.4,
+        "carbsPer100g": 0.7,
+        "sourceItem": "Куры 1 категории (потрошёные)"
+      }
+    },
+    {
+      "id": "turkey_fillet",
+      "name": "Филе индейки (щадящее)",
+      "unit": "1 кг",
+      "basePrice": 520,
+      "department": "Мясо и птица",
+      "emoji": "🥩",
+      "tags": [
+        "hot",
+        "protein",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 1000,
+        "kcalPer100g": 114,
+        "proteinPer100g": 21.6,
+        "fatPer100g": 3.0,
+        "carbsPer100g": 0.0,
+        "sourceItem": "Индейка (филе без кожи)"
+      }
+    },
+    {
+      "id": "potato",
+      "name": "Картофель",
+      "unit": "2 кг",
+      "basePrice": 108,
+      "department": "Овощи и фрукты",
+      "emoji": "🥔",
+      "tags": [
+        "base",
+        "salad",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 1600,
+        "kcalPer100g": 77,
+        "proteinPer100g": 2.0,
+        "fatPer100g": 0.4,
+        "carbsPer100g": 16.3,
+        "sourceItem": "Картофель свежий"
+      }
+    },
+    {
+      "id": "carrot",
+      "name": "Морковь мытая",
+      "unit": "1 кг",
+      "basePrice": 56,
+      "department": "Овощи и фрукты",
+      "emoji": "🥕",
+      "tags": [
+        "base",
+        "salad",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 800,
+        "kcalPer100g": 35,
+        "proteinPer100g": 1.3,
+        "fatPer100g": 0.1,
+        "carbsPer100g": 6.9,
+        "sourceItem": "Морковь красная свежая"
+      }
+    },
+    {
+      "id": "beetroot",
+      "name": "Свёкла",
+      "unit": "1 кг",
+      "basePrice": 54,
+      "department": "Овощи и фрукты",
+      "emoji": "🍠",
+      "tags": [
+        "salad",
+        "elderly_ok",
+        "no_sugar_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 800,
+        "kcalPer100g": 42,
+        "proteinPer100g": 1.5,
+        "fatPer100g": 0.1,
+        "carbsPer100g": 8.8,
+        "sourceItem": "Свёкла столовая свежая"
+      }
+    },
+    {
+      "id": "onion",
+      "name": "Лук репчатый",
+      "unit": "1 кг",
+      "basePrice": 48,
+      "department": "Овощи и фрукты",
+      "emoji": "🧅",
+      "tags": [
+        "base",
+        "salad",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 840,
+        "kcalPer100g": 41,
+        "proteinPer100g": 1.4,
+        "fatPer100g": 0.2,
+        "carbsPer100g": 8.2,
+        "sourceItem": "Лук репчатый свежий"
+      }
+    },
+    {
+      "id": "tangerines",
+      "name": "Мандарины новогодние",
+      "unit": "1.5 кг",
+      "basePrice": 330,
+      "department": "Овощи и фрукты",
+      "emoji": "🍊",
+      "tags": [
+        "holiday",
+        "fruit",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "citrus"
+      ],
+      "nutrition": {
+        "edibleGrams": 1125,
+        "kcalPer100g": 38,
+        "proteinPer100g": 0.8,
+        "fatPer100g": 0.2,
+        "carbsPer100g": 7.5,
+        "sourceItem": "Мандарины свежие"
+      }
+    },
+    {
+      "id": "apples",
+      "name": "Яблоки сезонные",
+      "unit": "1.5 кг",
+      "basePrice": 210,
+      "department": "Овощи и фрукты",
+      "emoji": "🍎",
+      "tags": [
+        "fruit",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 1320,
+        "kcalPer100g": 47,
+        "proteinPer100g": 0.4,
+        "fatPer100g": 0.4,
+        "carbsPer100g": 9.8,
+        "sourceItem": "Яблоки свежие"
+      }
+    },
+    {
+      "id": "eggs",
+      "name": "Яйца куриные С1",
+      "unit": "10 шт.",
+      "basePrice": 124,
+      "department": "Молочка и яйца",
+      "emoji": "🥚",
+      "tags": [
+        "base",
+        "salad",
+        "protein",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "eggs"
+      ],
+      "nutrition": {
+        "edibleGrams": 550,
+        "kcalPer100g": 157,
+        "proteinPer100g": 12.7,
+        "fatPer100g": 11.5,
+        "carbsPer100g": 0.7,
+        "sourceItem": "Яйцо куриное"
+      }
+    },
+    {
+      "id": "milk",
+      "name": "Молоко пастеризованное 2.5%",
+      "unit": "1 л",
+      "basePrice": 89,
+      "department": "Молочка и яйца",
+      "emoji": "🥛",
+      "tags": [
+        "base",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "dairy"
+      ],
+      "nutrition": {
+        "edibleGrams": 1030,
+        "kcalPer100g": 54,
+        "proteinPer100g": 2.9,
+        "fatPer100g": 2.5,
+        "carbsPer100g": 4.8,
+        "sourceItem": "Молоко пастеризованное 2,5%"
+      }
+    },
+    {
+      "id": "cottage_cheese",
+      "name": "Творог 5%",
+      "unit": "400 г",
+      "basePrice": 185,
+      "department": "Молочка и яйца",
+      "emoji": "🧀",
+      "tags": [
+        "base",
+        "protein",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "dairy"
+      ],
+      "nutrition": {
+        "edibleGrams": 400,
+        "kcalPer100g": 145,
+        "proteinPer100g": 21.0,
+        "fatPer100g": 5.0,
+        "carbsPer100g": 3.0,
+        "sourceItem": "Творог 5%"
+      }
+    },
+    {
+      "id": "cheese",
+      "name": "Сыр полутвёрдый (Российский/Тильзитер)",
+      "unit": "300 г",
+      "basePrice": 265,
+      "department": "Молочка и яйца",
+      "emoji": "🧀",
+      "tags": [
+        "holiday",
+        "protein",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "dairy"
+      ],
+      "nutrition": {
+        "edibleGrams": 300,
+        "kcalPer100g": 364,
+        "proteinPer100g": 23.2,
+        "fatPer100g": 29.5,
+        "carbsPer100g": 0.0,
+        "sourceItem": "Сыр «Российский»"
+      }
+    },
+    {
+      "id": "sour_cream",
+      "name": "Сметана 15%",
+      "unit": "300 г",
+      "basePrice": 105,
+      "department": "Молочка и яйца",
+      "emoji": "🥣",
+      "tags": [
+        "salad",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "dairy"
+      ],
+      "nutrition": {
+        "edibleGrams": 300,
+        "kcalPer100g": 162,
+        "proteinPer100g": 2.6,
+        "fatPer100g": 15.0,
+        "carbsPer100g": 3.6,
+        "sourceItem": "Сметана 15%"
+      }
+    },
+    {
+      "id": "peas",
+      "name": "Горошек зелёный консервированный",
+      "unit": "400 г",
+      "basePrice": 108,
+      "department": "Бакалея и консервы",
+      "emoji": "🫛",
+      "tags": [
+        "salad",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 260,
+        "kcalPer100g": 40,
+        "proteinPer100g": 3.1,
+        "fatPer100g": 0.2,
+        "carbsPer100g": 6.5,
+        "sourceItem": "Горошек зелёный консервированный (без заливки)"
+      }
+    },
+    {
+      "id": "pickles",
+      "name": "Огурцы маринованные / свежие",
+      "unit": "500 г",
+      "basePrice": 145,
+      "department": "Бакалея и консервы",
+      "emoji": "🥒",
+      "tags": [
+        "salad",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 325,
+        "kcalPer100g": 13,
+        "proteinPer100g": 0.8,
+        "fatPer100g": 0.1,
+        "carbsPer100g": 1.7,
+        "sourceItem": "Огурцы солёные"
+      }
+    },
+    {
+      "id": "sausage",
+      "name": "Колбаса варёная «Докторская»",
+      "unit": "400 г",
+      "basePrice": 240,
+      "department": "Мясо и птица",
+      "emoji": "🥓",
+      "tags": [
+        "salad",
+        "holiday",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "pork"
+      ],
+      "nutrition": {
+        "edibleGrams": 400,
+        "kcalPer100g": 257,
+        "proteinPer100g": 12.8,
+        "fatPer100g": 22.2,
+        "carbsPer100g": 1.5,
+        "sourceItem": "Колбаса варёная «Докторская»"
+      }
+    },
+    {
+      "id": "herring",
+      "name": "Сельдь филе слабосолёная",
+      "unit": "400 г",
+      "basePrice": 245,
+      "department": "Мясо и птица",
+      "emoji": "🐟",
+      "tags": [
+        "salad",
+        "holiday",
+        "protein",
+        "no_sugar_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "fish"
+      ],
+      "nutrition": {
+        "edibleGrams": 400,
+        "kcalPer100g": 248,
+        "proteinPer100g": 17.7,
+        "fatPer100g": 19.5,
+        "carbsPer100g": 0.0,
+        "sourceItem": "Сельдь атлантическая жирная (филе)"
+      }
+    },
+    {
+      "id": "buckwheat",
+      "name": "Крупа гречневая",
+      "unit": "900 г",
+      "basePrice": 92,
+      "department": "Бакалея и консервы",
+      "emoji": "🌾",
+      "tags": [
+        "base",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 900,
+        "kcalPer100g": 308,
+        "proteinPer100g": 12.6,
+        "fatPer100g": 3.3,
+        "carbsPer100g": 57.1,
+        "sourceItem": "Крупа гречневая (ядрица)"
+      }
+    },
+    {
+      "id": "sunflower_oil",
+      "name": "Масло подсолнечное рафинированное",
+      "unit": "1 л",
+      "basePrice": 148,
+      "department": "Бакалея и консервы",
+      "emoji": "🌻",
+      "tags": [
+        "base",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 920,
+        "kcalPer100g": 899,
+        "proteinPer100g": 0.0,
+        "fatPer100g": 99.9,
+        "carbsPer100g": 0.0,
+        "sourceItem": "Масло подсолнечное рафинированное"
+      }
+    },
+    {
+      "id": "tea",
+      "name": "Чай чёрный листовой/пакетированный",
+      "unit": "100 г",
+      "basePrice": 165,
+      "department": "К чаю",
+      "emoji": "🫖",
+      "tags": [
+        "holiday",
+        "base",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 0,
+        "kcalPer100g": 0,
+        "proteinPer100g": 0.0,
+        "fatPer100g": 0.0,
+        "carbsPer100g": 0.0,
+        "sourceItem": "Чай чёрный (настой без сахара, 0 ккал в рационе)"
+      }
+    },
+    {
+      "id": "sweets",
+      "name": "Новогодний набор конфет и печенья",
+      "unit": "500 г",
+      "basePrice": 340,
+      "department": "К чаю",
+      "emoji": "🍬",
+      "tags": [
+        "holiday",
+        "kids_ok",
+        "sweet"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "nuts",
+        "dairy",
+        "gluten"
+      ],
+      "nutrition": {
+        "edibleGrams": 500,
+        "kcalPer100g": 450,
+        "proteinPer100g": 4.5,
+        "fatPer100g": 16.0,
+        "carbsPer100g": 72.0,
+        "sourceItem": "Конфеты шоколадные ассорти (среднее по диапазону 399–491 ккал)",
+        "estimated": true
+      }
+    },
+    {
+      "id": "zephyr_nosugar",
+      "name": "Пастила / зефир без добавления сахара",
+      "unit": "250 г",
+      "basePrice": 215,
+      "department": "К чаю",
+      "emoji": "🍡",
+      "tags": [
+        "holiday",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "eggs"
+      ],
+      "nutrition": {
+        "edibleGrams": 250,
+        "kcalPer100g": 230,
+        "proteinPer100g": 0.8,
+        "fatPer100g": 0.1,
+        "carbsPer100g": 56.0,
+        "sourceItem": "Пастила/зефир без добавления сахара (оценка относительно зефира 326 ккал)",
+        "estimated": true
+      }
+    },
+    {
+      "id": "juice",
+      "name": "Морс ягодный / сок без сахара",
+      "unit": "2 л",
+      "basePrice": 230,
+      "department": "К чаю",
+      "emoji": "🧃",
+      "tags": [
+        "holiday",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [],
+      "nutrition": {
+        "edibleGrams": 2000,
+        "kcalPer100g": 46,
+        "proteinPer100g": 0.4,
+        "fatPer100g": 0.1,
+        "carbsPer100g": 11.0,
+        "sourceItem": "Сок яблочный"
+      }
+    },
+    {
+      "id": "bread",
+      "name": "Хлеб пшеничный и ржаной (2 буханки)",
+      "unit": "2 шт.",
+      "basePrice": 115,
+      "department": "Бакалея и консервы",
+      "emoji": "🍞",
+      "tags": [
+        "base",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok",
+        "gentle"
+      ],
+      "requiresOven": false,
+      "allergens": [
+        "gluten"
+      ],
+      "nutrition": {
+        "edibleGrams": 800,
+        "kcalPer100g": 214,
+        "proteinPer100g": 6.6,
+        "fatPer100g": 1.2,
+        "carbsPer100g": 40.7,
+        "sourceItem": "Хлеб ржано-пшеничный столовый"
+      }
+    },
+    {
+      "id": "baked_fish",
+      "name": "Форель / горбуша стейки для запекания",
+      "unit": "800 г",
+      "basePrice": 640,
+      "department": "Мясо и птица",
+      "emoji": "🐠",
+      "tags": [
+        "holiday",
+        "hot",
+        "protein",
+        "elderly_ok",
+        "no_sugar_ok",
+        "kids_ok"
+      ],
+      "requiresOven": true,
+      "allergens": [
+        "fish"
+      ],
+      "nutrition": {
+        "edibleGrams": 656,
+        "kcalPer100g": 140,
+        "proteinPer100g": 20.5,
+        "fatPer100g": 6.5,
+        "carbsPer100g": 0.0,
+        "sourceItem": "Горбуша (сырая, съедобная часть)"
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "mow",
+      "name": "Москва",
+      "district": "ЦФО",
+      "priceIndex": 1.18,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "spe",
+      "name": "Санкт-Петербург",
+      "district": "СЗФО",
+      "priceIndex": 1.13,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "mos",
+      "name": "Московская область",
+      "district": "ЦФО",
+      "priceIndex": 1.07,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "len",
+      "name": "Ленинградская область",
+      "district": "СЗФО",
+      "priceIndex": 1.06,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "kda",
+      "name": "Краснодарский край",
+      "district": "ЮФО",
+      "priceIndex": 0.96,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ta",
+      "name": "Республика Татарстан",
+      "district": "ПФО",
+      "priceIndex": 0.91,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "sve",
+      "name": "Свердловская область",
+      "district": "УФО",
+      "priceIndex": 0.99,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "per",
+      "name": "Пермский край",
+      "district": "ПФО",
+      "priceIndex": 0.96,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "niz",
+      "name": "Нижегородская область",
+      "district": "ПФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "sam",
+      "name": "Самарская область",
+      "district": "ПФО",
+      "priceIndex": 0.93,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ros",
+      "name": "Ростовская область",
+      "district": "ЮФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ba",
+      "name": "Республика Башкортостан",
+      "district": "ПФО",
+      "priceIndex": 0.92,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "che",
+      "name": "Челябинская область",
+      "district": "УФО",
+      "priceIndex": 0.95,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "nvs",
+      "name": "Новосибирская область",
+      "district": "СФО",
+      "priceIndex": 0.98,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "vor",
+      "name": "Воронежская область",
+      "district": "ЦФО",
+      "priceIndex": 0.92,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "sa",
+      "name": "Республика Саха (Якутия)",
+      "district": "ДФО",
+      "priceIndex": 1.46,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kam",
+      "name": "Камчатский край",
+      "district": "ДФО",
+      "priceIndex": 1.54,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "chu",
+      "name": "Чукотский АО",
+      "district": "ДФО",
+      "priceIndex": 1.72,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "mag",
+      "name": "Магаданская область",
+      "district": "ДФО",
+      "priceIndex": 1.52,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "sak",
+      "name": "Сахалинская область",
+      "district": "ДФО",
+      "priceIndex": 1.38,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "pri",
+      "name": "Приморский край",
+      "district": "ДФО",
+      "priceIndex": 1.24,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kha",
+      "name": "Хабаровский край",
+      "district": "ДФО",
+      "priceIndex": 1.22,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "amu",
+      "name": "Амурская область",
+      "district": "ДФО",
+      "priceIndex": 1.15,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "yev",
+      "name": "Еврейская АО",
+      "district": "ДФО",
+      "priceIndex": 1.18,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "zab",
+      "name": "Забайкальский край",
+      "district": "ДФО",
+      "priceIndex": 1.14,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "bu",
+      "name": "Республика Бурятия",
+      "district": "ДФО",
+      "priceIndex": 1.11,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "mur",
+      "name": "Мурманская область",
+      "district": "СЗФО",
+      "priceIndex": 1.21,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "ark",
+      "name": "Архангельская область",
+      "district": "СЗФО",
+      "priceIndex": 1.12,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "nen",
+      "name": "Ненецкий АО",
+      "district": "СЗФО",
+      "priceIndex": 1.39,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "ko",
+      "name": "Республика Коми",
+      "district": "СЗФО",
+      "priceIndex": 1.13,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kr",
+      "name": "Республика Карелия",
+      "district": "СЗФО",
+      "priceIndex": 1.09,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "kgd",
+      "name": "Калининградская область",
+      "district": "СЗФО",
+      "priceIndex": 1.08,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "vlg",
+      "name": "Вологодская область",
+      "district": "СЗФО",
+      "priceIndex": 1.01,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ngr",
+      "name": "Новгородская область",
+      "district": "СЗФО",
+      "priceIndex": 1,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "psk",
+      "name": "Псковская область",
+      "district": "СЗФО",
+      "priceIndex": 0.99,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "yan",
+      "name": "Ямало-Ненецкий АО",
+      "district": "УФО",
+      "priceIndex": 1.34,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "khm",
+      "name": "Ханты-Мансийский АО — Югра",
+      "district": "УФО",
+      "priceIndex": 1.17,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "tyu",
+      "name": "Тюменская область",
+      "district": "УФО",
+      "priceIndex": 1.02,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "kgn",
+      "name": "Курганская область",
+      "district": "УФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "kya",
+      "name": "Красноярский край",
+      "district": "СФО",
+      "priceIndex": 1.08,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "irk",
+      "name": "Иркутская область",
+      "district": "СФО",
+      "priceIndex": 1.07,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kem",
+      "name": "Кемеровская область — Кузбасс",
+      "district": "СФО",
+      "priceIndex": 0.97,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "oms",
+      "name": "Омская область",
+      "district": "СФО",
+      "priceIndex": 0.93,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "tom",
+      "name": "Томская область",
+      "district": "СФО",
+      "priceIndex": 1.01,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "alt",
+      "name": "Алтайский край",
+      "district": "СФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "al",
+      "name": "Республика Алтай",
+      "district": "СФО",
+      "priceIndex": 1.06,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kk",
+      "name": "Республика Хакасия",
+      "district": "СФО",
+      "priceIndex": 1.02,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "ty",
+      "name": "Республика Тыва",
+      "district": "СФО",
+      "priceIndex": 1.09,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "yar",
+      "name": "Ярославская область",
+      "district": "ЦФО",
+      "priceIndex": 0.97,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "tve",
+      "name": "Тверская область",
+      "district": "ЦФО",
+      "priceIndex": 0.98,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "tul",
+      "name": "Тульская область",
+      "district": "ЦФО",
+      "priceIndex": 0.96,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "klu",
+      "name": "Калужская область",
+      "district": "ЦФО",
+      "priceIndex": 0.98,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "vla",
+      "name": "Владимирская область",
+      "district": "ЦФО",
+      "priceIndex": 0.96,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "rya",
+      "name": "Рязанская область",
+      "district": "ЦФО",
+      "priceIndex": 0.95,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "smo",
+      "name": "Смоленская область",
+      "district": "ЦФО",
+      "priceIndex": 0.95,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "bry",
+      "name": "Брянская область",
+      "district": "ЦФО",
+      "priceIndex": 0.92,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "bel",
+      "name": "Белгородская область",
+      "district": "ЦФО",
+      "priceIndex": 0.91,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "krs",
+      "name": "Курская область",
+      "district": "ЦФО",
+      "priceIndex": 0.91,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "orl",
+      "name": "Орловская область",
+      "district": "ЦФО",
+      "priceIndex": 0.91,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "lip",
+      "name": "Липецкая область",
+      "district": "ЦФО",
+      "priceIndex": 0.9,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "tam",
+      "name": "Тамбовская область",
+      "district": "ЦФО",
+      "priceIndex": 0.89,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "iva",
+      "name": "Ивановская область",
+      "district": "ЦФО",
+      "priceIndex": 0.95,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "kos",
+      "name": "Костромская область",
+      "district": "ЦФО",
+      "priceIndex": 0.96,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "sar",
+      "name": "Саратовская область",
+      "district": "ПФО",
+      "priceIndex": 0.9,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "pnz",
+      "name": "Пензенская область",
+      "district": "ПФО",
+      "priceIndex": 0.89,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "uly",
+      "name": "Ульяновская область",
+      "district": "ПФО",
+      "priceIndex": 0.9,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ore",
+      "name": "Оренбургская область",
+      "district": "ПФО",
+      "priceIndex": 0.91,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "kir",
+      "name": "Кировская область",
+      "district": "ПФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ud",
+      "name": "Удмуртская Республика",
+      "district": "ПФО",
+      "priceIndex": 0.93,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "cu",
+      "name": "Чувашская Республика",
+      "district": "ПФО",
+      "priceIndex": 0.89,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "me",
+      "name": "Республика Марий Эл",
+      "district": "ПФО",
+      "priceIndex": 0.9,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "mo",
+      "name": "Республика Мордовия",
+      "district": "ПФО",
+      "priceIndex": 0.88,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "vgg",
+      "name": "Волгоградская область",
+      "district": "ЮФО",
+      "priceIndex": 0.92,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "ast",
+      "name": "Астраханская область",
+      "district": "ЮФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "ad",
+      "name": "Республика Адыгея",
+      "district": "ЮФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "perekrestok"
+      ]
+    },
+    {
+      "id": "kl",
+      "name": "Республика Калмыкия",
+      "district": "ЮФО",
+      "priceIndex": 0.95,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "cri",
+      "name": "Республика Крым",
+      "district": "ЮФО",
+      "priceIndex": 1.03,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "sev",
+      "name": "Севастополь",
+      "district": "ЮФО",
+      "priceIndex": 1.05,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "sta",
+      "name": "Ставропольский край",
+      "district": "СКФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka",
+        "perekrestok",
+        "chizhik"
+      ]
+    },
+    {
+      "id": "da",
+      "name": "Республика Дагестан",
+      "district": "СКФО",
+      "priceIndex": 0.96,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "ce",
+      "name": "Чеченская Республика",
+      "district": "СКФО",
+      "priceIndex": 0.95,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "in",
+      "name": "Республика Ингушетия",
+      "district": "СКФО",
+      "priceIndex": 0.93,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kb",
+      "name": "Кабардино-Балкарская Республика",
+      "district": "СКФО",
+      "priceIndex": 0.93,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "kc",
+      "name": "Карачаево-Черкесская Республика",
+      "district": "СКФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka"
+      ]
+    },
+    {
+      "id": "se",
+      "name": "Республика Северная Осетия — Алания",
+      "district": "СКФО",
+      "priceIndex": 0.94,
+      "chains": [
+        "5ka"
+      ]
+    }
+  ]
+}
