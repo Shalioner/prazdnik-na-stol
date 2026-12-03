@@ -1,7 +1,36 @@
-/* X5 · Выручаем — X5 Studio 60 FPS Mini-Games Engine
-   Uses pre-rendered X5Sprites (zero system emojis on playfields), Web Audio SFX, and 2.5D studio lighting */
+/* X5 · Выручаем — X5 Studio 60 FPS Isometric Diorama Mini-Games Engine
+   Uses Cycles-rendered isometric 3D WebP sprites & dioramas, Web Audio SFX, and tactile studio physics */
 import { X5Sprites } from "./sprites";
 import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
+import { startIsoBasketGame } from "./isoBasketDiorama";
+import { startIsoFlappyGame } from "./isoFlappyDiorama";
+import { renderCertInteractiveTable } from "./isoTabletopPreviews";
+
+const ISO_SPRITE_POS = {
+  mandarin: "0% 0%",
+  milk: "33.333% 0%",
+  chicken: "66.666% 0%",
+  cheese: "100% 0%",
+  tea: "0% 50%",
+  cake: "33.333% 50%",
+  gift: "66.666% 50%",
+  apple: "100% 50%",
+  salad: "0% 100%",
+  bad: "33.333% 100%",
+  magnet: "66.666% 100%",
+  chizhik: "100% 100%",
+};
+
+function renderIsoArt(key) {
+  if (key === "basketIcon") {
+    return `<span class="iso-basket-sprite" aria-hidden="true"></span>`;
+  }
+  const pos = ISO_SPRITE_POS[key];
+  if (pos) {
+    return `<span class="iso-sprite" style="background-position:${pos}" aria-hidden="true"></span>`;
+  }
+  return X5Sprites.svg(key);
+}
 
   /* ==================== PROCEDURAL WEB AUDIO SFX ==================== */
   class SoundFX {
@@ -71,480 +100,9 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
 
   const sfx = new SoundFX();
 
-  function setupRetinaCanvas(canvas, w, h) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    canvas.style.width = "100%";
-    canvas.style.maxWidth = w + "px";
-    canvas.style.aspectRatio = `${w} / ${h}`;
-    const ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return ctx;
-  }
-
-  function spawnBurst(list, x, y, color, count = 12, speed = 170) {
-    for (let i = 0; i < count; i++) {
-      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-      const v = speed * (0.45 + Math.random() * 0.75);
-      list.push({
-        x, y,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v - 45,
-        r: 3 + Math.random() * 4.5,
-        color,
-        life: 0.45 + Math.random() * 0.35,
-        maxLife: 0.8,
-      });
-    }
-  }
-
-  function spawnFloatText(list, x, y, text, color = "#24570e", size = 17) {
-    list.push({ x, y, vy: -64, text, color, size, life: 0.88, maxLife: 0.88 });
-  }
-
-  function updateAndDrawFX(ctx, particles, floats, dt) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.life -= dt;
-      if (p.life <= 0) { particles.splice(i, 1); continue; }
-      p.vy += 400 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    for (let i = floats.length - 1; i >= 0; i--) {
-      const f = floats[i];
-      f.life -= dt;
-      if (f.life <= 0) { floats.splice(i, 1); continue; }
-      f.y += f.vy * dt;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.4);
-      ctx.font = `800 ${f.size}px Inter, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.lineWidth = 4.5;
-      ctx.strokeStyle = "rgba(255,255,255,0.95)";
-      ctx.strokeText(f.text, f.x, f.y);
-      ctx.fillStyle = f.color;
-      ctx.fillText(f.text, f.x, f.y);
-      ctx.restore();
-    }
-  }
-
-  // Soft 3D glossy floating background spheres (soft X5 studio depth)
-  function drawStudioOrb(ctx, x, y, r, c1, c2) {
-    const g = ctx.createRadialGradient(x - r * 0.32, y - r * 0.32, r * 0.1, x, y, r);
-    g.addColorStop(0, c1);
-    g.addColorStop(1, c2);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Glossy 3D-shaded X5 Mascot (X5 mascot character polish)
-  function drawMascot3D(ctx, x, y, radius, gender, flapPhase = 0, happy = false) {
-    ctx.save();
-    ctx.translate(x, y);
-
-    const isF = gender === "female";
-    const cLight = isF ? "#ff8fa3" : "#b8f266";
-    const cMid = isF ? "#f02e47" : "#69c72c";
-    const cDark = isF ? "#b80416" : "#3a7d12";
-
-    // Animated little ear/wing tabs (bouncy mascot accent tabs)
-    const wingAngle = Math.sin(flapPhase) * 0.24;
-    ctx.save();
-    ctx.rotate(wingAngle);
-    ctx.fillStyle = cMid;
-    ctx.beginPath();
-    ctx.ellipse(-radius * 0.92, -2, radius * 0.52, radius * 0.24, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.65)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.restore();
-
-    // Soft drop shadow
-    ctx.shadowColor = "rgba(0,0,0,0.16)";
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 6;
-
-    // 3D Glossy Sphere Head
-    const g = ctx.createRadialGradient(-radius * 0.32, -radius * 0.38, 2, 0, 0, radius * 1.1);
-    g.addColorStop(0, cLight);
-    g.addColorStop(0.55, cMid);
-    g.addColorStop(1, cDark);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-
-    // Top specular highlight
-    ctx.fillStyle = "rgba(255,255,255,0.34)";
-    ctx.beginPath();
-    ctx.ellipse(-radius * 0.22, -radius * 0.52, radius * 0.42, radius * 0.18, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cute bow or leaf
-    if (isF) {
-      ctx.fillStyle = "#ffe066";
-      ctx.beginPath();
-      ctx.ellipse(-7, -radius + 1, 7, 4.5, -0.35, 0, Math.PI * 2);
-      ctx.ellipse(7, -radius + 1, 7, 4.5, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(0, -radius + 1, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = "#489919";
-      ctx.beginPath();
-      ctx.ellipse(5, -radius - 1, 9, 4.5, -0.45, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Large expressive Gold-Apple-style eyes
-    const drawEye = (ex, ey, er) => {
-      ctx.fillStyle = "#1c1f1a";
-      ctx.beginPath();
-      ctx.arc(ex, ey, er, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(ex - er * 0.32, ey - er * 0.32, er * 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,255,255,0.55)";
-      ctx.beginPath();
-      ctx.arc(ex + er * 0.25, ey + er * 0.28, er * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    drawEye(-5, -1, 5.2);
-    drawEye(9, -1, 5.2);
-
-    // Rosy cheeks
-    ctx.fillStyle = "rgba(255, 118, 145, 0.42)";
-    ctx.beginPath();
-    ctx.ellipse(-11, 5.5, 3.6, 2.2, 0, 0, Math.PI * 2);
-    ctx.ellipse(14, 5.5, 3.6, 2.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Smile
-    ctx.fillStyle = "#2d5a12";
-    if (isF) ctx.fillStyle = "#880410";
-    ctx.beginPath();
-    if (happy) {
-      ctx.arc(2, 6, 4.6, 0, Math.PI);
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = isF ? "#880410" : "#1f4709";
-      ctx.lineWidth = 2.2;
-      ctx.lineCap = "round";
-      ctx.arc(2, 5.5, 3.8, 0.15, Math.PI - 0.15);
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  /* ==================== 1. КОРЗИНА ДОБРОТЫ (X5 ARCADE CATCHER) ==================== */
+  /* ==================== 1. КОРЗИНА ДОБРОТЫ (ISOMETRIC DIORAMA CATCHER) ==================== */
   function startBasketGame(root, ctxInfo) {
-    const W = 440, H = 560;
-    const hud = document.createElement("div");
-    hud.className = "studio-hud";
-    const canvas = document.createElement("canvas");
-    canvas.className = "studio-canvas";
-    const ctx = setupRetinaCanvas(canvas, W, H);
-    root.append(hud, canvas);
-
-    const GOOD = [
-      { sprite: "mandarin", id: "apples", name: "Мандарины и яблоки X5", color: "#ff8c1a", pts: 15 },
-      { sprite: "milk", id: "cream", name: "Молоко «Станция Молочная»", color: "#0284c7", pts: 16 },
-      { sprite: "chicken", id: "chicken", name: "Филе куриной грудки", color: "#d97724", pts: 18 },
-      { sprite: "cheese", id: "tvorog", name: "Сыр и творог X5", color: "#f59e0b", pts: 15 },
-      { sprite: "tea", id: "flour", name: "Чай и выпечка к столу", color: "#4d9d22", pts: 16 },
-      { sprite: "cake", id: "apples", name: "Праздничный десерт", color: "#e30613", pts: 20 },
-    ];
-
-    let bx = W / 2, prevBx = W / 2, targetBx = W / 2;
-    let score = 0, lives = 3, timeLeft = 35, combo = 0, maxCombo = 0;
-    let magnet = 0, chizhik = false, shake = 0, flashBad = 0;
-    let caughtCount = 0, stopped = false;
-    let elapsed = 0, magnetsSpawned = 0, chizhikSpawned = 0;
-    let nextMagnetAt = 7.5, nextChizhikAt = 10.0, lastSpawnX = W / 2;
-    const keys = { left: false, right: false };
-    const drops = [], particles = [], floats = [];
-    let spawnT = 0.25, last = performance.now(), raf = 0;
-
-    const setTarget = (clientX) => {
-      const r = canvas.getBoundingClientRect();
-      targetBx = Math.max(58, Math.min(W - 58, ((clientX - r.left) / r.width) * W));
-    };
-    const onPtr = (e) => setTarget(e.clientX);
-    const onKeyD = (e) => {
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
-      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
-    };
-    const onKeyU = (e) => {
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
-      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
-    };
-    canvas.addEventListener("pointermove", onPtr);
-    canvas.addEventListener("pointerdown", onPtr);
-    window.addEventListener("keydown", onKeyD);
-    window.addEventListener("keyup", onKeyU);
-
-    const finish = () => {
-      if (stopped) return;
-      stopped = true;
-      cancelAnimationFrame(raf);
-      const won = score >= 240;
-      won ? sfx.win() : sfx.over();
-      const drop = won ? GOOD[Math.floor(Math.random() * GOOD.length)] : null;
-      ctxInfo.onFinish("basket", score, won, {
-        chizhikBoost: chizhik,
-        pantryDrop: drop ? { id: drop.id, name: drop.name, unit: "уп", category: "produce" } : null,
-        summary: `Собрано ${caughtCount} продуктов (макс. комбо ×${Math.max(1, Math.min(3, 1 + Math.floor(maxCombo / 5)))})!`,
-      });
-    };
-
-    const drawBasket3D = (x, tilt, now) => {
-      ctx.save();
-      ctx.translate(x, H - 62);
-      ctx.rotate(tilt);
-
-      if (magnet > 0) {
-        ctx.strokeStyle = `rgba(99, 102, 241, ${0.32 + 0.25 * Math.sin(now / 120)})`;
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(0, -10, 74 + Math.sin(now / 130) * 6, Math.PI, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Soft studio floor shadow
-      ctx.fillStyle = "rgba(36, 87, 14, 0.16)";
-      ctx.beginPath();
-      ctx.ellipse(0, 30, 54, 10, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Glossy handle
-      ctx.strokeStyle = "#24570e";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.arc(0, -14, 36, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
-
-      // 3D Rounded Basket Shell
-      const bg = ctx.createLinearGradient(0, -18, 0, 26);
-      bg.addColorStop(0, magnet > 0 ? "#6366f1" : "#7ed93e");
-      bg.addColorStop(1, magnet > 0 ? "#3730a3" : "#448c19");
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.moveTo(-54, -16);
-      ctx.lineTo(54, -16);
-      ctx.quadraticCurveTo(50, 26, 36, 26);
-      ctx.lineTo(-36, 26);
-      ctx.quadraticCurveTo(-50, 26, -54, -16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(255,255,255,0.85)";
-      ctx.stroke();
-
-      // Specular top rim
-      ctx.fillStyle = "rgba(255,255,255,0.32)";
-      ctx.beginPath();
-      ctx.roundRect(-44, -12, 88, 6, 3);
-      ctx.fill();
-
-      // Pill badge
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.roundRect(-32, -2, 64, 20, 10);
-      ctx.fill();
-      ctx.fillStyle = magnet > 0 ? "#4338ca" : "#3a7d12";
-      ctx.font = "800 10.5px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(magnet > 0 ? "МАГНИТ" : "X5 ДОБРО", 0, 11.5);
-
-      ctx.restore();
-    };
-
-    const loop = (now) => {
-      if (stopped) return;
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      timeLeft -= dt;
-      if (magnet > 0) magnet -= dt;
-      if (shake > 0) shake = Math.max(0, shake - dt * 28);
-      if (flashBad > 0) flashBad = Math.max(0, flashBad - dt * 2.5);
-
-      if (keys.left) targetBx = Math.max(58, targetBx - 440 * dt);
-      if (keys.right) targetBx = Math.min(W - 58, targetBx + 440 * dt);
-      prevBx = bx;
-      bx += (targetBx - bx) * Math.min(1, dt * 18);
-      const tilt = Math.max(-0.22, Math.min(0.22, (bx - prevBx) * 0.017));
-
-      if (timeLeft <= 0 || lives <= 0) { finish(); return; }
-
-      const progress = 1 - timeLeft / 35;
-      elapsed += dt;
-      spawnT -= dt;
-      if (spawnT <= 0) {
-        spawnT = Math.max(0.28, 0.48 - progress * 0.16);
-        const hasMagnetOnScreen = drops.some((d) => d.kind === "magnet");
-        const hasChizhikOnScreen = drops.some((d) => d.kind === "chizhik");
-        const canMagnet = magnet <= 0 && !hasMagnetOnScreen && magnetsSpawned < 2 && elapsed >= nextMagnetAt;
-        const canChizhik = !chizhik && !hasChizhikOnScreen && chizhikSpawned < 2 && elapsed >= nextChizhikAt;
-
-        const roll = Math.random();
-        let kind = "good";
-        if (canMagnet && roll > 0.86) {
-          kind = "magnet";
-          magnetsSpawned += 1;
-          nextMagnetAt = elapsed + 15.0;
-        } else if (canChizhik && roll < 0.14) {
-          kind = "chizhik";
-          chizhikSpawned += 1;
-          nextChizhikAt = elapsed + 14.0;
-        } else if (roll < 0.23) {
-          kind = "bad";
-        }
-
-        let sx = 42 + Math.random() * (W - 84);
-        if (Math.abs(sx - lastSpawnX) < 56) {
-          sx = lastSpawnX < W / 2 ? Math.min(W - 42, lastSpawnX + 86) : Math.max(42, lastSpawnX - 86);
-        }
-        lastSpawnX = sx;
-
-        const g = GOOD[Math.floor(Math.random() * GOOD.length)];
-        drops.push({
-          x: sx,
-          y: -34,
-          vy: 180 + progress * 115 + Math.random() * 80,
-          rot: (Math.random() - 0.5) * 0.45,
-          vrot: (Math.random() - 0.5) * 1.9,
-          kind,
-          item: g,
-        });
-      }
-
-      ctx.save();
-      if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-
-      // X5 soft pastel studio background
-      const fever = combo >= 10;
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      if (fever) {
-        sky.addColorStop(0, "#fff2cc");
-        sky.addColorStop(1, "#dcfce7");
-      } else {
-        sky.addColorStop(0, "#ffe8ef");
-        sky.addColorStop(0.55, "#fff5f8");
-        sky.addColorStop(1, "#eaf7df");
-      }
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
-
-      // Soft floating studio 3D orbs in background
-      drawStudioOrb(ctx, 52, 130 + Math.sin(now / 1200) * 10, 44, "rgba(255,190,210,0.45)", "rgba(255,130,170,0.12)");
-      drawStudioOrb(ctx, W - 46, 260 + Math.cos(now / 1400) * 12, 58, "rgba(180,240,140,0.42)", "rgba(95,175,45,0.08)");
-      drawStudioOrb(ctx, 74, H - 150, 32, "rgba(255,220,150,0.38)", "rgba(245,158,11,0.08)");
-
-      for (let i = drops.length - 1; i >= 0; i--) {
-        const d = drops[i];
-        if (magnet > 0 && d.kind !== "bad" && d.y > 100) {
-          d.x += (bx - d.x) * Math.min(1, dt * 8);
-        }
-        d.y += d.vy * dt;
-        d.rot += d.vrot * dt;
-
-        const key = d.kind === "bad" ? "bad" : d.kind === "magnet" ? "magnet" : d.kind === "chizhik" ? "chizhik" : d.item.sprite;
-        const img = X5Sprites.img(key);
-        const sz = d.kind === "bad" ? 56 : 58;
-
-        ctx.save();
-        ctx.translate(d.x, d.y);
-        ctx.rotate(d.rot);
-        if (img && img.complete) {
-          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
-        }
-        ctx.restore();
-
-        if (d.y >= H - 94 && d.y <= H - 32 && Math.abs(d.x - bx) < 60) {
-          if (d.kind === "bad") {
-            lives -= 1;
-            combo = 0;
-            shake = 12;
-            flashBad = 0.65;
-            sfx.bad();
-            spawnBurst(particles, d.x, d.y, "#e30613", 16, 200);
-            spawnFloatText(floats, d.x, d.y - 18, "−1 ЖИЗНЬ", "#e30613", 16);
-          } else if (d.kind === "magnet") {
-            magnet = 6;
-            sfx.powerup();
-            spawnBurst(particles, d.x, d.y, "#6366f1", 18, 220);
-            spawnFloatText(floats, d.x, d.y - 20, "МАГНИТ 6с!", "#4338ca", 16);
-          } else if (d.kind === "chizhik") {
-            chizhik = true;
-            score += 35;
-            combo += 1;
-            sfx.powerup();
-            spawnBurst(particles, d.x, d.y, "#eab308", 18, 220);
-            spawnFloatText(floats, d.x, d.y - 20, "ЧИЖИК ×1.1!", "#a16207", 17);
-          } else {
-            combo += 1;
-            maxCombo = Math.max(maxCombo, combo);
-            caughtCount += 1;
-            const mult = combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
-            const add = d.item.pts * mult;
-            score += add;
-            sfx.pickup(combo);
-            spawnBurst(particles, d.x, d.y, d.item.color, 12, 165);
-            spawnFloatText(floats, d.x, d.y - 16, mult > 1 ? `+${add} ×${mult}` : `+${add}`, "#24570e", mult > 1 ? 18 : 16);
-          }
-          drops.splice(i, 1);
-        } else if (d.y > H + 36) {
-          if (d.kind === "good") combo = 0;
-          drops.splice(i, 1);
-        }
-      }
-
-      drawBasket3D(bx, tilt, now);
-      updateAndDrawFX(ctx, particles, floats, dt);
-
-      if (flashBad > 0) {
-        ctx.fillStyle = `rgba(227, 6, 19, ${flashBad * 0.22})`;
-        ctx.fillRect(0, 0, W, H);
-      }
-      ctx.restore();
-
-      const mult = combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
-      hud.innerHTML = `
-        <div class="hud-chip"><b>${score}</b><span>очков</span></div>
-        <div class="hud-chip ${mult > 1 ? "hot" : ""}"><b>×${mult}</b><span>комбо</span></div>
-        <div class="hud-chip lives">${Array.from({ length: 3 }, (_, idx) => `<i class="heart ${idx < lives ? "on" : ""}"></i>`).join("")}</div>
-        <div class="hud-chip"><b>${Math.ceil(timeLeft)}с</b></div>
-      `;
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-
-    return () => {
-      stopped = true;
-      cancelAnimationFrame(raf);
-      canvas.removeEventListener("pointermove", onPtr);
-      canvas.removeEventListener("pointerdown", onPtr);
-      window.removeEventListener("keydown", onKeyD);
-      window.removeEventListener("keyup", onKeyU);
-    };
+    return startIsoBasketGame(root, ctxInfo, sfx);
   }
 
   /* ==================== 2. ПРАЗДНИК НА СТОЛ (X5 MATCH-3 SQUIRCLE STYLE) ==================== */
@@ -629,7 +187,7 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
       `;
       progress.innerHTML = DISHES.map((d) => `
         <div class="table-dish-x5 ${score >= d.at ? "unlocked" : ""}">
-          <div class="dish-svg">${X5Sprites.svg(d.sprite)}</div>
+          <div class="dish-svg">${renderIsoArt(d.sprite)}</div>
           <span>${d.label}</span>
         </div>
       `).join("");
@@ -649,7 +207,7 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
         ].filter(Boolean).join(" ");
         btn.style.setProperty("--tile-glow", cell.special === "row" ? "rgba(227,6,19,0.34)" : cell.special === "bomb" ? "rgba(95,175,45,0.38)" : t.glow);
         btn.innerHTML = `
-          <div class="tile-art">${X5Sprites.svg(spriteKey)}</div>
+          <div class="tile-art">${renderIsoArt(spriteKey)}</div>
           ${cell.special === "row" ? '<span class="sp-pill row">5-КА</span>' : cell.special === "bomb" ? '<span class="sp-pill bomb">СУПЕР</span>' : ""}
         `;
 
@@ -934,13 +492,19 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
         <div class="hud-chip"><b id="cert-timer-val">${timeLeft}с</b></div>
       `;
 
-      tableVisual.innerHTML = picked.length === 0
-        ? `<div class="cert-table-empty">Нажимай на карточки товаров — праздничный стол наполнится блюдами</div>`
-        : `<div class="cert-table-cloth">${picked.map((p) => `
-            <span class="cert-plate" title="${p.name}">
-              ${X5Sprites.svg(X5Sprites.productSpriteKey(p))}
-            </span>
-          `).join("")}</div>`;
+      let certCanvas = tableVisual.querySelector("canvas.cert-iso-canvas");
+      if (!certCanvas) {
+        tableVisual.innerHTML = "";
+        certCanvas = document.createElement("canvas");
+        certCanvas.className = "cert-iso-canvas";
+        tableVisual.appendChild(certCanvas);
+      }
+      renderCertInteractiveTable(
+        certCanvas,
+        picked.map((p) => X5Sprites.productSpriteKey(p)),
+        ctxInfo.gender || "male",
+        hasHot && hasBase && hasTreat && total <= scenario.budget,
+      );
 
       mission.innerHTML = `
         <div class="cert-controls">
@@ -982,7 +546,7 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
         return `
           <button type="button" class="cert-prod-x5 ${pickedNow ? "picked" : ""} ${!allowed ? "forbidden" : ""}" data-pid="${p.id}">
             <div class="cert-prod-top">
-              <div class="cert-prod-art">${X5Sprites.svg(spKey)}</div>
+              <div class="cert-prod-art">${renderIsoArt(spKey)}</div>
               <span class="cert-price-tag">${priceOf(p)} ₽</span>
             </div>
             <div class="cert-prod-name">${p.name}</div>
@@ -1058,7 +622,7 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
             <div class="mem-back-mark">X5</div>
           </div>
           <div class="mem-face-x5 mem-front-x5">
-            <div class="mem-art">${X5Sprites.svg(card.sprite)}</div>
+            <div class="mem-art">${renderIsoArt(card.sprite)}</div>
             <span class="mem-label-x5">${card.label}</span>
           </div>
         </div>
@@ -1145,302 +709,9 @@ import { isSoundOn, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
     return () => { clearTimeout(previewT); clearTimeout(flipT); };
   }
 
-  /* ==================== 5. ПОЛЁТ ПЯТЁРИКА (FLAPPY X5 · X5 STUDIO STYLE) ==================== */
+  /* ==================== 5. ПОЛЁТ ПЯТЁРИКА (ISOMETRIC MARKET AISLE ARCADE) ==================== */
   function startFlappyGame(root, ctxInfo) {
-    const W = 440, H = 560;
-    const hud = document.createElement("div");
-    hud.className = "studio-hud";
-    const canvas = document.createElement("canvas");
-    canvas.className = "studio-canvas";
-    const ctx = setupRetinaCanvas(canvas, W, H);
-    root.append(hud, canvas);
-
-    // Blur any focused button so Space never triggers modal close/buttons
-    if (document.activeElement && typeof document.activeElement.blur === "function") {
-      document.activeElement.blur();
-    }
-
-    const gender = ctxInfo.gender || "male";
-    const mascotName = gender === "female" ? "Пятюша" : "Пятёрик";
-    let started = false, stopped = false, dying = false, deathTimer = 0;
-    let py = 250, vy = 0, flapPhase = 0;
-    const px = 122;
-    let pipesPassed = 0, bonusPts = 0, chizhik = false;
-    let scrollX = 0, shake = 0, prevGapY = 180, pipesCreated = 0;
-    const pipes = [], particles = [], floats = [], trail = [];
-    let last = performance.now(), raf = 0;
-
-    const circleHitsRect = (cx, cy, r, rx, ry, rw, rh) => {
-      const closestX = Math.max(rx, Math.min(cx, rx + rw));
-      const closestY = Math.max(ry, Math.min(cy, ry + rh));
-      const dx = cx - closestX;
-      const dy = cy - closestY;
-      return dx * dx + dy * dy < r * r;
-    };
-
-    const flap = () => {
-      if (stopped || dying) return;
-      if (!started) started = true;
-      vy = -295;
-      flapPhase = 3.0;
-      sfx.flap();
-      spawnBurst(particles, px - 16, py + 6, "#ffffff", 5, 85);
-    };
-    const onPtr = (e) => { e.preventDefault(); e.stopPropagation(); flap(); };
-    const onKey = (e) => {
-      if (e.code === "Space" || e.code === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        flap();
-      }
-    };
-    canvas.addEventListener("pointerdown", onPtr);
-    window.addEventListener("keydown", onKey, true);
-
-    const addPipe = (xPos) => {
-      pipesCreated += 1;
-      const gap = Math.max(138, 168 - pipesPassed * 1.1);
-      const minGapY = 82;
-      const maxGapY = H - 36 - gap - 82;
-      // Keep vertical jump reachable from previous pipe!
-      const raw = prevGapY + (Math.random() - 0.5) * 240;
-      const gapY = Math.max(minGapY, Math.min(maxGapY, raw));
-      prevGapY = gapY;
-      const isChizhik = !chizhik && pipesCreated % 5 === 0;
-      pipes.push({
-        x: xPos,
-        w: 68,
-        gapY,
-        gap,
-        passed: false,
-        itemY: gapY + gap / 2,
-        itemKind: isChizhik ? "chizhik" : "mandarin",
-        itemTaken: false,
-        tag: pipesCreated % 2 === 0 ? "−50%" : "X5",
-      });
-    };
-    addPipe(490);
-    addPipe(755);
-
-    const triggerHit = () => {
-      if (dying || stopped) return;
-      dying = true;
-      deathTimer = 0.42;
-      shake = 12;
-      sfx.bad();
-      spawnBurst(particles, px, py, "#e30613", 18, 200);
-    };
-
-    const done = () => {
-      if (stopped) return;
-      stopped = true;
-      cancelAnimationFrame(raf);
-      const totalScore = pipesPassed * 25 + bonusPts;
-      const won = pipesPassed >= 5;
-      won ? sfx.win() : sfx.over();
-      const medal = pipesPassed >= 15 ? "Золото" : pipesPassed >= 8 ? "Серебро" : pipesPassed >= 4 ? "Бронза" : "Старт";
-      ctxInfo.onFinish("flappy", totalScore, won, {
-        chizhikBoost: chizhik,
-        summary: `Медаль «${medal}» · ${mascotName} пролетел ${pipesPassed} стеллажей X5 (+${bonusPts} бонусов)!`,
-      });
-    };
-
-    const drawGlossyColumn = (p, now) => {
-      const drawCap = (x, y, w, h, isTop) => {
-        if (h <= 0) return;
-        const g = ctx.createLinearGradient(x, 0, x + w, 0);
-        g.addColorStop(0, "#7dd93e");
-        g.addColorStop(0.42, "#5faf2d");
-        g.addColorStop(1, "#377612");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, isTop ? [0, 0, 20, 20] : [20, 20, 0, 0]);
-        ctx.fill();
-
-        ctx.fillStyle = "rgba(255,255,255,0.26)";
-        ctx.beginPath();
-        ctx.roundRect(x + 10, y + 8, 9, Math.max(0, h - 22), 5);
-        ctx.fill();
-
-        const rg = ctx.createLinearGradient(0, isTop ? y + h - 20 : y, 0, isTop ? y + h : y + 20);
-        rg.addColorStop(0, "#ffffff");
-        rg.addColorStop(1, "#e6f5d8");
-        ctx.fillStyle = rg;
-        ctx.beginPath();
-        ctx.roundRect(x - 4, isTop ? y + h - 20 : y, w + 8, 20, 10);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(55, 118, 18, 0.24)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      };
-
-      drawCap(p.x, -10, p.w, p.gapY + 10, true);
-      drawCap(p.x, p.gapY + p.gap, p.w, H - 36 - (p.gapY + p.gap) + 10, false);
-
-      ctx.fillStyle = "#e30613";
-      ctx.beginPath();
-      ctx.roundRect(p.x + 12, p.gapY - 18, p.w - 24, 15, 7.5);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = "800 9.5px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(p.tag, p.x + p.w / 2, p.gapY - 7.5);
-
-      if (!p.itemTaken) {
-        const bob = Math.sin(now / 220 + p.x) * 4;
-        ctx.save();
-        ctx.fillStyle = p.itemKind === "chizhik" ? "rgba(254, 240, 138, 0.55)" : "rgba(255, 255, 255, 0.65)";
-        ctx.beginPath();
-        ctx.arc(p.x + p.w / 2, p.itemY + bob, 22, 0, Math.PI * 2);
-        ctx.fill();
-        const img = X5Sprites.img(p.itemKind);
-        if (img && img.complete) {
-          ctx.drawImage(img, p.x + p.w / 2 - 22, p.itemY + bob - 22, 44, 44);
-        }
-        ctx.restore();
-      }
-    };
-
-    const loop = (now) => {
-      if (stopped) return;
-      const dt = Math.min((now - last) / 1000, 0.035);
-      last = now;
-      if (flapPhase > 0) flapPhase = Math.max(0, flapPhase - dt * 11);
-      if (shake > 0) shake = Math.max(0, shake - dt * 30);
-
-      const speed = 152 + Math.min(82, pipesPassed * 3.5);
-      if (!dying) scrollX += (started ? speed : 35) * dt;
-
-      if (dying) {
-        deathTimer -= dt;
-        if (deathTimer <= 0) { done(); return; }
-      } else if (started) {
-        vy = Math.min(440, vy + 780 * dt);
-        py += vy * dt;
-
-        trail.push({ x: px - 16, y: py, life: 0.34 });
-        for (let i = trail.length - 1; i >= 0; i--) {
-          trail[i].x -= speed * dt;
-          trail[i].life -= dt;
-          if (trail[i].life <= 0) trail.splice(i, 1);
-        }
-
-        // Spawn next pipe strictly relative to rightmost pipe -> NEVER overlaps!
-        const lastPipe = pipes[pipes.length - 1];
-        if (!lastPipe || lastPipe.x <= W - 210) {
-          addPipe(lastPipe ? lastPipe.x + 265 : W + 60);
-        }
-
-        for (let i = pipes.length - 1; i >= 0; i--) {
-          const p = pipes[i];
-          p.x -= speed * dt;
-
-          if (!p.passed && p.x + p.w < px) {
-            p.passed = true;
-            pipesPassed += 1;
-            sfx.pickup(1);
-            spawnFloatText(floats, px + 18, py - 28, "+25", "#24570e", 17);
-          }
-          if (!p.itemTaken && Math.hypot(px - (p.x + p.w / 2), py - p.itemY) < 36) {
-            p.itemTaken = true;
-            if (p.itemKind === "chizhik") {
-              chizhik = true;
-              bonusPts += 35;
-              sfx.powerup();
-              spawnBurst(particles, p.x + p.w / 2, p.itemY, "#eab308", 16, 190);
-              spawnFloatText(floats, p.x + p.w / 2, p.itemY - 18, "ЧИЖИК ×1.1!", "#a16207", 16);
-            } else {
-              bonusPts += 15;
-              sfx.pickup(4);
-              spawnBurst(particles, p.x + p.w / 2, p.itemY, "#ff8c1a", 12, 165);
-              spawnFloatText(floats, p.x + p.w / 2, p.itemY - 16, "+15", "#ea580c", 16);
-            }
-          }
-
-          // Honest circle-vs-AABB collision with forgiving radius
-          const hitTop = circleHitsRect(px, py, 15, p.x, -40, p.w, p.gapY + 40);
-          const hitBot = circleHitsRect(px, py, 15, p.x, p.gapY + p.gap, p.w, H - (p.gapY + p.gap));
-          if (hitTop || hitBot) {
-            triggerHit();
-            break;
-          }
-          if (p.x + p.w < -40) pipes.splice(i, 1);
-        }
-
-        if (!dying && (py < 18 || py > H - 52)) {
-          triggerHit();
-        }
-      } else {
-        py = 250 + Math.sin(now / 260) * 10;
-      }
-
-      ctx.save();
-      if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, "#e2f3ff");
-      sky.addColorStop(0.65, "#f5fbf0");
-      sky.addColorStop(1, "#e5f4d6");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
-
-      drawStudioOrb(ctx, ((90 - scrollX * 0.12) % (W + 180) + W + 180) % (W + 180) - 90, 110, 46, "rgba(255,255,255,0.92)", "rgba(200,235,255,0.28)");
-      drawStudioOrb(ctx, ((310 - scrollX * 0.08) % (W + 180) + W + 180) % (W + 180) - 90, 180, 34, "rgba(255,255,255,0.88)", "rgba(200,245,190,0.28)");
-
-      for (const p of pipes) drawGlossyColumn(p, now);
-
-      ctx.fillStyle = "#5faf2d";
-      ctx.fillRect(0, H - 36, W, 36);
-      ctx.fillStyle = "#76cf3c";
-      const sw = 32;
-      const off = Math.floor(scrollX) % (sw * 2);
-      for (let sx = -sw * 2; sx < W + sw * 2; sx += sw * 2) {
-        ctx.fillRect(sx - off, H - 36, sw, 8);
-      }
-
-      for (const t of trail) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${t.life * 2.2})`;
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, 5.5 * t.life * 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(started ? Math.max(-0.4, Math.min(0.6, vy / 520)) : 0);
-      drawMascot3D(ctx, 0, 0, 22, gender, started ? flapPhase * 2.6 : now / 180, vy < 0);
-      ctx.restore();
-
-      updateAndDrawFX(ctx, particles, floats, dt);
-
-      if (!started) {
-        ctx.fillStyle = "rgba(23, 23, 23, 0.80)";
-        ctx.beginPath();
-        ctx.roundRect(W / 2 - 146, 355, 292, 46, 23);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.font = "700 13.5px Inter, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("Нажми, тапни или Пробел — взлететь!", W / 2, 383);
-      }
-      ctx.restore();
-
-      const curScore = pipesPassed * 25 + bonusPts;
-      hud.innerHTML = `
-        <div class="hud-chip"><b>${pipesPassed}</b><span>стеллажей</span></div>
-        <div class="hud-chip hot"><b>${curScore}</b><span>очков</span></div>
-        <div class="hud-chip">${chizhik ? "<b>×1.1</b><span>Чижик</span>" : `<b>+${bonusPts}</b><span>бонус</span>`}</div>
-      `;
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-
-    return () => {
-      stopped = true;
-      cancelAnimationFrame(raf);
-      canvas.removeEventListener("pointerdown", onPtr);
-      window.removeEventListener("keydown", onKey, true);
-    };
+    return startIsoFlappyGame(root, ctxInfo, sfx);
   }
 
 export const X5GamesEngine = {

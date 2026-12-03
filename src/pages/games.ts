@@ -1,5 +1,13 @@
 import { X5Sprites } from "../game/sprites";
 import { X5GamesEngine } from "../game/gamesEngine.js";
+import { X5PreviewRegistry } from "../game/previewRegistry";
+import { createBasketPreviewEntry } from "../game/isoBasketDiorama";
+import { createFlappyPreviewEntry } from "../game/isoFlappyDiorama";
+import {
+  createCertificatePreviewEntry,
+  createMatch3PreviewEntry,
+  createMemoriesPreviewEntry,
+} from "../game/isoTabletopPreviews";
 import { apiClient } from "../core/transport";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import { attachSlidingPill, initX5Shell } from "../game/shell";
@@ -19,23 +27,27 @@ let sliceRanges: any[] = [];
 let activeModalCityId: any = null;
 let newsFilter: "all" | "voted" = "all";
 
-// Hydrate cover tiles once X5Sprites is ready
-function hydrateCovers() {
-  if (!X5Sprites) return;
-  document.querySelectorAll<HTMLElement>("[data-cover]").forEach((cover) => {
-    if (cover.querySelector(".cover-tile")) return;
-    const keys = (cover.getAttribute("data-cover") || "").split(",").filter(Boolean);
-    const isAqua = cover.getAttribute("data-aqua") === "1";
-    keys.forEach((k: any, idx: any) => {
-      const tile = document.createElement("div");
-      tile.className = "cover-tile" + (isAqua && idx !== 2 ? " aqua" : "");
-      tile.innerHTML = X5Sprites.svg(k);
-      cover.appendChild(tile);
-    });
+// Register all 5 live isometric diorama previews (any future game plugs in with 1 register call!)
+X5PreviewRegistry
+  .register(createBasketPreviewEntry())
+  .register(createMatch3PreviewEntry())
+  .register(createCertificatePreviewEntry())
+  .register(createMemoriesPreviewEntry())
+  .register(createFlappyPreviewEntry());
+
+let previewsAttached = false;
+function mountCardPreviews() {
+  if (previewsAttached) return;
+  previewsAttached = true;
+  X5PreviewRegistry.attachAll(document, {
+    getGender: () => (gender === "female" ? "female" : "male"),
   });
 }
-window.addEventListener("DOMContentLoaded", hydrateCovers);
-setTimeout(hydrateCovers, 50);
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", mountCardPreviews);
+} else {
+  mountCardPreviews();
+}
 
 const speechEl = byId("speech-bubble");
 const viewGames = byId("view-games");
@@ -563,9 +575,9 @@ document.querySelectorAll<HTMLElement>("[data-play]").forEach((el) => {
 
 const shell = await initX5Shell({
   activePage: "games",
-  onGenderChange: (g) => { gender = g; renderPersonalLeaderboard(); },
+  onGenderChange: (g) => { gender = g; renderPersonalLeaderboard(); X5PreviewRegistry.refreshGender(); },
   onRegionChange: () => loadCityLeaderboard(),
-  onStateSync: (st) => { gender = st.gender; x5State = st.x5; renderPersonalLeaderboard(); },
+  onStateSync: (st) => { gender = st.gender; x5State = st.x5; renderPersonalLeaderboard(); X5PreviewRegistry.refreshGender(); },
 });
 
 byId("btn-open-region-modal").onclick = () => shell.openProfile();
