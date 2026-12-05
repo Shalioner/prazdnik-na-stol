@@ -141,7 +141,7 @@ def build_dishes():
         add_sphere(f"OmeletteFold_{idx}", 0.072, (0, 0, 0.028), m_omelette, scale=(0.85, 1.5, 0.55), parent=p)
         add_sphere(f"CherryTom_{idx}", 0.018, (0, -0.02, 0.060), m_cherry, parent=p)
 
-    out_path = "/Users/shalioner/.t3/projects/x5/public/assets/x5/X5_Dishes.glb"
+    out_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "public", "assets", "x5", "X5_Dishes.glb"))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=out_path,

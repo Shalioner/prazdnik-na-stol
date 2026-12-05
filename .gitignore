@@ -4,8 +4,14 @@ dist/
 *.log
 .playwright-verify/
 .playwright-cli/
+__pycache__/
+*.pyc
 
 *.tsbuildinfo
 
-# BULLSEYE judge rounds: internal red-team material, never public
+# Internal review/red-team artifacts and heavy raw Blender scratch renders
 judging/
+BULLSEYE.md
+art/
+scripts/blender/arena_*.py
+scripts/blender/__pycache__/

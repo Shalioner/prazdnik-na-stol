@@ -2,7 +2,37 @@ import { REGIONS_DATASET } from "./pricing";
 import { getPartnerById, PARTNERS_CONFIG, type PartnerConfig } from "../data/partners";
 
 export const CARD_LINK_STORAGE_KEY = "x5.cardLink.demo";
+export const CARD_LINK_SALT_STORAGE_KEY = "x5.cardLink.demoSalt";
+/**
+ * Соль по умолчанию используется только для воспроизводимых unit-тестов.
+ * В браузерном демо применяется случайная соль на устройство (`getOrCreateDeviceDemoSalt`),
+ * а в продакшене привязка выполняется строго через официальный X5 ID OAuth и серверный HMAC-токен (152-ФЗ).
+ */
 export const CARD_HASH_DEFAULT_SALT = "x5-vyruchaem-demo-salt-v1";
+
+export function getOrCreateDeviceDemoSalt(): string {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const existing = localStorage.getItem(CARD_LINK_SALT_STORAGE_KEY);
+      if (existing && existing.length >= 16) return existing;
+    }
+    const buf = new Uint8Array(16);
+    if (globalThis.crypto?.getRandomValues) {
+      globalThis.crypto.getRandomValues(buf);
+    } else {
+      for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+    }
+    const fresh = Array.from(buf)
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(CARD_LINK_SALT_STORAGE_KEY, fresh);
+    }
+    return fresh;
+  } catch {
+    return CARD_HASH_DEFAULT_SALT;
+  }
+}
 
 export interface LinkedCardRecord {
   partnerId: string;
@@ -214,7 +244,7 @@ export async function linkCardDemo(
     throw new Error("Введите корректный телефон (+7 9XX ...) или номер карты (от 8 цифр)");
   }
   const masked = maskCardOrPhone(rawIdentifier);
-  const hashHex = await hashIdentifierSha256(rawIdentifier);
+  const hashHex = await hashIdentifierSha256(rawIdentifier, getOrCreateDeviceDemoSalt());
   const record: LinkedCardRecord = {
     partnerId: partner.id,
     partnerName: partner.name,

@@ -7,7 +7,7 @@
     python3 scripts/update_rosstat_prices.py
 
 Результат:
-    src/data/regions.json — 85 субъектов РФ, базовые средние цены РФ (22 позиции
+    src/data/regions.json — 85 субъектов РФ, базовые ориентировочные цены РФ (25 позиций
     праздничной и базовой корзины) и региональные коэффициенты стоимости продуктов,
     а также поправочные коэффициенты для типа населённого пункта (мегаполис/город/село).
 
@@ -293,10 +293,10 @@ REGIONS_RAW = [
     ("nvs", "Новосибирская область", "СФО", 0.98, ["5ka", "chizhik"]),
     ("vor", "Воронежская область", "ЦФО", 0.92, ["5ka", "perekrestok", "chizhik"]),
     ("sa", "Республика Саха (Якутия)", "ДФО", 1.46, ["5ka"]),
-    ("kam", "Камчатский край", "ДФО", 1.54, ["5ka"]),
-    ("chu", "Чукотский АО", "ДФО", 1.72, ["5ka"]),
-    ("mag", "Магаданская область", "ДФО", 1.52, ["5ka"]),
-    ("sak", "Сахалинская область", "ДФО", 1.38, ["5ka"]),
+    ("kam", "Камчатский край", "ДФО", 1.54, []),
+    ("chu", "Чукотский АО", "ДФО", 1.72, []),
+    ("mag", "Магаданская область", "ДФО", 1.52, []),
+    ("sak", "Сахалинская область", "ДФО", 1.38, []),
     ("pri", "Приморский край", "ДФО", 1.24, ["5ka"]),
     ("kha", "Хабаровский край", "ДФО", 1.22, ["5ka"]),
     ("amu", "Амурская область", "ДФО", 1.15, ["5ka"]),
@@ -305,7 +305,7 @@ REGIONS_RAW = [
     ("bu", "Республика Бурятия", "ДФО", 1.11, ["5ka"]),
     ("mur", "Мурманская область", "СЗФО", 1.21, ["5ka", "perekrestok"]),
     ("ark", "Архангельская область", "СЗФО", 1.12, ["5ka", "perekrestok"]),
-    ("nen", "Ненецкий АО", "СЗФО", 1.39, ["5ka"]),
+    ("nen", "Ненецкий АО", "СЗФО", 1.39, []),
     ("ko", "Республика Коми", "СЗФО", 1.13, ["5ka"]),
     ("kr", "Республика Карелия", "СЗФО", 1.09, ["5ka", "perekrestok"]),
     ("kgd", "Калининградская область", "СЗФО", 1.08, ["5ka"]),
@@ -353,15 +353,15 @@ REGIONS_RAW = [
     ("ast", "Астраханская область", "ЮФО", 0.94, ["5ka", "perekrestok"]),
     ("ad", "Республика Адыгея", "ЮФО", 0.94, ["5ka", "perekrestok"]),
     ("kl", "Республика Калмыкия", "ЮФО", 0.95, ["5ka"]),
-    ("cri", "Республика Крым", "ЮФО", 1.03, ["5ka"]),
-    ("sev", "Севастополь", "ЮФО", 1.05, ["5ka"]),
+    ("cri", "Республика Крым", "ЮФО", 1.03, []),
+    ("sev", "Севастополь", "ЮФО", 1.05, []),
     ("sta", "Ставропольский край", "СКФО", 0.94, ["5ka", "perekrestok", "chizhik"]),
-    ("da", "Республика Дагестан", "СКФО", 0.96, ["5ka"]),
-    ("ce", "Чеченская Республика", "СКФО", 0.95, ["5ka"]),
-    ("in", "Республика Ингушетия", "СКФО", 0.93, ["5ka"]),
-    ("kb", "Кабардино-Балкарская Республика", "СКФО", 0.93, ["5ka"]),
-    ("kc", "Карачаево-Черкесская Республика", "СКФО", 0.94, ["5ka"]),
-    ("se", "Республика Северная Осетия — Алания", "СКФО", 0.94, ["5ka"]),
+    ("da", "Республика Дагестан", "СКФО", 0.96, []),
+    ("ce", "Чеченская Республика", "СКФО", 0.95, []),
+    ("in", "Республика Ингушетия", "СКФО", 0.93, []),
+    ("kb", "Кабардино-Балкарская Республика", "СКФО", 0.93, []),
+    ("kc", "Карачаево-Черкесская Республика", "СКФО", 0.94, []),
+    ("se", "Республика Северная Осетия — Алания", "СКФО", 0.94, []),
 ]
 
 SETTLEMENT_MULTIPLIERS = {
@@ -372,7 +372,17 @@ SETTLEMENT_MULTIPLIERS = {
 }
 
 
-def build_dataset() -> dict:
+def build_dataset(existing_products_by_id: dict[str, dict] | None = None) -> dict:
+    existing_map = existing_products_by_id or {}
+    merged_products = []
+    for base in BASE_PRODUCTS:
+        item = dict(base)
+        prev = existing_map.get(item["id"], {})
+        item["allergens"] = list(prev.get("allergens", item.get("allergens", [])))
+        if "nutrition" in prev:
+            item["nutrition"] = prev["nutrition"]
+        merged_products.append(item)
+
     regions = [
         {
             "id": rid,
@@ -385,14 +395,14 @@ def build_dataset() -> dict:
     ]
     return {
         "meta": {
-            "source": "Росстат (ЕМИСС — средние потребительские цены по субъектам РФ, воспроизводимый срез)",
-            "updatedAt": "2026-11-30",
+            "source": "Индексная модель по методологии Росстата (ориентировочный срез 2025/2026, 85 субъектов РФ)",
+            "updatedAt": "2026-12-05",
             "regionsCount": len(regions),
-            "productsCount": len(BASE_PRODUCTS),
-            "note": "Открытый JSON-формат: фонд или X5 может заменить цены выгрузкой из ЕМИСС или прайсом сетей без правки кода.",
+            "productsCount": len(merged_products),
+            "note": "Демонстрационная индексная модель (не live-прайс X5): фонд или X5 может заменить цены выгрузкой ЕМИСС или прайсом сетей без правки кода.",
         },
         "settlementMultipliers": SETTLEMENT_MULTIPLIERS,
-        "products": BASE_PRODUCTS,
+        "products": merged_products,
         "regions": regions,
     }
 
@@ -400,7 +410,16 @@ def build_dataset() -> dict:
 def main() -> None:
     out_path = Path(__file__).resolve().parent.parent / "src" / "data" / "regions.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    data = build_dataset()
+    existing_by_id: dict[str, dict] = {}
+    if out_path.exists():
+        try:
+            prev_data = json.loads(out_path.read_text(encoding="utf-8"))
+            for p in prev_data.get("products", []):
+                if isinstance(p, dict) and "id" in p:
+                    existing_by_id[p["id"]] = p
+        except Exception:
+            existing_by_id = {}
+    data = build_dataset(existing_by_id)
     out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {out_path} ({data['meta']['regionsCount']} regions, {data['meta']['productsCount']} products)")
 

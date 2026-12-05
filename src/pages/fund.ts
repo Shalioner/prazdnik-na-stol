@@ -26,7 +26,7 @@ if (metaEl) {
 const defaultDiet = { household: "family_kids" as const, gentleDiet: false, noSugar: false, noOven: false };
 const cmpPairs = [
   { key: "south", regionId: "kda", settlement: "village" as const },
-  { key: "north", regionId: "sa", settlement: "village" as const },
+  { key: "north", regionId: "sa", settlement: "city" as const },
   { key: "mow", regionId: "mow", settlement: "megapolis" as const },
 ];
 for (const c of cmpPairs) {

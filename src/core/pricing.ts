@@ -254,8 +254,12 @@ export function buildHolidayBasket(params: {
   if (ids.has("herring") && ids.has("beetroot") && ids.has("potato")) {
     dishes.push("Сельдь под шубой");
   }
-  if (ids.has("tangerines") || ids.has("apples")) {
+  if (ids.has("tangerines") && ids.has("apples")) {
     dishes.push("Фруктовая тарелка (мандарины и яблоки)");
+  } else if (ids.has("tangerines")) {
+    dishes.push("Фруктовая тарелка (новогодние мандарины)");
+  } else if (ids.has("apples")) {
+    dishes.push("Фруктовая тарелка (сезонные яблоки, без цитрусовых)");
   }
   if (ids.has("tea") && (ids.has("sweets") || ids.has("zephyr_nosugar"))) {
     dishes.push(
@@ -319,7 +323,10 @@ export function buildHolidayApiResponse(req: HolidayBasketRequest): HolidayBaske
     allergies: Array.isArray(req.diet?.allergies) ? req.diet.allergies : [],
   };
 
-  const budget = Math.max(100, Math.round(req.budget ?? 5000));
+  const rawBudget = Number(req.budget ?? 5000);
+  const budget = Number.isFinite(rawBudget)
+    ? Math.min(500_000, Math.max(100, Math.round(rawBudget)))
+    : 5000;
   const basket = buildHolidayBasket({
     regionId: req.regionId || "mow",
     settlement,

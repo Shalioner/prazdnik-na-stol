@@ -7,6 +7,7 @@ import {
   findDecorItem,
 } from "../core/catalogs";
 import { mountCardLinkWidget } from "../components/cardLinkWidget";
+import { escapeHtml } from "../core/sanitize";
 import { isSoundOn, playSfx, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
 import { apiClient } from "../core/transport";
 
@@ -355,7 +356,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
           </button>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
-          <button type="button" class="btn-secondary" id="x5-btn-open-card-link">Привязать карту (демо)</button>
+          <button type="button" class="btn-secondary" id="x5-btn-open-card-link">Демо авточеков (без ПДн)</button>
           <a href="./learn.html" class="btn-secondary" id="x5-prof-learn-link" style="text-decoration:none;display:inline-flex;align-items:center;">Обучение →</a>
         </div>
       </div>
@@ -633,12 +634,12 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       return `
         <div class="family-member-card">
           <div>
-            <div style="font-size:13.5px;font-weight:700;">${m.name} <span class="var-price">${m.relation}</span></div>
-            <div class="x5-sub">📍 ${c?.name || "Россия"} · ${c?.proposedProject?.slice(0, 56) || ""}...</div>
+            <div style="font-size:13.5px;font-weight:700;">${escapeHtml(m.name)} <span class="var-price">${escapeHtml(m.relation)}</span></div>
+            <div class="x5-sub">📍 ${escapeHtml(c?.name || "Россия")} · ${escapeHtml(c?.proposedProject?.slice(0, 56) || "")}...</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn-secondary" data-fam-support="${m.cityId}">${isSupported ? "✓ Играешь за этот город" : "Играть за город"}</button>
-            <button type="button" class="btn-primary" data-fam-gift="${m.id}">🎁 Подарить 5 000 ₽</button>
+            <button type="button" class="btn-secondary" data-fam-support="${escapeHtml(m.cityId)}">${isSupported ? "✓ Играешь за этот город" : "Играть за город"}</button>
+            <button type="button" class="btn-primary" data-fam-gift="${escapeHtml(m.id)}">🎁 Подарить 5 000 ₽</button>
           </div>
         </div>
       `;
@@ -659,40 +660,40 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     byId<any>("x5-gift-recipient").innerHTML = members
       .map((m: any) => {
         const c = CITY_COMMUNITIES.find((ci) => ci.id === m.cityId);
-        return `<option value="${m.id}">${m.name} (${c?.name || ""})</option>`;
+        return `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(c?.name || "")})</option>`;
       })
       .join("");
 
     const poolTargetSel = byId<HTMLSelectElement>("x5-pool-target");
     poolTargetSel.innerHTML = `<option value="me">Для моей 3D-квартиры (разблокирует предмет мне)</option>` +
-      members.map((m: any) => `<option value="${m.id}">Для ${m.name} (${m.relation})</option>`).join("");
+      members.map((m: any) => `<option value="${escapeHtml(m.id)}">Для ${escapeHtml(m.name)} (${escapeHtml(m.relation)})</option>`).join("");
 
     const gifts = fam.gifts || [];
     byId<any>("x5-gifts-history").innerHTML = gifts.slice(0, 4).map((g: any) => `
       <div class="fact-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span>🎁 <b>${g.memberName}</b> (${g.cityName}) — сертификат на продукты <b>${g.amountRub.toLocaleString("ru-RU")} ₽</b></span>
-        <span class="promo-code">${g.code}</span>
+        <span>🎁 <b>${escapeHtml(g.memberName)}</b> (${escapeHtml(g.cityName)}) — сертификат на продукты (демо) <b>${Number(g.amountRub || 0).toLocaleString("ru-RU")} ₽</b></span>
+        <span class="promo-code">${escapeHtml(g.code)}</span>
       </div>
     `).join("");
 
     const pools = fam.pools || [];
     byId<any>("x5-pools-list").innerHTML = pools.map((p: any) => {
       const pct = Math.min(100, Math.round((p.collected / Math.max(1, p.targetCost)) * 100));
-      const chips = (p.contributors || []).slice(-4).map((c: any) => `<span class="chip-pill">${c.name}: +${c.amount} ★</span>`).join("");
+      const chips = (p.contributors || []).slice(-4).map((c: any) => `<span class="chip-pill">${escapeHtml(c.name)}: +${Number(c.amount || 0)} ★</span>`).join("");
       return `
         <div class="pool-card">
           <div class="x5-card-title">
-            <span>${p.completed ? "✅" : "🎯"} ${p.itemName} → <b>${p.targetName}</b></span>
-            <span class="var-price ${p.completed ? "eq" : "buy"}">${p.collected} / ${p.targetCost} ★ (${pct}%)</span>
+            <span>${p.completed ? "✅" : "🎯"} ${escapeHtml(p.itemName)} → <b>${escapeHtml(p.targetName)}</b></span>
+            <span class="var-price ${p.completed ? "eq" : "buy"}">${Number(p.collected || 0)} / ${Number(p.targetCost || 0)} ★ (${pct}%)</span>
           </div>
           <div class="pool-bar"><div class="pool-bar-fill" style="width:${pct}%"></div></div>
           <div class="chip-row">${chips}</div>
           ${p.completed
             ? `<div class="x5-sub" style="color:var(--x5-green-action);font-weight:600;">Сбор закрыт всей семьёй! ${p.isSelf ? "Декор уже добавлен в твою квартиру." : "Подарок передан получателю!"}</div>`
             : `<div style="display:flex;gap:6px;flex-wrap:wrap;">
-                 <button type="button" class="btn-primary" data-pool-pay="${p.id}" data-amt="50">Скинуться +50 ★</button>
-                 <button type="button" class="btn-secondary" data-pool-pay="${p.id}" data-amt="100">+100 ★</button>
-                 <button type="button" class="btn-secondary" data-pool-fam="${p.id}">👨‍👩‍👧 Попросить семью скинуться</button>
+                 <button type="button" class="btn-primary" data-pool-pay="${escapeHtml(p.id)}" data-amt="50">Скинуться +50 ★</button>
+                 <button type="button" class="btn-secondary" data-pool-pay="${escapeHtml(p.id)}" data-amt="100">+100 ★</button>
+                 <button type="button" class="btn-secondary" data-pool-fam="${escapeHtml(p.id)}">👨‍👩‍👧 Попросить семью скинуться</button>
                </div>`
           }
         </div>

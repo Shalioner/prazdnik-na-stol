@@ -288,7 +288,7 @@
           <div>
             <h1>Праздник на стол · БФ «Выручаем»</h1>
             <p>
-              Соберите праздничный набор по ценам Росстата в 85 регионах, распечатайте памятку с QR или округлите чек в фонд.
+              Соберите праздничный набор по ориентировочным ценам 85 регионов РФ (индексная модель по методике Росстата), распечатайте памятку с QR или протестируйте демо-реестр.
             </p>
           </div>
           <div class="ach-kpis">
@@ -298,11 +298,11 @@
             </div>
             <div class="ach-kpi">
               <b id="kpi-don-rub">1 750 ₽</b>
-              <span>В фонд</span>
+              <span>В фонд (демо)</span>
             </div>
             <div class="ach-kpi">
               <b id="kpi-shelf-cnt">3</b>
-              <span>На полке добра</span>
+              <span>На полке (демо)</span>
             </div>
           </div>
         </section>
@@ -372,38 +372,40 @@
 
           <details class="x5-soft-details no-print" id="donor-info-details">
             <summary>
-              <span>Цены — по данным Росстата для вашего региона, со скидкой −5% по карте</span>
+              <span>Ориентировочные цены по методике Росстата (индексная модель, 85 регионов) и реальная схема акции</span>
               <span class="x5-summary-more">Подробнее</span>
             </summary>
             <div class="contrast-grid" id="donor-contrast-wrap" style="margin-top:10px;">
               <div class="contrast-box">
-                <div style="font-size:calc(12.5px * var(--x5-scale, 1));font-weight:800;color:#78350f;">Разница цен в регионах на 5 000 ₽</div>
+                <div style="font-size:calc(12.5px * var(--x5-scale, 1));font-weight:800;color:#78350f;">Разница цен в регионах присутствия X5 на 5 000 ₽</div>
                 <div class="contrast-pair">
                   <div class="contrast-mini">
                     <div><b>Краснодарский край (с. Моревка)</b></div>
                     <div id="contrast-south" style="color:#15803d;font-weight:800;margin-top:3px;">—</div>
                   </div>
                   <div class="contrast-mini">
-                    <div><b>Якутия (с. Чурапча)</b></div>
+                    <div><b>Якутия (г. Якутск · «Пятёрочка»)</b></div>
                     <div id="contrast-north" style="color:#b91c1c;font-weight:800;margin-top:3px;">—</div>
                   </div>
                 </div>
                 <div class="holiday-quick-row" style="margin-top:8px;">
                   <button type="button" class="c-chip-btn" data-quick-location="stl_kda_morevka">с. Моревка (Кубань)</button>
-                  <button type="button" class="c-chip-btn" data-quick-location="stl_sa_churapcha">с. Чурапча (Якутия)</button>
+                  <button type="button" class="c-chip-btn" data-quick-location="stl_sa_yakutsk">г. Якутск (Якутия)</button>
+                  <button type="button" class="c-chip-btn" data-quick-location="stl_mur_murmansk">г. Мурманск</button>
                   <button type="button" class="c-chip-btn" data-quick-location="stl_mow">г. Москва</button>
                 </div>
               </div>
 
               <div class="card-panel" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
                 <div>
-                  <div style="font-size:calc(12.5px * var(--x5-scale, 1));font-weight:800;color:#e30613;">Праздник на стол · 01.12.2026 – 15.01.2027</div>
+                  <div style="font-size:calc(12.5px * var(--x5-scale, 1));font-weight:800;color:#e30613;">Праздник на стол · БФ «Выручаем» × «Ёлка желаний»</div>
                   <p class="x5-sub" style="margin:5px 0 0;">
-                    Семьи сами выбирают продукты в «Пятёрочке» и «Перекрёстке» по сертификату <b>5 000 ₽</b> или на любую сумму со скидкой <b>−5%</b>.
+                    Семьи с детьми подают заявку через <b>«Ёлку желаний»</b> («Движение Первых», <b>елкажеланий.рф</b>) и получают сертификат <b>5 000 ₽</b> на продукты в <b>«Пятёрочке»</b> и <b>«Перекрёстке»</b>. Помочь любой суммой можно на <b>праздникнастол.рф</b>. Прототип не является публичной офертой и не проводит платежей.
                   </p>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
                   <a class="btn-primary" href="https://праздникнастол.рф" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">праздникнастол.рф ↗</a>
+                  <a class="btn-secondary" href="https://елкажеланий.рф" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">елкажеланий.рф ↗</a>
                   <button type="button" class="btn-secondary" id="btn-copy-share">Поделиться</button>
                 </div>
               </div>
@@ -621,8 +623,8 @@
 
           <div class="card-panel">
             <div class="ach-section-head" style="margin-bottom:4px;">
-              <h2>Открытый реестр пожертвований</h2>
-              <span class="x5-sub">Только обезличенные коды</span>
+              <h2>Открытый демо-реестр (локально в браузере)</h2>
+              <span class="x5-sub">0-PII (152-ФЗ) · только обезличенные коды</span>
             </div>
             <div style="overflow-x:auto;">
               <table class="ledger-table">
@@ -655,7 +657,7 @@
         </section>
 
         <footer class="x5-site-footer no-print">
-          <a href="./fund.html">Для фонда и жюри</a>
+          <a href="./fund.html">Для фонда и жюри</a> · <span>Конкурсный прототип (не является официальным сервисом X5 или публичной офертой · 0-PII, 152-ФЗ · расчёты КБЖУ справочные)</span>
         </footer>
       </div>
     </main>

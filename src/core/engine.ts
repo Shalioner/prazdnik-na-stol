@@ -26,6 +26,7 @@ import {
   ledgerToJsonExport,
   VALID_ROUNDING_STEPS,
 } from "./rounding";
+import { stripPiiFromText } from "./sanitize";
 import type {
   AchievementDef,
   ApartmentState,
@@ -1552,13 +1553,21 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/event-donate") {
-    let amountRub = Math.max(1, Math.round(Number(body?.amountRub || 0)));
-    if (!amountRub && typeof body?.receiptTotal === "number") {
+    const rawAmountNum = Number(body?.amountRub);
+    let amountRub =
+      Number.isFinite(rawAmountNum) && rawAmountNum > 0
+        ? Math.min(500_000, Math.round(rawAmountNum))
+        : 0;
+    const rawReceiptTotal = Number(body?.receiptTotal);
+    if (!amountRub && Number.isFinite(rawReceiptTotal) && rawReceiptTotal > 0) {
       const stepNum = Number(body?.step || x5.roundingStep || 10);
       const validStep = (VALID_ROUNDING_STEPS as readonly number[]).includes(stepNum)
         ? (stepNum as 1 | 10 | 50 | 100)
         : 10;
-      amountRub = Math.max(1, Math.round(calculateRounding(body.receiptTotal, validStep).donationRub));
+      amountRub = Math.min(
+        500_000,
+        Math.max(1, Math.round(calculateRounding(rawReceiptTotal, validStep).donationRub)),
+      );
     }
     if (!amountRub) amountRub = 500;
 
@@ -1575,10 +1584,9 @@ export function dispatchX5Action(
     const ratingEarned = Math.max(4, Math.round((amountRub / 8) * mult));
     x5.x5Points = (x5.x5Points || 0) + ptsEarned;
     creditRegionalScore(x5, ratingEarned);
-    const prefix =
-      typeof body?.source === "string" && body.source.trim()
-        ? body.source.trim().slice(0, 48)
-        : "Округление / взнос";
+    const cleanSource =
+      typeof body?.source === "string" ? stripPiiFromText(body.source).slice(0, 48) : "";
+    const prefix = cleanSource || "Округление / взнос";
     const entries = appendSplitCampaignLedger(x5, {
       prefix,
       chain,
@@ -2064,13 +2072,24 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/charity/suspend" || pathname === "/x5/charity/suspend-item") {
-    const productName = String(body?.productName || "Подвешенная продуктовая корзина");
+    const productName =
+      stripPiiFromText(body?.productName || "").slice(0, 80) ||
+      "Подвешенная продуктовая корзина";
     const chain = String(body?.chain || "5ka");
     const usePoints = Boolean(body?.usePoints);
-    const pointsCost = Math.max(40, Math.round(Number(body?.pointsCost || 100)));
-    let amountRub = Math.max(0, Math.round(Number(body?.amountRub ?? 150)));
-    if (amountRub === 0 && !body?.remainderRub) amountRub = 150;
-    const remainderRub = Math.max(0, Math.round(Number(body?.remainderRub || 0)));
+    const rawPtsCost = Number(body?.pointsCost ?? 100);
+    const pointsCost = Number.isFinite(rawPtsCost)
+      ? Math.min(50_000, Math.max(40, Math.round(rawPtsCost)))
+      : 100;
+    const rawAmt = Number(body?.amountRub ?? 150);
+    let amountRub = Number.isFinite(rawAmt)
+      ? Math.min(500_000, Math.max(0, Math.round(rawAmt)))
+      : 150;
+    const rawRem = Number(body?.remainderRub ?? 0);
+    const remainderRub = Number.isFinite(rawRem)
+      ? Math.min(500_000, Math.max(0, Math.round(rawRem)))
+      : 0;
+    if (amountRub === 0 && !remainderRub) amountRub = 150;
     const targetCampaignIds = Array.isArray(body?.remainderCampaignIds) && body.remainderCampaignIds.length
       ? normalizeCampaignIds(body.remainderCampaignIds)
       : body?.remainderCampaignId
@@ -2310,8 +2329,20 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/game-finish") {
-    const gameId = String(body?.gameId || "basket");
-    const rawScore = Math.max(0, Math.round(Number(body?.score || 0)));
+    const ALLOWED_GAME_TITLES: Record<string, string> = {
+      basket: "Корзина доброты",
+      match3: "Праздник на стол",
+      certificate: "Стол по сертификату",
+      memories: "Пары добра",
+      flappy: "Полёт маскота",
+    };
+    const rawGameId = String(body?.gameId || "basket");
+    const gameId = rawGameId in ALLOWED_GAME_TITLES ? rawGameId : "basket";
+    const gameTitle = ALLOWED_GAME_TITLES[gameId];
+    const parsedScore = Number(body?.score ?? 0);
+    const rawScore = Number.isFinite(parsedScore)
+      ? Math.min(100_000, Math.max(0, Math.round(parsedScore)))
+      : 0;
     const won = Boolean(body?.won);
     const chizhikBoost = Boolean(body?.chizhikBoost);
     const multiplier = chizhikBoost ? 1.1 : 1.0;
@@ -2335,7 +2366,7 @@ export function dispatchX5Action(
         x5.basketsDonated = (x5.basketsDonated || 0) + 1;
       }
       appendSplitCampaignLedger(x5, {
-        prefix: `Мини-игра «${gameId}»`,
+        prefix: `Мини-игра «${gameTitle}»`,
         chain: chizhikBoost ? "chizhik" : "5ka",
         totalRub: donatedAdded,
         campaignIds: x5.selectedCampaignIds,

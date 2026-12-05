@@ -107,11 +107,20 @@ export class LocalBrowserStoreClient implements TransportClient {
   }
 }
 
+export interface HttpApiClientOptions {
+  timeoutMs?: number;
+  getAuthHeaders?: () => Record<string, string> | Promise<Record<string, string>>;
+}
+
 export class HttpApiClient implements TransportClient {
   private readonly baseUrl: string;
+  private readonly timeoutMs: number;
+  private readonly getAuthHeaders?: HttpApiClientOptions["getAuthHeaders"];
 
-  constructor(baseUrl: string) {
+  constructor(baseUrl: string, options: HttpApiClientOptions = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.getAuthHeaders = options.getAuthHeaders;
   }
 
   private resolveUrl(path: string): string {
@@ -120,21 +129,59 @@ export class HttpApiClient implements TransportClient {
     return `${this.baseUrl}${apiPath}`;
   }
 
+  private async request<T>(
+    method: "GET" | "POST",
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<ApiEnvelope<T>> {
+    const authHeaders = this.getAuthHeaders ? await this.getAuthHeaders() : {};
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const res = await fetch(this.resolveUrl(path), {
+        method,
+        headers: {
+          ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+          ...authHeaders,
+        },
+        body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        const errText = `HTTP ${res.status}: ${res.statusText || "Request failed"}`;
+        return {
+          success: false,
+          error: errText,
+          data: { status: res.status, error: errText } as T & { status: number; error?: string },
+        };
+      }
+      return (await res.json()) as ApiEnvelope<T>;
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.name === "AbortError"
+          ? `Timeout after ${this.timeoutMs}ms`
+          : err instanceof Error
+            ? err.message
+            : "Network error";
+      return {
+        success: false,
+        error: msg,
+        data: { status: 0, error: msg } as T & { status: number; error?: string },
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async get<T = Record<string, unknown>>(path: string): Promise<ApiEnvelope<T>> {
-    const res = await fetch(this.resolveUrl(path));
-    return (await res.json()) as ApiEnvelope<T>;
+    return this.request<T>("GET", path);
   }
 
   async post<T = Record<string, unknown>>(
     path: string,
     body: Record<string, unknown> = {},
   ): Promise<ApiEnvelope<T>> {
-    const res = await fetch(this.resolveUrl(path), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return (await res.json()) as ApiEnvelope<T>;
+    return this.request<T>("POST", path, body);
   }
 
   exportState(): string {

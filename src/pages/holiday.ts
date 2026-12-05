@@ -16,6 +16,7 @@ import {
   groupItemsByDepartment,
 } from "../core/pricing";
 import { calculateRounding, computeReceiptHash, ledgerToCsvExport, ledgerToJsonExport } from "../core/rounding";
+import { escapeHtml } from "../core/sanitize";
 import { playSfx } from "../core/sound";
 import { apiClient } from "../core/transport";
 import {
@@ -410,7 +411,7 @@ function populateConstructorStaticControls() {
   });
   const north = buildHolidayBasket({
     regionId: "sa",
-    settlement: "village",
+    settlement: "city",
     budget: 5000,
     x5CharityDiscount: true,
     diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
@@ -616,8 +617,12 @@ function renderConstructor() {
   restoreBtn.style.display = excludedIds.length ? "inline-flex" : "none";
   restoreBtn.textContent = `↩ Вернуть убранные (${excludedIds.length})`;
 
+  const chainsLabel =
+    basket.region.chains.length > 0
+      ? `Сети X5 в регионе: ${basket.region.chains.map((c) => (c === "5ka" ? "Пятёрочка" : c === "perekrestok" ? "Перекрёсток" : "Чижик")).join(", ")}.`
+      : "В этом регионе магазины X5 пока не представлены — расчёт справочный, поддержать семьи можно на праздникнастол.рф.";
   byId("c-meta-footer").textContent =
-    `Цены: Росстат ЕМИСС (${REGIONS_DATASET.meta.updatedAt}) · ${basket.region.district}.`;
+    `Ориентировочные цены (индексная модель по методике Росстата, срез ${REGIONS_DATASET.meta.updatedAt}) · ${basket.region.district}. ${chainsLabel} Не является публичной офертой и медицинской рекомендацией.`;
 }
 
 function setChallengeSubView(view: "challenges" | "achievements") {
@@ -861,16 +866,20 @@ function renderHubState() {
   byId("rounding-status-txt").textContent = `Активен шаг округления: до ${step} ₽`;
 
   const ledger = x5.charityLedger || [];
-  byId("ledger-tbody").innerHTML = ledger.slice(0, 14).map((e: any) => `
+  byId("ledger-tbody").innerHTML = ledger.slice(0, 14).map((e: any) => {
+    const safeChain = e.chain === "chizhik" || e.chain === "perekrestok" ? e.chain : "5ka";
+    const chainLabel = safeChain === "chizhik" ? "Чижик" : safeChain === "perekrestok" ? "Перекрёсток" : "Пятёрочка";
+    return `
     <tr>
-      <td class="hash-cell">${e.receiptHash}</td>
-      <td>${e.date}</td>
-      <td>${e.source}</td>
-      <td><span class="chain-badge chain-${e.chain || "5ka"}">${e.chain === "chizhik" ? "Чижик" : e.chain === "perekrestok" ? "Перекрёсток" : "Пятёрочка"}</span></td>
-      <td>${e.cityName || "РФ"}</td>
+      <td class="hash-cell">${escapeHtml(e.receiptHash)}</td>
+      <td>${escapeHtml(e.date)}</td>
+      <td>${escapeHtml(e.source)}</td>
+      <td><span class="chain-badge chain-${safeChain}">${chainLabel}</span></td>
+      <td>${escapeHtml(e.cityName || "РФ")}</td>
       <td><b>+${Number(e.amountRub || 0).toLocaleString("ru-RU")} ₽</b></td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 
   const unlockedIds = new Set(x5.events?.unlockedIds || []);
   const completedIds = new Set(x5.events?.completedIds || []);
@@ -921,9 +930,11 @@ document.querySelectorAll<HTMLElement>("[data-quick-location]").forEach((b) => {
 });
 
 byId<HTMLInputElement>("c-budget-input").oninput = (e) => {
-  const raw = Math.max(100, Math.round(Number((e.target as HTMLInputElement).value || 100)));
-  if (Number.isFinite(raw)) {
-    budget = raw;
+  const inp = e.target as HTMLInputElement;
+  const num = Number(inp.value || 100);
+  if (Number.isFinite(num)) {
+    budget = Math.min(500_000, Math.max(100, Math.round(num)));
+    if (num > 500_000) inp.value = String(budget);
     renderConstructor();
   }
 };
@@ -969,21 +980,31 @@ document.querySelectorAll<HTMLElement>("[data-diet-flag]").forEach((btn) => {
 
 byId("btn-open-prof-campaigns").onclick = () => shell?.openProfile();
 
+let donateBusy = false;
 byId("btn-route-remainder").onclick = async () => {
+  if (donateBusy) return;
+  const btn = byId<HTMLButtonElement>("btn-route-remainder");
   const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
   if (b.remaining <= 0) return;
-  const activeCids = getActiveCampaignIds();
-  const res = await shell.postAction("/x5/charity/suspend", {
-    productName: "Остаток сертификата",
-    chain: "5ka",
-    amountRub: 0,
-    remainderRub: b.remaining,
-    remainderCampaignIds: activeCids,
-    operationId: `rem_${Date.now()}_${b.remaining}`,
-  });
-  if (res?.data) {
-    setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями.`, 4500);
-    showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash})`);
+  donateBusy = true;
+  btn.disabled = true;
+  try {
+    const activeCids = getActiveCampaignIds();
+    const res = await shell.postAction("/x5/charity/suspend", {
+      productName: "Остаток сертификата",
+      chain: "5ka",
+      amountRub: 0,
+      remainderRub: b.remaining,
+      remainderCampaignIds: activeCids,
+      operationId: `rem_${Math.floor(Date.now() / 1500)}_${b.remaining}`,
+    });
+    if (res?.data) {
+      setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
+      showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash})`);
+    }
+  } finally {
+    donateBusy = false;
+    btn.disabled = false;
   }
 };
 
@@ -998,20 +1019,29 @@ byId("btn-copy-share").onclick = async () => {
 };
 
 byId("btn-donate-holiday-basket").onclick = async () => {
+  if (donateBusy) return;
+  const btn = byId<HTMLButtonElement>("btn-donate-holiday-basket");
   const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
-  const activeCids = getActiveCampaignIds();
-  const res = await shell.postAction("/x5/charity/suspend", {
-    productName: `Корзина «Праздник на стол» (${selectedLocation.name}${b.basketCount > 1 ? ` ×${b.basketCount}` : ""})`,
-    chain: "chizhik",
-    amountRub: b.totalFinal || b.totalEdlp || 980,
-    remainderRub: b.remaining,
-    remainderCampaignIds: activeCids,
-    operationId: `basket_${Date.now()}_${budget}`,
-  });
-  if (res?.data) {
-    const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
-    setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в реестр фонда (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
-    showToast(`Корзина для «${selectedLocation.name}» отправлена${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+  donateBusy = true;
+  btn.disabled = true;
+  try {
+    const activeCids = getActiveCampaignIds();
+    const res = await shell.postAction("/x5/charity/suspend", {
+      productName: `Корзина «Праздник на стол» (${selectedLocation.name}${b.basketCount > 1 ? ` ×${b.basketCount}` : ""})`,
+      chain: "5ka",
+      amountRub: b.totalFinal || b.totalEdlp || 980,
+      remainderRub: b.remaining,
+      remainderCampaignIds: activeCids,
+      operationId: `basket_${Math.floor(Date.now() / 1500)}_${budget}_${regionId}`,
+    });
+    if (res?.data) {
+      const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
+      setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
+      showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+    }
+  } finally {
+    donateBusy = false;
+    btn.disabled = false;
   }
 };
 
@@ -1019,16 +1049,26 @@ document.querySelectorAll<HTMLElement>("[data-ch-sub]").forEach((btn) => {
   btn.onclick = () => setChallengeSubView((btn.dataset.chSub as "challenges" | "achievements") || "challenges");
 });
 
-document.querySelectorAll<HTMLElement>(".suspend-cash-btn").forEach((btn) => {
+document.querySelectorAll<HTMLButtonElement>(".suspend-cash-btn").forEach((btn) => {
   btn.onclick = async () => {
-    const res = await shell.postAction("/x5/charity/suspend", {
-      productName: btn.dataset.name,
-      chain: btn.dataset.chain,
-      amountRub: Number(btn.dataset.rub || 150),
-    });
-    if (res?.data) {
-      setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в реестр (${res.data.entry?.receiptHash}).`, 4500);
-      showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash})`);
+    if (donateBusy) return;
+    donateBusy = true;
+    btn.disabled = true;
+    try {
+      const rub = Number(btn.dataset.rub || 150);
+      const res = await shell.postAction("/x5/charity/suspend", {
+        productName: btn.dataset.name,
+        chain: btn.dataset.chain,
+        amountRub: rub,
+        operationId: `shelf_${Math.floor(Date.now() / 1500)}_${btn.dataset.chain || "5ka"}_${rub}`,
+      });
+      if (res?.data) {
+        setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в демо-реестр (${res.data.entry?.receiptHash}).`, 4500);
+        showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash})`);
+      }
+    } finally {
+      donateBusy = false;
+      btn.disabled = false;
     }
   };
 });

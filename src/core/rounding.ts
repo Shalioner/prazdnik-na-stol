@@ -1,3 +1,4 @@
+import { escapeCsvCell, stripPiiFromText } from "./sanitize";
 import type {
   CampaignId,
   CharityLedgerEntry,
@@ -101,14 +102,16 @@ export function createCharityReceipt(params: {
 export function sanitizeLedgerEntryForExport(
   entry: CharityLedgerEntry,
 ): CharityLedgerEntry {
+  const safeAmount = Number(entry.amountRub ?? 0);
+  const safeBaskets = Number(entry.basketsEq ?? 0);
   return {
-    receiptHash: String(entry.receiptHash || ""),
-    date: String(entry.date || ""),
-    chain: String(entry.chain || "5ka"),
-    source: String(entry.source || ""),
-    amountRub: Math.max(0, Number(entry.amountRub || 0)),
-    basketsEq: Math.max(0, Number(entry.basketsEq || 0)),
-    cityName: String(entry.cityName || ""),
+    receiptHash: stripPiiFromText(entry.receiptHash || "").slice(0, 32),
+    date: stripPiiFromText(entry.date || "").slice(0, 32),
+    chain: stripPiiFromText(entry.chain || "5ka").slice(0, 24),
+    source: stripPiiFromText(entry.source || "").slice(0, 120),
+    amountRub: Number.isFinite(safeAmount) ? Math.max(0, safeAmount) : 0,
+    basketsEq: Number.isFinite(safeBaskets) ? Math.max(0, safeBaskets) : 0,
+    cityName: stripPiiFromText(entry.cityName || "").slice(0, 64),
   };
 }
 
@@ -131,14 +134,6 @@ export function ledgerToJsonExport(
     null,
     2,
   );
-}
-
-function escapeCsvCell(value: string | number): string {
-  const str = String(value ?? "");
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
 }
 
 export function ledgerToCsvExport(entries: CharityLedgerEntry[]): string {

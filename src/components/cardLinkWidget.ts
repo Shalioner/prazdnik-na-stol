@@ -6,6 +6,7 @@ import {
   type LinkedCardRecord,
   type SimulatedReceipt,
 } from "../core/cardLink";
+import { escapeHtml } from "../core/sanitize";
 import { playSfx } from "../core/sound";
 import { apiClient } from "../core/transport";
 import {
@@ -43,7 +44,6 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
   const render = () => {
     const linked = loadLinkedCard();
     if (linked) selectedPartnerId = linked.partnerId;
-    const activePartner = getPartnerById(selectedPartnerId) || activePartners[0];
 
     const partnerChips = activePartners
       .map((p) => {
@@ -64,35 +64,27 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
         <div class="cl-linked-box" data-cl-state="linked">
           <div class="cl-linked-row">
             <div>
-              <div class="cl-linked-label">Привязано (демо) · ${linked.partnerName}</div>
-              <div class="cl-linked-mask" id="cl-masked-val">${linked.masked}</div>
-              <div class="cl-linked-hash">SHA-256: <code>${linked.hashHex.slice(0, 12)}…${linked.hashHex.slice(-8)}</code> · исходный номер не хранится</div>
+              <div class="cl-linked-label">Подключена тест-карта (демо) · ${escapeHtml(linked.partnerName)}</div>
+              <div class="cl-linked-mask" id="cl-masked-val">${escapeHtml(linked.masked)}</div>
+              <div class="cl-linked-hash">SHA-256 (случайная соль устройства): <code>${escapeHtml(linked.hashHex.slice(0, 12))}…${escapeHtml(linked.hashHex.slice(-8))}</code> · без ПДн</div>
             </div>
-            <button type="button" class="btn-secondary" data-cl-unlink style="font-size:12px;padding:6px 11px;">Отвязать</button>
+            <button type="button" class="btn-secondary" data-cl-unlink style="font-size:12px;padding:6px 11px;">Сбросить</button>
           </div>
           <div class="cl-sim-actions">
-            <button type="button" class="btn-primary cl-sim-btn" data-cl-simulate>Симулировать покупку</button>
-            <span class="x5-sub">Демо-чеков: <b>${linked.simulatedChecksCount}</b> · в фонд: <b>${linked.totalSimulatedCharityRub.toLocaleString("ru-RU")} ₽</b></span>
+            <button type="button" class="btn-primary cl-sim-btn" data-cl-simulate>Симулировать демо-чек</button>
+            <span class="x5-sub">Демо-чеков: <b>${linked.simulatedChecksCount}</b> · в фонд (демо): <b>${linked.totalSimulatedCharityRub.toLocaleString("ru-RU")} ₽</b></span>
           </div>
         </div>
       `
       : `
-        <form class="cl-form" data-cl-form>
-          <label class="cl-field-lbl">Номер карты лояльности или телефон</label>
-          <div class="cl-input-row">
-            <input
-              type="text"
-              class="x5-input"
-              data-cl-input
-              inputmode="tel"
-              autocomplete="off"
-              placeholder="+7 912 345-67-89"
-              aria-label="Номер карты лояльности или телефон"
-            />
-            <button type="submit" class="btn-primary" data-cl-submit>Привязать карту</button>
+        <div class="cl-form" data-cl-form>
+          <div class="cl-field-lbl">Синтетический демо-идентификатор (без ввода реальных ПДн)</div>
+          <div class="cl-input-row" style="flex-wrap:wrap;">
+            <button type="button" class="btn-primary" data-cl-preset="79000000012">Тестовая карта №1 (**** **12)</button>
+            <button type="button" class="btn-secondary" data-cl-preset="4276000000000048">Тестовая карта №2 (**** **48)</button>
           </div>
-          <div class="x5-sub">${compact ? "Номер показывается маской, локально хранится только SHA-256 хеш." : `${activePartner.note} Номер отображается только маской, локально хранится только SHA-256 хеш с солью.`}</div>
-        </form>
+          <div class="x5-sub">Ввод реальных телефонов и карт отключён на статическом демо-домене (152-ФЗ и антифишинг). В продакшене привязка выполняется только через официальный <b>X5 ID OAuth</b> и серверную HMAC-токенизацию.</div>
+        </div>
       `;
 
     const receiptHtml = lastReceipt
@@ -142,7 +134,7 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
 
         ${linkedCardHtml}
 
-        ${statusMsg ? `<div class="cl-status ${statusIsError ? "err" : "ok"}" role="status" aria-live="polite">${statusMsg}</div>` : ""}
+        ${statusMsg ? `<div class="cl-status ${statusIsError ? "err" : "ok"}" role="status" aria-live="polite">${escapeHtml(statusMsg)}</div>` : ""}
 
         ${receiptHtml}
       </div>
@@ -170,27 +162,24 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
       };
     });
 
-    const form = container.querySelector<HTMLFormElement>("[data-cl-form]");
-    if (form) {
-      form.onsubmit = async (e) => {
-        e.preventDefault();
-        const inp = container.querySelector<HTMLInputElement>("[data-cl-input]");
-        const raw = inp?.value || "";
+    container.querySelectorAll<HTMLButtonElement>("[data-cl-preset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const preset = btn.dataset.clPreset || "79000000012";
+        btn.disabled = true;
         try {
-          const rec = await linkCardDemo(selectedPartnerId, raw);
-          if (inp) inp.value = "";
+          const rec = await linkCardDemo(selectedPartnerId, preset);
           statusIsError = false;
-          statusMsg = `Карта привязана в демо-режиме (${rec.masked}). Нажмите «Симулировать покупку», чтобы проверить начисление в фонд.`;
+          statusMsg = `Тестовая карта подключена в демо-режиме (${rec.masked}). Нажмите «Симулировать демо-чек».`;
           playSfx("success");
           render();
         } catch (err: any) {
           statusIsError = true;
-          statusMsg = err?.message || "Не удалось привязать карту";
+          statusMsg = err?.message || "Не удалось подключить тестовую карту";
           playSfx("error");
           render();
         }
       };
-    }
+    });
 
     const unlinkBtn = container.querySelector<HTMLButtonElement>("[data-cl-unlink]");
     if (unlinkBtn) {

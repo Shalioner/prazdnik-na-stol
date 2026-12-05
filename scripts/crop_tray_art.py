@@ -3,8 +3,8 @@
 import os
 from PIL import Image, ImageChops
 
-BRAIN = "/Users/shalioner/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ef58e180-c9fd-4b37-bcdd-217972c34d91"
-OUT_DIR = "/Users/shalioner/.t3/projects/x5/public/assets/x5/food"
+BRAIN = os.environ.get("X5_ART_SHEETS_DIR", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".tmp", "sheets")))
+OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "public", "assets", "x5", "food"))
 os.makedirs(OUT_DIR, exist_ok=True)
 
 TARGET_W, TARGET_H = 540, 360

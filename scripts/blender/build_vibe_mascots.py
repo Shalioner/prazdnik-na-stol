@@ -1478,7 +1478,7 @@ SHOT_SPECS = [
 
 def run_check_poses():
     """Fast 480x600 QA pass to visually inspect Hedgehog + all 3 poses before 1600px production!"""
-    qa_dir = "/Users/shalioner/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/48b1d33c-b0b4-4d3f-9464-b98b9ef9379e/scratch/qa_poses"
+    qa_dir = os.environ.get("X5_QA_POSES_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".tmp", "qa_poses")
     os.makedirs(qa_dir, exist_ok=True)
 
     # 1. Squirrel 3 poses (front)

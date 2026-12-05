@@ -1,9 +1,8 @@
 {
-  "dir": "/Users/shalioner/.t3/projects/x5",
+  "dir": ".",
   "project": "x5 благотворительность праздник на стол",
   "sources": [
     "t3code",
-    "grokbot",
     "codex",
     "claude"
   ],

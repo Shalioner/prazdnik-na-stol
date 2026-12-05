@@ -261,7 +261,7 @@ def build_locations():
     build_human_npc("Grandma_1", (-0.55, 0.0, 0.0), mats, mats["mint"], mats["dark_wood"], mats["hair_grey"], hat_style="scarf_bun", scale=1.18, parent=elderly_group)
     build_human_npc("Grandpa_1", (0.55, -0.1, 0.0), mats, mats["brick"], mats["dark_wood"], mats["hair_grey"], mats["wood"], "kid_cap", scale=1.24, parent=elderly_group)
 
-    out_path = "/Users/shalioner/.t3/projects/x5/public/assets/x5/X5_Event_Locations.glb"
+    out_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "public", "assets", "x5", "X5_Event_Locations.glb"))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=out_path,

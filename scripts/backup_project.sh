@@ -7,8 +7,9 @@ if [[ -z "$SAFE_LABEL" ]]; then
   SAFE_LABEL="snapshot"
 fi
 
-SRC_DIR="/Users/shalioner/.t3/projects/x5"
-BACKUP_ROOT="/Users/shalioner/Backups/Копия x5 благотворительность праздник на стол backup"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC_DIR="${SRC_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}"
+BACKUP_ROOT="${BACKUP_ROOT:-$HOME/Backups/x5-prazdnik-na-stol-backup}"
 TS="$(date +%Y%m%d-%H%M%S)"
 DEST_DIR="$BACKUP_ROOT/${SAFE_LABEL}-${TS}"
 

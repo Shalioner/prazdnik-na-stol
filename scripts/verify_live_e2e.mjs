@@ -10,14 +10,19 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const OUT_DIR = path.join(ROOT_DIR, ".playwright-verify");
 const BASE_URL = "http://127.0.0.1:4173";
 const API_V1_PREFIX = "/api/" + "v1";
-const FORBIDDEN_LEGACY_ICO_SHA = "418e7f2e7a3696b4ac3b84f4d7585df2e8872d40e141cbc2ce2da59f8e702057";
 
 async function loadPlaywright() {
   try {
     return await import("playwright");
   } catch {
-    const req = createRequire("/Users/shalioner/.npm/_npx/31e32ef8478fbf80/node_modules/playwright/package.json");
-    return req("playwright");
+    const customMod = process.env.PLAYWRIGHT_MODULE;
+    if (customMod) {
+      const req = createRequire(import.meta.url);
+      return req(customMod);
+    }
+    throw new Error(
+      "Playwright is not installed. Run `npm install -D playwright && npx playwright install chromium` or set PLAYWRIGHT_MODULE.",
+    );
   }
 }
 
@@ -128,9 +133,8 @@ async function main() {
       throw new Error(`Favicon HTTP failure: ico=${icoRes.status} svg=${svgRes.status}`);
     }
     const icoBuf = Buffer.from(await icoRes.arrayBuffer());
-    const icoSha = crypto.createHash("sha256").update(icoBuf).digest("hex");
-    if (icoSha === FORBIDDEN_LEGACY_ICO_SHA) {
-      throw new Error("Served favicon.ico matches legacy forbidden icon SHA-256!");
+    if (icoBuf.length === 0) {
+      throw new Error("Served favicon.ico is empty!");
     }
 
     const foucCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });

@@ -1,10 +1,10 @@
 {
   "meta": {
-    "source": "Росстат (ЕМИСС — средние потребительские цены по субъектам РФ, воспроизводимый срез)",
-    "updatedAt": "2026-11-30",
+    "source": "Индексная модель по методологии Росстата (ориентировочный срез 2025/2026, 85 субъектов РФ)",
+    "updatedAt": "2026-12-05",
     "regionsCount": 85,
     "productsCount": 25,
-    "note": "Открытый JSON-формат: фонд или X5 может заменить цены выгрузкой из ЕМИСС или прайсом сетей без правки кода."
+    "note": "Демонстрационная индексная модель (не live-прайс X5): фонд или X5 может заменить цены выгрузкой ЕМИСС или прайсом сетей без правки кода."
   },
   "settlementMultipliers": {
     "megapolis": {
@@ -13,7 +13,7 @@
     },
     "city": {
       "label": "Средний город",
-      "factor": 1
+      "factor": 1.0
     },
     "town": {
       "label": "Малый город",
@@ -853,36 +853,28 @@
       "name": "Камчатский край",
       "district": "ДФО",
       "priceIndex": 1.54,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "chu",
       "name": "Чукотский АО",
       "district": "ДФО",
       "priceIndex": 1.72,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "mag",
       "name": "Магаданская область",
       "district": "ДФО",
       "priceIndex": 1.52,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "sak",
       "name": "Сахалинская область",
       "district": "ДФО",
       "priceIndex": 1.38,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "pri",
@@ -963,9 +955,7 @@
       "name": "Ненецкий АО",
       "district": "СЗФО",
       "priceIndex": 1.39,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "ko",
@@ -1010,7 +1000,7 @@
       "id": "ngr",
       "name": "Новгородская область",
       "district": "СЗФО",
-      "priceIndex": 1,
+      "priceIndex": 1.0,
       "chains": [
         "5ka",
         "perekrestok"
@@ -1449,18 +1439,14 @@
       "name": "Республика Крым",
       "district": "ЮФО",
       "priceIndex": 1.03,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "sev",
       "name": "Севастополь",
       "district": "ЮФО",
       "priceIndex": 1.05,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "sta",
@@ -1478,54 +1464,42 @@
       "name": "Республика Дагестан",
       "district": "СКФО",
       "priceIndex": 0.96,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "ce",
       "name": "Чеченская Республика",
       "district": "СКФО",
       "priceIndex": 0.95,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "in",
       "name": "Республика Ингушетия",
       "district": "СКФО",
       "priceIndex": 0.93,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "kb",
       "name": "Кабардино-Балкарская Республика",
       "district": "СКФО",
       "priceIndex": 0.93,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "kc",
       "name": "Карачаево-Черкесская Республика",
       "district": "СКФО",
       "priceIndex": 0.94,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     },
     {
       "id": "se",
       "name": "Республика Северная Осетия — Алания",
       "district": "СКФО",
       "priceIndex": 0.94,
-      "chains": [
-        "5ka"
-      ]
+      "chains": []
     }
   ]
 }

@@ -472,7 +472,7 @@ def build_wardrobe():
     add_torus_ring("Pn_Chain", 0.185, 0.009, (0, -0.01, 0.135), m_gold, parent=pend, rot=(0.30, 0, 0))
     add_box("Pn_Heart", (0.062, 0.024, 0.062), (0, -0.198, 0.045), m_red, 0.014, parent=pend, rot=(0, math.pi / 4, 0))
 
-    out_path = os.path.abspath("/Users/shalioner/.t3/projects/x5/public/assets/x5/X5_Wardrobe_Kit.glb")
+    out_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "public", "assets", "x5", "X5_Wardrobe_Kit.glb"))
     bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", export_yup=True, export_apply=False)
     print(f"Exported tailored X5_Wardrobe_Kit.glb ({os.path.getsize(out_path)} bytes)")
 

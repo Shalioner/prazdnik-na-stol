@@ -6,6 +6,7 @@ import { createFlappyPreviewEntry } from "../game/isoFlappyDiorama";
 import { createMatch3PreviewEntry } from "../game/isoMatch3Diorama";
 import { createMemoriesPreviewEntry } from "../game/isoMemoriesDiorama";
 import { createCertificatePreviewEntry } from "../game/isoTabletopPreviews";
+import { escapeHtml } from "../core/sanitize";
 import { apiClient } from "../core/transport";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import { attachSlidingPill, initX5Shell } from "../game/shell";
@@ -110,13 +111,13 @@ function renderPersonalLeaderboard() {
   byId("lb-my-games").textContent = `Сыграно игр: ${leaderboard.gamesPlayed}`;
   byId("lb-rows").innerHTML = (leaderboard.entries || []).map((e: any) => `
     <div class="lb-row ${e.isMe ? "me" : ""} ${e.rank <= 3 ? "top" + e.rank : ""}">
-      <div class="lb-rank">${e.rank}</div>
-      <div><div class="lb-name">${e.name} ${e.isMe ? "· Ты" : ""}</div><div class="lb-sub">${e.city} · ${e.chain} · ${e.mascot}</div></div>
-      <div class="lb-sub">${e.games} игр</div>
-      <div class="lb-score">${e.score}</div>
+      <div class="lb-rank">${Number(e.rank || 0)}</div>
+      <div><div class="lb-name">${escapeHtml(e.name)} ${e.isMe ? "· Ты" : ""}</div><div class="lb-sub">${escapeHtml(e.city)} · ${escapeHtml(e.chain)} · ${escapeHtml(e.mascot)}</div></div>
+      <div class="lb-sub">${Number(e.games || 0)} игр</div>
+      <div class="lb-score">${Number(e.score || 0)}</div>
     </div>
   `).join("");
-  byId("lb-prizes").innerHTML = (leaderboard.prizes || []).map((p: any) => `<div class="prize-item"><b>${p.place}</b>${p.reward}</div>`).join("");
+  byId("lb-prizes").innerHTML = (leaderboard.prizes || []).map((p: any) => `<div class="prize-item"><b>${escapeHtml(p.place)}</b>${escapeHtml(p.reward)}</div>`).join("");
 }
 
 const WHEEL_GRADIENTS = [
@@ -239,24 +240,24 @@ function renderCityProjectsModal() {
     return `
     <div class="proj-card ${p.source === "community" ? "community" : ""}">
       <div class="x5-card-title">
-        <span>${p.title}</span>
+        <span>${escapeHtml(p.title)}</span>
         <span class="proj-src ${p.source === "community" ? "community" : ""}">${p.source === "community" ? "От жителей" : "От X5"}</span>
       </div>
-      <div class="x5-sub">${p.summary}</div>
+      <div class="x5-sub">${escapeHtml(p.summary)}</div>
       <div class="proj-meta">
-        <span>${p.category}</span>
-        <span>· ${p.beneficiaries}</span>
-        <span>· ${Number(p.budgetRub || 950000).toLocaleString("ru-RU")} ₽</span>
-        <span>· ${p.author}</span>
+        <span>${escapeHtml(p.category)}</span>
+        <span>· ${escapeHtml(p.beneficiaries)}</span>
+        <span>· ${Number(p.budgetRub || 950000).toLocaleString("ru-RU")} ₽ (демо)</span>
+        <span>· ${escapeHtml(p.author)}</span>
       </div>
       ${latestNews ? `
         <div class="news-proj-box">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
-            <b>📰 ${latestNews.weekLabel} (${latestNews.date}) · ${latestNews.status}</b>
-            <span style="color:var(--x5-green-action);font-weight:800;">Прогресс ${latestNews.progressPct}%</span>
+            <b>📰 ${escapeHtml(latestNews.weekLabel)} (${escapeHtml(latestNews.date)}) · ${escapeHtml(latestNews.status)}</b>
+            <span style="color:var(--x5-green-action);font-weight:800;">Прогресс ${Number(latestNews.progressPct || 0)}%</span>
           </div>
-          <div style="color:var(--x5-ink);font-weight:700;">${latestNews.headline}</div>
-          <div class="x5-sub">${latestNews.details}</div>
+          <div style="color:var(--x5-ink);font-weight:700;">${escapeHtml(latestNews.headline)}</div>
+          <div class="x5-sub">${escapeHtml(latestNews.details)}</div>
         </div>
       ` : ""}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">

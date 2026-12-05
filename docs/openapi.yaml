@@ -15,8 +15,6 @@ info:
 servers:
   - url: https://api.x5-dobro.example/api/v1
     description: Production X5 / БФ «Выручаем» backend endpoint (optional HTTP transport)
-  - url: http://127.0.0.1:4173/api/v1
-    description: Local dev/mock gateway
 tags:
   - name: State
     description: Mascot profile and full decorated state
@@ -61,7 +59,7 @@ components:
       properties:
         regionId:
           type: string
-          example: ykt
+          example: sa
         settlement:
           $ref: "#/components/schemas/SettlementType"
         familyProfile:
@@ -69,8 +67,8 @@ components:
           enum: [all, elderly, no_sugar, kids]
         budget:
           type: integer
-          minimum: 500
-          maximum: 25000
+          minimum: 100
+          maximum: 500000
           example: 5000
         x5CharityDiscount:
           type: boolean
@@ -648,7 +646,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [all, small, medium, mega]
+            enum: [all, small, medium, megapolis]
       responses:
         "200":
           description: Fair city standings

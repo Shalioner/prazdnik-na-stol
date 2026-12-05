@@ -10,7 +10,7 @@ import os
 import bpy
 import bmesh
 
-OUT_DIR = "/Users/shalioner/.t3/projects/x5/public/assets/x5"
+OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "public", "assets", "x5"))
 
 
 def clear_scene():
