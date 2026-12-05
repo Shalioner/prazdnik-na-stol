@@ -1192,16 +1192,19 @@ export function buildRoomSofa(
     g.add(buildDrapedThrow(W / 2 - 0.14, baseY + 0.58, accentHex, "#f7f3ea", isMobile));
   }
 
-  // Accent pillows
+  // Accent pillows (square tailored cushion on mid-century retro60; round bouclé ball pillow on cloud!)
   const p1Mat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.9 });
   const p1 = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.34, 0.13, 4, 0.055), p1Mat);
   p1.position.set(-0.66, 0.62, -0.14);
   p1.rotation.set(-0.24, 0.32, 0.08);
   const p2Mat = new THREE.MeshStandardMaterial({ color: "#f6efe0", roughness: 0.92 });
-  const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), p2Mat);
-  p2.scale.set(1, 1, 0.58);
-  p2.position.set(0.48, 0.62, -0.1);
-  p2.rotation.set(-0.14, -0.25, 0);
+  const p2 =
+    style === "sofa_retro60"
+      ? new THREE.Mesh(new RoundedBoxGeometry(0.33, 0.31, 0.12, 4, 0.048), p2Mat)
+      : new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), p2Mat);
+  if (style !== "sofa_retro60") p2.scale.set(1, 1, 0.58);
+  p2.position.set(0.46, 0.61, -0.11);
+  p2.rotation.set(-0.16, -0.24, 0.05);
   g.add(p1, p2);
 
   enableShadows(g, true, true);
@@ -2039,24 +2042,24 @@ export function buildRoomCurtains(
       g.add(fin, brk);
     }
 
-    // Translucent sheer white voile inner panels tucked gently at window edges
+    // Translucent sheer white voile inner panels tucked cleanly behind outer drapes (zero z-clip!)
     const voileMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.22,
       roughness: 0.94,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     for (const sx of [-1, 1]) {
-      const vGeo = new THREE.PlaneGeometry(0.68, rodY - 0.08, 12, 8);
+      const vGeo = new THREE.PlaneGeometry(0.58, rodY - 0.08, 12, 8);
       const vp = vGeo.attributes.position;
       for (let i = 0; i < vp.count; i++) {
-        vp.setZ(i, Math.sin(vp.getX(i) * 24) * 0.024);
+        vp.setZ(i, Math.sin(vp.getX(i) * 24) * 0.018);
       }
       vGeo.computeVertexNormals();
       const voile = new THREE.Mesh(vGeo, voileMat);
-      voile.position.set(sx * 1.08, rodY / 2, rodZ - 0.06);
+      voile.position.set(sx * 0.96, rodY / 2, rodZ - 0.09);
       g.add(voile);
     }
 

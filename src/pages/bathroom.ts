@@ -347,33 +347,39 @@ for (const [lx, lz] of [[-1.6, -0.6], [0.4, -0.6], [2.4, -1.4]]) {
   const plank = new THREE.Mesh(new RoundedBoxGeometry(1.16, 0.048, 0.20, 2, 0.01), shWood);
   (plank as any).castShadow = true; (plank as any).receiveShadow = true;
   bathShelf.add(plank);
-  const cWax = new THREE.MeshStandardMaterial({ color: 0xf9f1e2, emissive: 0xffc670, emissiveIntensity: 0.22, roughness: 0.5 });
+  const cGlass = new THREE.MeshStandardMaterial({ color: 0xc97b42, emissive: 0xffb85c, emissiveIntensity: 0.22, roughness: 0.28 });
+  const cWax = new THREE.MeshStandardMaterial({ color: 0xd99058, emissive: 0xffc670, emissiveIntensity: 0.24, roughness: 0.45 });
   const cFlame = new THREE.MeshBasicMaterial({ color: 0xffe49c });
-  for (const [cx, ch] of [[-0.36, 0.12], [-0.21, 0.085]] as const) {
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, ch, 14), cWax);
+  for (const [cx, ch, mat] of [[-0.36, 0.125, cGlass], [-0.20, 0.088, cWax]] as const) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.036, ch, 14), mat);
     c.position.set(cx, 0.024 + ch / 2, 0.01);
     const fl = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.032, 8), cFlame);
     fl.position.set(cx, 0.024 + ch + 0.018, 0.01);
     bathShelf.add(c, fl);
   }
   const jar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.05, 0.044, 0.11, 14),
-    new THREE.MeshStandardMaterial({ color: 0xeae2d2, roughness: 0.35 }),
+    new THREE.CylinderGeometry(0.048, 0.044, 0.12, 14),
+    new THREE.MeshStandardMaterial({ color: 0x6f946b, roughness: 0.34 }),
   );
-  jar.position.set(0.06, 0.079, 0);
+  jar.position.set(0.05, 0.084, 0);
+  const jarCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.024, 0.024, 0.032, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd2ad62, metalness: 0.78, roughness: 0.28 }),
+  );
+  jarCap.position.set(0.05, 0.158, 0);
   const pot = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.048, 0.095, 14),
-    new THREE.MeshStandardMaterial({ color: 0x7d9c76, roughness: 0.65 }),
+    new THREE.CylinderGeometry(0.062, 0.048, 0.098, 14),
+    new THREE.MeshStandardMaterial({ color: 0x5c8058, roughness: 0.62 }),
   );
-  pot.position.set(0.36, 0.072, 0.01);
-  const eucMat = new THREE.MeshStandardMaterial({ color: 0x5c8b5e, roughness: 0.5 });
+  pot.position.set(0.36, 0.073, 0.01);
+  const eucMat = new THREE.MeshStandardMaterial({ color: 0x4b7d4e, roughness: 0.48 });
   for (let i = 0; i < 7; i++) {
     const lf = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), eucMat);
     lf.scale.set(1.15, 0.25, 0.78);
     lf.position.set(0.36 + Math.sin(i * 1.3) * 0.065, 0.12 - i * 0.045, 0.08 + (i % 2) * 0.02);
     bathShelf.add(lf);
   }
-  bathShelf.add(jar, pot);
+  bathShelf.add(jar, jarCap, pot);
   scene.add(bathShelf);
 }
 

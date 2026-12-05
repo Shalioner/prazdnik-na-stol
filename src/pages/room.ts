@@ -649,8 +649,14 @@ function applyLamp(id: any, animate = true) {
     ? modelId
     : "classic") as "classic" | "tripod" | "arc" | "lamp_mushroom";
   const obj = buildRoomFloorLamp(kind, colorOpt, isMobileGpu);
-  obj.position.set(-3.26, 0, -2.06);
-  obj.rotation.y = 0.52;
+  if (kind === "arc") {
+    // Lean sweeping brass arc gracefully over sofa corner, clear of back-left plant
+    obj.position.set(-3.52, 0, -1.78);
+    obj.rotation.y = 0.22;
+  } else {
+    obj.position.set(-3.26, 0, -2.06);
+    obj.rotation.y = 0.52;
+  }
   slots.lamp.add(obj);
   kit.lampActive = obj;
   if (animate) popAnim(obj);
@@ -1159,12 +1165,21 @@ function ensureRoomKitLoaded(): Promise<void> {
         metalness: 0.22,
         envMapIntensity: 0.35,
       });
+      const brassMirrorFrameMat = new THREE.MeshStandardMaterial({
+        color: 0xd2ad62,
+        metalness: 0.80,
+        roughness: 0.26,
+      });
       root.traverse((o: any) => {
         if ((o as any).isMesh) {
           (o as any).castShadow = true; (o as any).receiveShadow = true;
           const mn = (o as any).material?.name || "";
-          // P0.1 FIX: Replace gray RoomEnvironment debug mirror on dresser with warm gradient reflection!
-          if (mn === "Mat_Mirror" || /mirror/i.test(o.name || "")) {
+          // P0.1 FIX: Replace gray RoomEnvironment debug mirror glass ONLY (keep/upgrade frame to brushed brass!)
+          if (/mirrorframe|mirror_frame/i.test(o.name || "")) {
+            (o as any).material = brassMirrorFrameMat;
+            return;
+          }
+          if (mn === "Mat_Mirror" || /mirrorglass/i.test(o.name || "")) {
             (o as any).material = warmMirrorMat;
             return;
           }
@@ -1196,7 +1211,7 @@ function ensureRoomKitLoaded(): Promise<void> {
       const bsk = root.getObjectByName("Kit_Basket_Blankets");
       [pMon, pFic, bsk].forEach((obj) => {
         if (obj) {
-          obj.position.set(-2.22, 0, -2.36);
+          obj.position.set(-2.08, 0, -2.40);
           slots.decor.add(obj);
         }
       });
