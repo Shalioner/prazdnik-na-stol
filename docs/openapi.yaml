@@ -192,9 +192,14 @@ paths:
                       enum: [1, 10, 50, 100]
                     addDonationRub:
                       type: number
+                      exclusiveMinimum: 0
+                      maximum: 100000
+                      description: Finite positive donation amount (0 < x <= 100000); invalid values return 400 without mutating state
       responses:
         "200":
           description: Profile updated
+        "400":
+          description: Invalid addDonationRub value (non-finite, <= 0, or > 100000)
   /x5/visit:
     post:
       tags: [State]
@@ -618,6 +623,8 @@ paths:
       responses:
         "200":
           description: Donation recorded with deterministic X5D receipt hash
+        "400":
+          description: Invalid, zero, negative, or non-numeric amountRub/receiptTotal (ledger unchanged)
   /x5/event-complete:
     post:
       tags: [GamesCare]
@@ -836,3 +843,127 @@ paths:
       responses:
         "200":
           description: Game rewards applied
+  /x5/decor/color:
+    post:
+      tags: [WardrobeDecor]
+      operationId: setDecorModelColor
+      summary: Select or unlock a color swatch for an apartment decor model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [slot, colorId]
+                  properties:
+                    apartmentId:
+                      type: string
+                    slot:
+                      type: string
+                    modelId:
+                      type: string
+                    itemId:
+                      type: string
+                    colorId:
+                      type: string
+      responses:
+        "200":
+          description: Decor color applied
+        "400":
+          description: Unknown apartment, slot, model or color swatch
+  /x5/challenges/complete:
+    post:
+      tags: [Holiday]
+      operationId: completeChallengeTaskOrDeck
+      summary: Complete a challenge task or claim a completed challenge deck reward
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    taskId:
+                      type: string
+                    deckId:
+                      type: string
+      responses:
+        "200":
+          description: Challenge progress or deck bonus applied
+        "400":
+          description: Unknown task/deck or deck requirements not met
+  /x5/achievement/claim:
+    post:
+      tags: [Holiday]
+      operationId: claimAchievementAlias
+      summary: Claim an unlocked achievement reward (singular alias of /x5/achievements/claim)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+      responses:
+        "200":
+          description: Achievement reward claimed
+        "400":
+          description: Achievement not found or not unlocked
+  /x5/brand/purchase:
+    post:
+      tags: [Holiday]
+      operationId: recordBrandPurchaseAlias
+      summary: Record private-label/partner brand receipt with charity % match (alias of /x5/charity/brand-purchase)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [brandId, amountRub]
+                  properties:
+                    brandId:
+                      type: string
+                    amountRub:
+                      type: number
+      responses:
+        "200":
+          description: Brand progress & ledger updated
+  /x5/charity/suspend-item:
+    post:
+      tags: [Holiday]
+      operationId: suspendCharityItemAlias
+      summary: Suspend a food basket on «Полка добра» (alias of /x5/charity/suspend)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    productName:
+                      type: string
+                    chain:
+                      $ref: "#/components/schemas/ChainId"
+                    amountRub:
+                      type: number
+                    usePoints:
+                      type: boolean
+                    pointsCost:
+                      type: integer
+      responses:
+        "200":
+          description: Suspended basket recorded in ledger
