@@ -1,5 +1,5 @@
 /* X5 · Выручаем — «Корзина доброты» Studio-Isometric Diorama Game & Live Preview
-   Blender Cycles isometric diorama + Drinkit-grade studio food atlas + seamless
+   Blender Cycles isometric diorama + studio-grade food atlas + seamless
    2-layer basket + D motion trails / hit-stop / combo bubble + B reactive mascot. */
 
 import {
