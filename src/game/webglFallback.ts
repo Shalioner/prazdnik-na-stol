@@ -44,15 +44,16 @@ export function mountWebGLFallback(container: HTMLElement, sectionLabel?: string
   stage.style.flexDirection = "column";
   stage.style.alignItems = "center";
   stage.style.justifyContent = "center";
-  stage.style.padding = "88px 20px 132px";
+  stage.style.padding = "88px 74px 132px";
   stage.style.boxSizing = "border-box";
   stage.style.background =
     "radial-gradient(circle at 50% 35%, #ffffff 0%, #eef7ec 52%, #e3efe0 100%)";
 
   const card = document.createElement("div");
-  card.style.maxWidth = "460px";
+  card.style.maxWidth = "440px";
   card.style.width = "100%";
-  card.style.padding = "24px 22px";
+  card.style.padding = "20px 16px";
+  card.style.boxSizing = "border-box";
   card.style.borderRadius = "24px";
   card.style.background = "rgba(255, 255, 255, 0.92)";
   card.style.border = "1px solid rgba(36, 110, 29, 0.14)";
@@ -79,7 +80,7 @@ export function mountWebGLFallback(container: HTMLElement, sectionLabel?: string
     img.alt = m.alt;
     img.width = 112;
     img.height = 112;
-    img.style.width = "clamp(84px, 22vw, 118px)";
+    img.style.width = "clamp(72px, 18vw, 112px)";
     img.style.height = "auto";
     img.style.objectFit = "contain";
     img.style.filter = "drop-shadow(0 8px 14px rgba(25, 48, 34, 0.14))";
@@ -103,7 +104,7 @@ export function mountWebGLFallback(container: HTMLElement, sectionLabel?: string
   const msg = document.createElement("p");
   msg.textContent = WEBGL_FALLBACK_TEXT;
   msg.style.margin = "0";
-  msg.style.fontSize = "15px";
+  msg.style.fontSize = "clamp(13.5px, 3.6vw, 15px)";
   msg.style.lineHeight = "1.45";
   msg.style.fontWeight = "700";
   msg.style.color = "#1b3122";
