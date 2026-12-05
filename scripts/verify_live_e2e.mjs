@@ -372,7 +372,7 @@ async function main() {
     await page.click("#donor-info-details summary");
     await page.click('[data-quick-location="stl_kda_morevka"]');
     const kdaSum = await page.locator("#c-card-summary").innerText();
-    await page.click('[data-quick-location="stl_sa_churapcha"]');
+    await page.click('[data-quick-location="stl_sa_yakutsk"]');
     const saSum = await page.locator("#c-card-summary").innerText();
     if (kdaSum === saSum) throw new Error("Yakutia vs Krasnodar summary did not differ");
     await page.click('[data-quick-location="stl_mow"]');
@@ -478,6 +478,18 @@ async function main() {
       throw new Error(`Ledger events-bridge audit failed: ${JSON.stringify(bridgeAudit)}`);
     }
 
+    // Verify double-click on #btn-ledger-donate does not create duplicate ledger rows (deterministic operationId)
+    const ledgerCountBefore = await page.locator("#ledger-tbody tr").count();
+    await page.click("#btn-ledger-donate");
+    await page.waitForTimeout(250);
+    const ledgerCountAfter1 = await page.locator("#ledger-tbody tr").count();
+    await page.click("#btn-ledger-donate");
+    await page.waitForTimeout(250);
+    const ledgerCountAfter2 = await page.locator("#ledger-tbody tr").count();
+    if (ledgerCountAfter1 !== ledgerCountBefore + 1 || ledgerCountAfter2 !== ledgerCountAfter1) {
+      throw new Error(`Ledger donate dedup check failed: before=${ledgerCountBefore}, after1=${ledgerCountAfter1}, after2=${ledgerCountAfter2}`);
+    }
+
     const [dlJson] = await Promise.all([page.waitForEvent("download"), page.click("#btn-dl-json")]);
     const jsonText = fs.readFileSync(await dlJson.path(), "utf8");
     const parsedJson = JSON.parse(jsonText);
@@ -509,16 +521,15 @@ async function main() {
     }
     await page.waitForSelector("#fund-iframe-code");
     await page.waitForSelector("#fund-integration-schema");
-    await page.fill("#fund-card-link-mount [data-cl-input]", "+7 912 345-67-89");
-    await page.click("#fund-card-link-mount [data-cl-submit]");
+    await page.click('#fund-card-link-mount [data-cl-preset="79000000012"]');
     await page.waitForSelector("#fund-card-link-mount [data-cl-state='linked']", { timeout: 5000 });
     const cardMaskAndStorage = await page.evaluate(() => ({
       masked: document.querySelector("#fund-card-link-mount #cl-masked-val")?.textContent?.trim() || "",
       rawStorage: localStorage.getItem("x5.cardLink.demo") || "",
     }));
     if (
-      cardMaskAndStorage.masked !== "+7 *** ***-**-89" ||
-      cardMaskAndStorage.rawStorage.includes("9123456789") ||
+      cardMaskAndStorage.masked !== "+7 *** ***-**-12" ||
+      cardMaskAndStorage.rawStorage.includes("79000000012") ||
       !/[0-9a-f]{64}/.test(cardMaskAndStorage.rawStorage)
     ) {
       throw new Error(`Card masking/hashing verification failed: ${JSON.stringify(cardMaskAndStorage)}`);
