@@ -2385,7 +2385,7 @@ export function dispatchX5Action(
         x5.basketsDonated = (x5.basketsDonated || 0) + 1;
       }
       appendSplitCampaignLedger(x5, {
-        prefix: `Мини-игра «${gameTitle}»`,
+        prefix: `Мини-игра «${gameTitle}» (демо: условный взнос партнёра-спонсора)`,
         chain: chizhikBoost ? "chizhik" : "5ka",
         totalRub: donatedAdded,
         campaignIds: x5.selectedCampaignIds,

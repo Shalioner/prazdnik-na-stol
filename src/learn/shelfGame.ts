@@ -64,6 +64,7 @@ export function mountShelfInspectorGame(
 
     let ratingGain = score;
     let pointsEarned = Math.max(10, Math.round(score / 4));
+    let donatedAdded = 0;
     let cityName = "";
 
     try {
@@ -74,12 +75,13 @@ export function mountShelfInspectorGame(
       });
       const data = res?.data as
         | {
-            reward?: { ratingGain?: number; pointsEarned?: number };
+            reward?: { ratingGain?: number; pointsEarned?: number; donatedAdded?: number };
             x5?: { supportedCity?: { name?: string } };
           }
         | undefined;
       if (data?.reward?.ratingGain !== undefined) ratingGain = Number(data.reward.ratingGain);
       if (data?.reward?.pointsEarned !== undefined) pointsEarned = Number(data.reward.pointsEarned);
+      if (data?.reward?.donatedAdded !== undefined) donatedAdded = Number(data.reward.donatedAdded);
       if (data?.x5?.supportedCity?.name) cityName = String(data.x5.supportedCity.name);
     } catch {
       // fallback to local summary
@@ -127,6 +129,11 @@ export function mountShelfInspectorGame(
         ${
           cityName
             ? `<p class="learn-muted">Очки также зачислены в рейтинг города: <strong>${escapeHtml(cityName)}</strong>.</p>`
+            : ""
+        }
+        ${
+          donatedAdded > 0
+            ? `<p class="learn-muted">+${donatedAdded} ₽ в реестр фонда (демо: условный взнос партнёра-спонсора).</p>`
             : ""
         }
         <div class="learn-actions-row">

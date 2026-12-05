@@ -535,7 +535,7 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
   renderCityLeaderboard();
   shell.maybeTriggerAutoMilestone(res);
 
-  const rw = res?.data?.reward || { ratingGain: score, pointsEarned: 15 };
+  const rw = res?.data?.reward || { ratingGain: score, pointsEarned: 15, donatedAdded: 0 };
   stageBody.innerHTML = `
     <div class="result-box">
       <div class="result-art">${X5Sprites.svg(won ? "gift" : "badgeFund")}</div>
@@ -544,7 +544,8 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
       <div class="result-rewards">
         <span class="reward-pill">★ +${rw.pointsEarned} баллов X5</span>
         <span class="reward-pill">Место #${leaderboard?.userRank || "—"}</span>
-        <span class="reward-pill">📍 ${x5State.supportedCity?.name || "Казань"} +${rw.ratingGain}</span>
+        <span class="reward-pill">📍 ${escapeHtml(x5State.supportedCity?.name || "Казань")} +${rw.ratingGain}</span>
+        ${rw.donatedAdded > 0 ? `<span class="reward-pill">+${rw.donatedAdded} ₽ в фонд (демо: условный взнос партнёра-спонсора)</span>` : ""}
       </div>
       <div class="result-actions">
         <button type="button" class="game-play-btn" id="res-again">Сыграть ещё</button>
