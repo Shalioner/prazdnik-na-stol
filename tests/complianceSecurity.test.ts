@@ -3,6 +3,7 @@ import { createInitialRootState, dispatchX5Action } from "../src/core/engine";
 import {
   buildHolidayApiResponse,
   buildHolidayBasket,
+  getPriorityOrder,
   getRegionById,
   REGIONS_DATASET,
 } from "../src/core/pricing";
@@ -245,6 +246,23 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     }
     for (const presentId of ["mow", "kda", "sa", "mur", "kha", "ty"]) {
       expect(getRegionById(presentId).chains).toContain("5ka");
+    }
+  });
+
+  it("все ID из getPriorityOrder() для всех профилей существуют в REGIONS_DATASET.products", () => {
+    const productIds = new Set(REGIONS_DATASET.products.map((p) => p.id));
+    for (const household of ["elderly", "family_kids", "couple"] as const) {
+      const order = getPriorityOrder({
+        household,
+        gentleDiet: false,
+        noSugar: false,
+        noOven: false,
+      });
+      expect(order.length).toBeGreaterThan(0);
+      expect(new Set(order).size).toBe(order.length);
+      for (const id of order) {
+        expect(productIds.has(id)).toBe(true);
+      }
     }
   });
 });
