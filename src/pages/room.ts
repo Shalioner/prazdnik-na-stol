@@ -7,8 +7,32 @@ import {
   CAMPAIGNS,
   DECOR_CATALOG,
   WARDROBE_CATALOG,
+  getDecorColorOption,
   getDecorPrice,
+  isDecorModelOwned,
+  resolveDecorSelection,
 } from "../core/catalogs";
+import {
+  buildClassicSofaThrowAddon,
+  buildRoomChandelier,
+  buildRoomCoffeeTable,
+  buildRoomCurtains,
+  buildRoomFloorLamp,
+  buildRoomPouf,
+  buildRoomRug,
+  buildRoomSofa,
+  buildWindowSillProps,
+  disposeObject3D,
+  enrichBookshelfGroup,
+  getWarmHaloTex,
+  getWarmMirrorTex,
+  makeClockFaceTex,
+  makeGalleryArtTex,
+  makeRoomFloorMaps,
+  makeRoomWallMaps,
+  makeSunGoboTex,
+  makeTvScreenTex,
+} from "../game/decor3d";
 import { initX5Shell, attachSlidingPill } from "../game/shell";
 import { applyWardrobeToRig, applyEatArmPose, applyDisgustPose, resetHeadPose, prepareMascotRig, preloadWardrobeKit, projectWorldPointToScreen } from "../game/wardrobe";
 import { apiClient } from "../core/transport";
@@ -21,6 +45,7 @@ const speechEl = byId("speech-bubble");
 const roomDrawer = byId("room-drawer");
 const catTabsEl = byId("cat-tabs");
 const variantsEl = byId("variants-row");
+const colorSwatchesBar = byId("color-swatches-bar");
 const wardrobeCharBar = byId("wardrobe-char-bar");
 const statCleanVal = byId("stat-clean-val");
 const statCleanDot = byId("stat-clean-dot");
@@ -46,7 +71,7 @@ function updateCatArrows() {
 }
 if (catPrevBtn) catPrevBtn.onclick = () => catTabsEl.scrollBy({ left: -210, behavior: "smooth" });
 if (catNextBtn) catNextBtn.onclick = () => catTabsEl.scrollBy({ left: 210, behavior: "smooth" });
-for (const scroller of [catTabsEl, variantsEl]) {
+for (const scroller of [catTabsEl, variantsEl, colorSwatchesBar].filter(Boolean)) {
   scroller.addEventListener("wheel", (e: any) => {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && scroller.scrollWidth > scroller.clientWidth) {
       e.preventDefault();
@@ -88,6 +113,11 @@ function getCurrentApt() {
 }
 function getCfg() {
   return getCurrentApt()?.cfg || {};
+}
+function getSlotColor(slot: string, modelId: string) {
+  const apt = getCurrentApt();
+  const rawColor = apt?.colors?.[slot] || apt?.modelColors?.[`${slot}:${modelId}`];
+  return getDecorColorOption(slot, modelId, rawColor);
 }
 
 // --- Adaptive Camera ---
@@ -218,178 +248,44 @@ const fairyGlow = new THREE.PointLight(0xffc970, 1.0, 6.0, 1.8);
 fairyGlow.position.set(0, 3.15, -2.55);
 scene.add(fairyGlow);
 
-// --- Procedural PBR Textures (Floors, Walls, Rugs - 256x256 for fast mobile startup) ---
-function makeFloorTex(mode: any) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext("2d")!;
-  if (mode === "concrete_whitebox") {
-    ctx.fillStyle = "#b5b7b4";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1800; i++) {
-      const v = 164 + Math.floor(Math.random() * 34);
-      ctx.fillStyle = `rgb(${v},${v + 1},${v - 1})`;
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
-    }
-    ctx.strokeStyle = "rgba(80,82,80,0.22)";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(2, 2, 126, 126);
-    ctx.strokeRect(128, 128, 126, 126);
-  } else if (mode === "terrazzo") {
-    ctx.fillStyle = "#e7e4dc";
-    ctx.fillRect(0, 0, 256, 256);
-    const cols = ["#8e998c", "#c8a98a", "#5f7062", "#d8d1c2", "#b97358"];
-    for (let i = 0; i < 220; i++) {
-      ctx.fillStyle = cols[i % cols.length];
-      ctx.beginPath();
-      ctx.arc(Math.random() * 256, Math.random() * 256, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    const pal = ({
-      oak:    ["#b67e49", "#7d4f27", "#c99660"],
-      pine:   ["#d4b384", "#a8875b", "#e3c69b"],
-      walnut: ["#6c472c", "#472c18", "#7e5536"],
-    } as Record<string, string[]>)[mode] || ["#b67e49", "#7d4f27", "#c99660"];
-    const [baseHex, darkHex, hiHex] = pal;
-    ctx.fillStyle = baseHex;
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.save();
-    ctx.translate(128, 128);
-    ctx.rotate(Math.PI / 4);
-    ctx.translate(-256, -256);
-    const w = 24, h = 8;
-    for (let row = 0; row < 64; row++) {
-      for (let col = 0; col < 24; col++) {
-        ctx.fillStyle = (row + col) % 2 === 0 ? baseHex : hiHex;
-        const x = col * w + (row % 2) * h;
-        const y = row * h;
-        ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
-        ctx.strokeStyle = darkHex;
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(x, y, w, h);
-      }
-    }
-    ctx.restore();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3.2, 2.6);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeWallTex(mode: any) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext("2d")!;
-  if (mode === "whitebox_plaster") {
-    ctx.fillStyle = "#e7e8e4";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1000; i++) {
-      const v = 222 + Math.floor(Math.random() * 24);
-      ctx.fillStyle = `rgb(${v},${v + 1},${v - 2})`;
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
-    }
-  } else if (mode === "brick_loft") {
-    ctx.fillStyle = "#d9d4ce";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let r = 0; r < 16; r++) {
-      const off = (r % 2) * 16;
-      for (let x = -16; x < 256; x += 32) {
-        ctx.fillStyle = (r + x) % 3 === 0 ? "#d9c2b2" : "#e3cfc0";
-        ctx.fillRect(x + off + 1, r * 16 + 1, 30, 14);
-      }
-    }
-  } else if (mode === "botanical") {
-    ctx.fillStyle = "#dce6d6";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = "rgba(84,136,72,0.22)";
-    for (let y = 16; y < 256; y += 48) {
-      for (let x = 16; x < 256; x += 48) {
-        ctx.beginPath(); ctx.ellipse(x, y, 9, 4.5, 0.5, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(x + 11, y + 8, 7.5, 4, -0.6, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-  } else {
-    const pal = ({
-      cream:  ["#e4d3ba", "#dac7aa"],
-      sage:   ["#c4d4bc", "#b6c8ad"],
-      stripe: ["#e3d8c7", "#d3c4ae"],
-    } as Record<string, string[]>)[mode] || ["#e4d3ba", "#dac7aa"];
-    ctx.fillStyle = pal[0];
-    ctx.fillRect(0, 0, 256, 256);
-    if (mode === "stripe") {
-      ctx.fillStyle = pal[1];
-      for (let x = 0; x < 256; x += 16) ctx.fillRect(x, 0, 7, 256);
-    } else {
-      for (let i = 0; i < 700; i++) {
-        ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.05)" : "rgba(100,70,40,0.04)";
-        ctx.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
-      }
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 1);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function makeRugTex(mode: any) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext("2d")!;
-  if (mode === "jute_round") {
-    ctx.fillStyle = "#d1b387";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = "#aa8659";
-    for (let r = 9; r < 126; r += 6) {
-      ctx.lineWidth = r % 18 === 0 ? 2 : 1;
-      ctx.beginPath(); ctx.arc(128, 128, r, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.strokeStyle = "#f2e5d0";
-    ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(128, 128, 107.5, 0, Math.PI * 2); ctx.stroke();
-  } else if (mode === "terra_plaid") {
-    ctx.fillStyle = "#bd684d";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = "rgba(245,233,215,0.34)";
-    for (let i = 0; i < 256; i += 32) { ctx.fillRect(i, 0, 8, 256); ctx.fillRect(0, i, 256, 8); }
-  } else if (mode === "green_soft") {
-    ctx.fillStyle = "#6e9c56";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = "#e6f2d8";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(13, 13, 230, 230);
-  } else {
-    ctx.fillStyle = "#ede4d5";
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = "#d1c1aa";
-    ctx.lineWidth = 1.5;
-    for (let y = 8; y < 256; y += 10) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
-    ctx.strokeStyle = "#bda889";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(11, 11, 234, 234);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// --- Room Architecture Shell ---
+// --- Room Architecture Shell (512px Desktop / 256px Mobile PBR + Wall Moldings + Sun Gobo) ---
 const roomW = 8.4, roomD = 6.2, roomH = 4.05;
-const wallMat = new THREE.MeshStandardMaterial({ map: makeWallTex("cream"), roughness: 0.90 });
-const floorMat = new THREE.MeshStandardMaterial({ map: makeFloorTex("oak"), roughness: 0.56 });
-const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.92 });
-const moldingMat = new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.68 });
-const oakMat = new THREE.MeshStandardMaterial({ color: 0xb67e4a, roughness: 0.54 });
-const darkOakMat = new THREE.MeshStandardMaterial({ color: 0x7e502c, roughness: 0.58 });
+const initWallMaps = makeRoomWallMaps("cream", getDecorColorOption("wall", "cream"), isMobileGpu);
+const initFloorMaps = makeRoomFloorMaps("oak", getDecorColorOption("floor", "oak"), isMobileGpu);
+const wallMat = new THREE.MeshStandardMaterial({
+  map: initWallMaps.map,
+  bumpMap: initWallMaps.bumpMap ?? null,
+  bumpScale: 0.008,
+  roughness: 0.90,
+});
+const floorMat = new THREE.MeshStandardMaterial({
+  map: initFloorMaps.map,
+  bumpMap: initFloorMaps.bumpMap ?? null,
+  bumpScale: 0.009,
+  roughness: 0.58,
+});
+const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e6, emissive: 0xf6efe4, emissiveIntensity: 0.14, roughness: 0.92 });
+const moldingMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e6, roughness: 0.64 });
 
 const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.16, roomD), floorMat);
 floor.position.set(0, -0.08, 0);
 (floor as any).receiveShadow = true;
 scene.add(floor);
+
+// Soft golden sunlit windowpane gobo projected onto the floor
+const sunGoboMat = new THREE.MeshBasicMaterial({
+  map: makeSunGoboTex(),
+  color: 0xfff1c4,
+  transparent: true,
+  opacity: 0.18,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const sunGoboMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.25, 3.45), sunGoboMat);
+sunGoboMesh.rotation.x = -Math.PI / 2;
+sunGoboMesh.rotation.z = -0.14;
+sunGoboMesh.position.set(0.24, 0.011, -0.82);
+scene.add(sunGoboMesh);
 
 const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.2, 0.16, roomD + 0.2), ceilingMat);
 ceiling.position.set(0, roomH + 0.08, 0);
@@ -411,7 +307,8 @@ rightWall.position.set(roomW / 2, roomH / 2, 0);
 scene.add(rightWall);
 
 const trimGroup = new THREE.Group();
-for (const [yPos, h] of [[0.08, 0.15], [0.98, 0.06], [roomH - 0.07, 0.14]]) {
+// Raised taller warm baseboards (0.18m), chair rail, and crown cornice
+for (const [yPos, h] of [[0.09, 0.18], [0.98, 0.055], [roomH - 0.07, 0.14]]) {
   const bBack = new THREE.Mesh(new THREE.BoxGeometry(roomW, h, 0.22), moldingMat);
   bBack.position.set(0, yPos, -roomD / 2 + 0.02);
   const bLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, roomD), moldingMat);
@@ -419,6 +316,15 @@ for (const [yPos, h] of [[0.08, 0.15], [0.98, 0.06], [roomH - 0.07, 0.14]]) {
   const bRight = new THREE.Mesh(new THREE.BoxGeometry(0.22, h, roomD), moldingMat);
   bRight.position.set(roomW / 2 - 0.02, yPos, 0);
   trimGroup.add(bBack, bLeft, bRight);
+}
+// Delicate rectangular wall panel moldings flanking the panoramic window on backWall
+for (const cx of [-2.88, 2.88]) {
+  const fw = 1.66, fh = 2.04, cy = 2.30, t = 0.032, d = 0.024, z = -roomD / 2 + 0.098;
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(fw, t, d), moldingMat); topBar.position.set(cx, cy + fh / 2, z);
+  const botBar = new THREE.Mesh(new THREE.BoxGeometry(fw, t, d), moldingMat); botBar.position.set(cx, cy - fh / 2, z);
+  const lBar = new THREE.Mesh(new THREE.BoxGeometry(t, fh, d), moldingMat); lBar.position.set(cx - fw / 2, cy, z);
+  const rBar = new THREE.Mesh(new THREE.BoxGeometry(t, fh, d), moldingMat); rBar.position.set(cx + fw / 2, cy, z);
+  trimGroup.add(topBar, botBar, lBar, rBar);
 }
 scene.add(trimGroup);
 
@@ -459,7 +365,7 @@ scene.add(winPlaneDay, winPlaneSunset, winPlaneNight);
 const frameT = 0.09;
 for (const [w, h, d, x, y] of [
   [3.04, frameT, 0.15, 0, 3.22],
-  [3.14, 0.12, 0.26, 0, 1.02],
+  [3.14, 0.12, 0.28, 0, 1.02],
   [frameT, 2.22, 0.15, -1.46, 2.12],
   [frameT, 2.22, 0.15,  1.46, 2.12],
   [0.07, 2.18, 0.12,  0.00, 2.12],
@@ -470,17 +376,45 @@ for (const [w, h, d, x, y] of [
   scene.add(m);
 }
 
+// Cozy Window Sill Props (mini succulent + X5 ceramic mug — hidden in raw whitebox)
+const windowSillProps = buildWindowSillProps(roomD);
+scene.add(windowSillProps);
+
+// Upgraded Fairy Lights: curved dark bronze wire + brass sockets + glowing bulbs + soft glow sprites!
 const fairyGroup = new THREE.Group();
 scene.add(fairyGroup);
-const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff5c0, emissive: 0xffc04d, emissiveIntensity: 3.2 });
+const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff5c0, emissive: 0xffc04d, emissiveIntensity: 3.0 });
+const fairyWirePts: THREE.Vector3[] = [];
+const fairySocketMat = new THREE.MeshStandardMaterial({ color: 0xd4ae5c, metalness: 0.8, roughness: 0.28 });
 for (let i = 0; i <= 12; i++) {
   const t = i / 12;
   const bx = -1.92 + t * 3.84;
-  const by = 3.30 - Math.abs(Math.sin(t * Math.PI * 2) * 0.16);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), bulbMat);
+  const by = 3.32 - Math.abs(Math.sin(t * Math.PI * 2) * 0.16);
+  fairyWirePts.push(new THREE.Vector3(bx, by + 0.036, -roomD / 2 + 0.30));
+  const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.022, 8), fairySocketMat);
+  sock.position.set(bx, by + 0.022, -roomD / 2 + 0.30);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), bulbMat);
   bulb.position.set(bx, by, -roomD / 2 + 0.30);
-  fairyGroup.add(bulb);
+  const halo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: getWarmHaloTex(),
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  halo.scale.set(0.24, 0.24, 1);
+  halo.position.set(bx, by, -roomD / 2 + 0.31);
+  fairyGroup.add(sock, bulb, halo);
 }
+const fairyWireCurve = new THREE.CatmullRomCurve3(fairyWirePts);
+const fairyWire = new THREE.Mesh(
+  new THREE.TubeGeometry(fairyWireCurve, 32, 0.005, 6, false),
+  new THREE.MeshStandardMaterial({ color: 0x453528, roughness: 0.65 }),
+);
+fairyGroup.add(fairyWire);
 
 // --- All Swappable 3D Slots ---
 const slots = {
@@ -548,176 +482,430 @@ function makeFabricBumpTex() {
 }
 const fabricBumpTex = makeFabricBumpTex();
 
+function clearSlotGroup(g: THREE.Group, keep?: Set<THREE.Object3D>) {
+  for (let i = g.children.length - 1; i >= 0; i--) {
+    const ch = g.children[i];
+    if (keep?.has(ch)) continue;
+    disposeObject3D(ch);
+    g.remove(ch);
+  }
+}
+
 function applySofaStyle(id: any, animate = true) {
+  const resolved = resolveDecorSelection("sofa", String(id || "none"), getCurrentApt()?.colors?.sofa);
+  const modelId = resolved?.modelId || String(id || "none");
+  const colorOpt = getSlotColor("sofa", modelId);
+
+  if (kit.altSofa) {
+    disposeObject3D(kit.altSofa);
+    slots.sofa.remove(kit.altSofa);
+    kit.altSofa = null;
+  }
+
+  if (modelId === "none") {
+    if (kit.sofa) kit.sofa.visible = false;
+    return;
+  }
+
+  if ((modelId === "sofa_cloud" || modelId === "sofa_retro60") && colorOpt) {
+    if (kit.sofa) kit.sofa.visible = false;
+    const alt = buildRoomSofa(modelId, colorOpt, isMobileGpu);
+    alt.position.set(-2.72, 0, -0.05);
+    alt.rotation.y = Math.PI / 2 - 0.14;
+    slots.sofa.add(alt);
+    kit.altSofa = alt;
+    if (animate) popAnim(alt);
+    return;
+  }
+
+  // Upgraded Classic Sofa (X5_Sofa.glb): 1:1 synced color + fabric bump + warm oak legs + draped plaid throw!
   if (!kit.sofa) return;
-  kit.sofa.visible = id !== "none";
-  if (id === "none") return;
-  const tint = ({ cream_plaid: 0xf4eee6, terracotta: 0xd98a73, sage_x5: 0xa3bf99, navy_scandi: 0x8ea3bd } as Record<string, number>)[id] || 0xf4eee6;
+  kit.sofa.visible = true;
+  const fabricHex = colorOpt?.color || "#ddd0bc";
+  const accentHex = colorOpt?.accent || "#588c54";
+  const woodHex = colorOpt?.wood || "#9e6d42";
+  const oakTex = ensureOakVeneerTex();
+
   kit.sofa.traverse((o: any) => {
-    const matName = (o as any).material?.name || "";
-    if ((o as any).isMesh && (o as any).material && /fabric/i.test(matName)) {
-      (o as any).material.color.setHex(tint);
-      (o as any).material.needsUpdate = true;
+    if (!o.isMesh || !o.material) return;
+    if (o.parent?.name === "ClassicSofaAddon") return;
+    const matName = o.material.name || "";
+    if (/fabric/i.test(matName)) {
+      o.material.color.set(fabricHex);
+      o.material.bumpMap = fabricBumpTex;
+      o.material.bumpScale = 0.022;
+      o.material.roughness = 0.92;
+      o.material.needsUpdate = true;
+    } else if (/oak/i.test(matName)) {
+      o.material.map = oakTex;
+      o.material.color.set(woodHex);
+      o.material.roughness = 0.50;
+      o.material.needsUpdate = true;
+    } else if (/pillowsage/i.test(matName)) {
+      o.material.color.set(accentHex);
+      o.material.bumpMap = fabricBumpTex;
+      o.material.bumpScale = 0.016;
+      o.material.roughness = 0.92;
+      o.material.needsUpdate = true;
+    } else if (/pillowcream/i.test(matName)) {
+      o.material.color.set("#f4ede0");
+      o.material.bumpMap = fabricBumpTex;
+      o.material.bumpScale = 0.015;
+      o.material.roughness = 0.92;
+      o.material.needsUpdate = true;
     }
   });
+
+  if (kit.sofaThrowAddon) {
+    disposeObject3D(kit.sofaThrowAddon);
+    kit.sofa.remove(kit.sofaThrowAddon);
+  }
+  const addon = buildClassicSofaThrowAddon(fabricHex, accentHex, isMobileGpu);
+  kit.sofa.add(addon);
+  kit.sofaThrowAddon = addon;
+
   if (animate) popAnim(kit.sofa);
 }
 
 function applyPouf(id: any, animate = true) {
-  if (!kit.poufs) return;
-  for (const [k, obj] of Object.entries(kit.poufs as Record<string, any>)) {
-    if (obj) obj.visible = k === id;
+  clearSlotGroup(slots.pouf);
+  kit.poufActive = null;
+  const resolved = resolveDecorSelection("pouf", String(id || "none"), getCurrentApt()?.colors?.pouf);
+  const modelId = resolved?.modelId || String(id || "none");
+  if (modelId === "none") return;
+  const colorOpt = getSlotColor("pouf", modelId) || { id: "default", name: "Базовый", color: "#ebe0ce" };
+  const kind = (["pouf_knit", "pouf_velvet", "pouf_beanbag", "armchair"].includes(modelId)
+    ? modelId
+    : "pouf_knit") as "pouf_knit" | "pouf_velvet" | "pouf_beanbag" | "armchair";
+  const obj = buildRoomPouf(kind, colorOpt, isMobileGpu);
+  if (kind === "armchair") {
+    obj.position.set(1.86, 0, 1.15);
+    obj.rotation.y = -Math.PI / 2 + 0.42;
+  } else {
+    obj.position.set(1.68, 0, 1.32);
+    obj.rotation.y = -0.52;
   }
-  if (animate && kit.poufs[id]) popAnim(kit.poufs[id]);
+  slots.pouf.add(obj);
+  kit.poufActive = obj;
+  if (animate) popAnim(obj);
 }
 
 function applyTV(id: any, animate = true) {
   if (!kit.tvs) return;
+  const resolved = resolveDecorSelection("tv", String(id || "none"), getCurrentApt()?.colors?.tv);
+  const modelId = resolved?.modelId || String(id || "none");
+  const colorOpt = getSlotColor("tv", modelId);
   for (const [k, obj] of Object.entries(kit.tvs as Record<string, any>)) {
-    if (obj) obj.visible = k === id;
-  }
-  if (animate && kit.tvs[id]) popAnim(kit.tvs[id]);
-}
-
-function applyChandelier(id: any, animate = true) {
-  if (!kit.chandeliers) return;
-  for (const [k, obj] of Object.entries(kit.chandeliers as Record<string, any>)) {
-    if (obj) obj.visible = k === id;
-  }
-  chandelierLight.intensity = id === "bulb" ? 1.2 : 2.1;
-  if (animate && kit.chandeliers[id]) popAnim(kit.chandeliers[id]);
-}
-
-function applyLamp(id: any, animate = true) {
-  if (!kit.lamps) return;
-  for (const [k, obj] of Object.entries(kit.lamps as Record<string, any>)) {
-    if (obj) obj.visible = k === id;
-  }
-  if (animate && kit.lamps[id]) popAnim(kit.lamps[id]);
-}
-
-function applyCurtains(id: any, animate = true) {
-  if (kit.curtainsLinen) {
-    const isDraped = id === "linen_cream" || id === "velvet_green" || id === "terracotta";
-    kit.curtainsLinen.visible = isDraped;
-    if (isDraped) {
-      const hex = ({ linen_cream: 0xf2ece1, velvet_green: 0x4e7c58, terracotta: 0xc2765d } as Record<string, number>)[id] || 0xf2ece1;
-      kit.curtainsLinen.traverse((o: any) => {
-        if ((o as any).isMesh && (o as any).material?.name === "Mat_CurtainLinen") {
-          (o as any).material.color.setHex(hex);
-          (o as any).material.needsUpdate = true;
+    if (!obj) continue;
+    obj.visible = k === modelId;
+    if (k === modelId && colorOpt) {
+      const screenTex = makeTvScreenTex(colorOpt.accent || "#2e9b3a", isMobileGpu);
+      obj.traverse((o: any) => {
+        if (!o.isMesh || !o.material) return;
+        const mn = o.material.name || "";
+        if (mn === "Dec_TVScreen") {
+          if (o.material.map && !o.material.map.userData?.__shared) o.material.map.dispose?.();
+          o.material.map = screenTex;
+          o.material.emissive = new THREE.Color("#ffffff");
+          o.material.emissiveMap = screenTex;
+          o.material.emissiveIntensity = 0.28;
+          o.material.color.setHex(0xffffff);
+          o.material.roughness = 0.24;
+          o.material.needsUpdate = true;
+        } else if (/wood|oak|console|walnut|cab/i.test(mn) || /stand|cab|leg|frame/i.test(o.name || "")) {
+          if (!/screen|glass|vinyl|metal|black/i.test(mn) && !/screen|vinyl/i.test(o.name || "")) {
+            o.material.color.set(colorOpt.color);
+            o.material.needsUpdate = true;
+          }
         }
       });
     }
-    if (animate && isDraped) popAnim(kit.curtainsLinen);
   }
-  if (kit.blinds) {
-    kit.blinds.visible = id === "blinds";
-    if (animate && id === "blinds") popAnim(kit.blinds);
-  }
+  if (animate && kit.tvs[modelId]) popAnim(kit.tvs[modelId]);
+}
+
+function applyChandelier(id: any, animate = true) {
+  clearSlotGroup(slots.chandelier);
+  kit.chandelierActive = null;
+  const resolved = resolveDecorSelection("chandelier", String(id || "bulb"), getCurrentApt()?.colors?.chandelier);
+  const modelId = (resolved?.modelId || "bulb") as "bulb" | "rattan" | "sputnik" | "ring_led";
+  const colorOpt = getSlotColor("chandelier", modelId);
+  const obj = buildRoomChandelier(modelId, colorOpt, isMobileGpu);
+  obj.position.set(0, roomH - 0.02, -0.35);
+  slots.chandelier.add(obj);
+  kit.chandelierActive = obj;
+  chandelierLight.intensity = modelId === "bulb" ? 1.45 : 2.05;
+  if (animate) popAnim(obj);
+}
+
+function applyLamp(id: any, animate = true) {
+  clearSlotGroup(slots.lamp);
+  kit.lampActive = null;
+  const resolved = resolveDecorSelection("lamp", String(id || "none"), getCurrentApt()?.colors?.lamp);
+  const modelId = resolved?.modelId || String(id || "none");
+  if (modelId === "none") return;
+  const colorOpt = getSlotColor("lamp", modelId) || { id: "linen_cream", name: "Кремовый лён", color: "#f6ead4", accent: "#2e9b3a", wood: "#b68452" };
+  const kind = (["classic", "tripod", "arc", "lamp_mushroom"].includes(modelId)
+    ? modelId
+    : "classic") as "classic" | "tripod" | "arc" | "lamp_mushroom";
+  const obj = buildRoomFloorLamp(kind, colorOpt, isMobileGpu);
+  obj.position.set(-3.26, 0, -2.06);
+  obj.rotation.y = 0.52;
+  slots.lamp.add(obj);
+  kit.lampActive = obj;
+  if (animate) popAnim(obj);
+}
+
+function applyCurtains(id: any, animate = true) {
+  clearSlotGroup(slots.curtains);
+  kit.curtainsActive = null;
+  const resolved = resolveDecorSelection("curtains", String(id || "none"), getCurrentApt()?.colors?.curtains);
+  const modelId = resolved?.modelId || String(id || "none");
+  if (modelId === "none") return;
+  const colorOpt = getSlotColor("curtains", modelId) || { id: "linen_cream", name: "Кремовый лён", color: "#efe6d6", accent: "#7a9c74" };
+  const kind = (["linen_cream", "curtains_roman", "blinds"].includes(modelId)
+    ? modelId
+    : "linen_cream") as "linen_cream" | "curtains_roman" | "blinds";
+  const obj = buildRoomCurtains(kind, colorOpt, roomD, isMobileGpu);
+  slots.curtains.add(obj);
+  kit.curtainsActive = obj;
+  if (animate) popAnim(obj);
 }
 
 function applyRug(id: any, animate = true) {
-  while (slots.rug.children.length) {
-    const old = slots.rug.children[0];
-    old.traverse((o: any) => { if ((o as any).isMesh) { o.geometry?.dispose?.(); (o as any).material?.map?.dispose?.(); (o as any).material?.dispose?.(); } });
-    slots.rug.remove(old);
-  }
-  if (id === "none") return;
-  const tex = makeRugTex(id);
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96 });
-  const g = new THREE.Group();
-  const mesh = id === "jute_round"
-    ? new THREE.Mesh(new THREE.CylinderGeometry(1.78, 1.78, 0.03, 44), mat)
-    : new THREE.Mesh(new RoundedBoxGeometry(3.8, 0.03, 2.65, 2, 0.01), mat);
-  (mesh as any).receiveShadow = true;
-  g.add(mesh);
-  g.position.set(0, 0.015, 0.18);
+  clearSlotGroup(slots.rug);
+  const resolved = resolveDecorSelection("rug", String(id || "none"), getCurrentApt()?.colors?.rug);
+  const modelId = resolved?.modelId || String(id || "none");
+  if (modelId === "none") return;
+  const colorOpt = getSlotColor("rug", modelId);
+  const g = buildRoomRug(modelId, colorOpt, isMobileGpu);
   slots.rug.add(g);
   if (animate) popAnim(g);
 }
 
 function applyTable(id: any, animate = true) {
-  if (!kit.tableWrap) return;
-  kit.tableWrap.visible = id !== "none";
-  if (id === "none") return;
-  kit.tableTea.visible = (id === "tea_pie");
-  kit.tableFruits.visible = (id === "fruit_basket");
-  kit.tableCandle.visible = (id === "books_candle");
-  if (animate) popAnim(kit.tableWrap);
+  clearSlotGroup(slots.table);
+  kit.tableActive = null;
+  const resolved = resolveDecorSelection("table", String(id || "none"), getCurrentApt()?.colors?.table);
+  const modelId = resolved?.modelId || String(id || "none");
+  if (modelId === "none") return;
+  const colorOpt = getSlotColor("table", modelId) || { id: "honey_oak", name: "Медовый дуб", color: "#c48e57", accent: "#2e9b3a" };
+  const kind = (["tea_pie", "fruit_basket", "books_candle", "table_chabudai"].includes(modelId)
+    ? modelId
+    : "tea_pie") as "tea_pie" | "fruit_basket" | "books_candle" | "table_chabudai";
+  const obj = buildRoomCoffeeTable(kind, colorOpt, isMobileGpu);
+  obj.position.set(-1.26, 0, 1.02);
+  obj.rotation.y = 0.22;
+  slots.table.add(obj);
+  kit.tableActive = obj;
+  if (animate) popAnim(obj);
 }
 
 function applyShelf(id: any, animate = true) {
   if (!kit.shelfWrap) return;
-  kit.shelfWrap.visible = id !== "none";
-  if (id === "none") return;
-  if (kit.shelfBooks) kit.shelfBooks.visible = (id === "bookshelf");
-  if (kit.shelfDresser) kit.shelfDresser.visible = (id === "dresser");
-  if (kit.shelfWardrobe) kit.shelfWardrobe.visible = (id === "wardrobe_rack");
+  const resolved = resolveDecorSelection("shelf", String(id || "none"), getCurrentApt()?.colors?.shelf);
+  const modelId = resolved?.modelId || String(id || "none");
+  kit.shelfWrap.visible = modelId !== "none";
+  if (modelId === "none") return;
+  if (kit.shelfBooks) kit.shelfBooks.visible = modelId === "bookshelf";
+  if (kit.shelfDresser) kit.shelfDresser.visible = modelId === "dresser";
+  if (kit.shelfWardrobe) kit.shelfWardrobe.visible = modelId === "wardrobe_rack";
+
+  const colorOpt = getSlotColor("shelf", modelId);
+  const activeObj = modelId === "bookshelf" ? kit.shelfBooks : modelId === "dresser" ? kit.shelfDresser : kit.shelfWardrobe;
+  if (activeObj && colorOpt) {
+    const oakTex = ensureOakVeneerTex();
+    activeObj.traverse((o: any) => {
+      if (!o.isMesh || !o.material) return;
+      if (o.parent?.name === "BookshelfEnrichAddon") return;
+      const mn = o.material.name || "";
+      if (mn === "Shelf_Oak" || mn === "Mat_Oak" || mn === "Mat_DarkOak") {
+        o.material.map = oakTex;
+        o.material.color.set(colorOpt.color);
+        o.material.roughness = 0.48;
+        o.material.needsUpdate = true;
+      } else if (mn === "Shelf_Back") {
+        o.material.color.set(colorOpt.accent || "#e3d5be");
+        o.material.roughness = 0.85;
+        o.material.needsUpdate = true;
+      }
+    });
+  }
   if (animate) popAnim(kit.shelfWrap);
 }
 
 function applyDecor(id: any, animate = true) {
-  if (kit.plantMonstera) kit.plantMonstera.visible = (id === "gallery_monstera");
-  if (kit.plantFicus) kit.plantFicus.visible = (id === "clock_ficus");
-  if (kit.basket) kit.basket.visible = (id === "shelf_basket");
+  const resolved = resolveDecorSelection("decor", String(id || "none"), getCurrentApt()?.colors?.decor);
+  const modelId = resolved?.modelId || String(id || "none");
+  const colorOpt = getSlotColor("decor", modelId);
 
-  while (wallDecorGroup.children.length) {
-    const old = wallDecorGroup.children[0];
-    old.traverse((o: any) => { if ((o as any).isMesh) { o.geometry?.dispose?.(); if ((o as any).material !== darkOakMat && (o as any).material !== oakMat && (o as any).material !== moldingMat) { (o as any).material?.map?.dispose?.(); (o as any).material?.dispose?.(); } } });
-    wallDecorGroup.remove(old);
+  if (kit.plantMonstera) kit.plantMonstera.visible = modelId === "gallery_monstera";
+  if (kit.plantFicus) kit.plantFicus.visible = modelId === "clock_ficus";
+  if (kit.basket) kit.basket.visible = modelId === "shelf_basket";
+
+  // Tint pot / basket accent cleanly with chosen free palette
+  const floorProp = modelId === "gallery_monstera" ? kit.plantMonstera : modelId === "clock_ficus" ? kit.plantFicus : kit.basket;
+  if (floorProp && colorOpt) {
+    let leafIdx = 0;
+    const leafTones = [0x3d8b44, 0x4c9e52, 0x327538];
+    floorProp.traverse((o: any) => {
+      if (!o.isMesh || !o.material) return;
+      const mn = (o.material.name || "").toLowerCase();
+      const on = (o.name || "").toLowerCase();
+      if (/pot|planter|ceramic|vase/.test(mn) || /pot|planter/.test(on)) {
+        o.material.color.set(colorOpt.color);
+        o.material.needsUpdate = true;
+      } else if (/blanket|plaid|throw/.test(mn) || /blanket|plaid/.test(on)) {
+        o.material.color.set(colorOpt.color);
+        o.material.needsUpdate = true;
+      } else if (/leaf|foliage|plant|green/.test(mn) || /leaf/.test(on)) {
+        o.material.color.setHex(leafTones[leafIdx++ % leafTones.length]);
+        o.material.needsUpdate = true;
+      }
+    });
   }
-  if (id === "none") return;
+
+  clearSlotGroup(wallDecorGroup);
+  if (modelId === "none") return;
+
+  // Bug (в) FIX: Mount all wall decor on the VISIBLE back wall left of the window (z = -roomD/2 + 0.11, facing +Z)!
   const g = new THREE.Group();
-  if (id === "gallery_monstera") {
-    const frameMat = new THREE.MeshStandardMaterial({ map: ensureOakVeneerTex(), color: 0xb88f68, roughness: 0.45 });
-    const matBoard = new THREE.MeshStandardMaterial({ color: 0xf7f1e5, roughness: 0.85 });
-    const artMaps = [ensureWindowTex("sunset"), ensureWindowTex("day"), ensureWindowTex("night")];
-    [[-4.08, 2.38, -0.96, 0.78, 0.62], [-4.08, 2.52, 0.04, 0.58, 0.52], [-4.08, 1.82, 0.04, 0.64, 0.52]].forEach(([x, y, z, h, w], idx) => {
-      const t = 0.048, d = 0.055;
-      for (const [bh, bw, dy, dz] of [[t, w, h / 2 - t / 2, 0], [t, w, -h / 2 + t / 2, 0], [h, t, 0, w / 2 - t / 2], [h, t, 0, -w / 2 + t / 2]]) {
-        const bar = new THREE.Mesh(new RoundedBoxGeometry(d, bh, bw, 2, 0.008), frameMat);
-        bar.position.set(x, y + dy, z + dz);
+  const wz = -roomD / 2 + 0.11;
+  const pal: [string, string, string] = [
+    colorOpt?.color || "#2e9b3a",
+    colorOpt?.accent || "#cf7a5b",
+    "#e6b54a",
+  ];
+  const frameWoodCol = colorOpt?.wood || "#c49462";
+
+  if (modelId === "gallery_monstera") {
+    const frameMat = new THREE.MeshStandardMaterial({ map: ensureOakVeneerTex(), color: frameWoodCol, roughness: 0.45 });
+    const matBoard = new THREE.MeshStandardMaterial({ color: 0xf9f4ea, roughness: 0.86 });
+    const frames: Array<[number, number, number, number]> = [
+      [-3.18, 2.58, 0.56, 0.72],
+      [-2.48, 2.74, 0.48, 0.52],
+      [-2.48, 2.12, 0.48, 0.52],
+    ];
+    frames.forEach(([x, y, w, h], idx) => {
+      const t = 0.042, d = 0.045;
+      for (const [bw, bh, dx, dy] of [
+        [w, t, 0, h / 2 - t / 2],
+        [w, t, 0, -h / 2 + t / 2],
+        [t, h, -w / 2 + t / 2, 0],
+        [t, h, w / 2 - t / 2, 0],
+      ] as const) {
+        const bar = new THREE.Mesh(new RoundedBoxGeometry(bw, bh, d, 2, 0.008), frameMat);
+        bar.position.set(x + dx, y + dy, wz);
         (bar as any).castShadow = true;
         g.add(bar);
       }
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.016, h - t * 1.6, w - t * 1.6), matBoard);
-      back.position.set(x - 0.01, y, z);
-      const art = new THREE.Mesh(new THREE.PlaneGeometry(w - t * 3.4, h - t * 3.4), new THREE.MeshStandardMaterial({ map: artMaps[idx], roughness: 0.22 }));
-      art.rotation.y = Math.PI / 2;
-      art.position.set(x + 0.002, y, z);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w - t * 1.4, h - t * 1.4, 0.014), matBoard);
+      back.position.set(x, y, wz - 0.008);
+      const art = new THREE.Mesh(
+        new THREE.PlaneGeometry(w - t * 3.1, h - t * 3.1),
+        new THREE.MeshStandardMaterial({ map: makeGalleryArtTex(idx, pal), roughness: 0.32 }),
+      );
+      art.position.set(x, y, wz + 0.004);
       g.add(back, art);
     });
-  } else if (id === "clock_ficus") {
-    const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 26), darkOakMat);
-    cb.position.set(-4.08, 2.28, -0.35); cb.rotation.z = Math.PI / 2; (cb as any).castShadow = true;
-    const cf = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.07, 26), moldingMat);
-    cf.position.set(-4.06, 2.28, -0.35); cf.rotation.z = Math.PI / 2;
-    const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.20, 0.03), darkOakMat); h1.position.set(-4.02, 2.36, -0.35);
-    const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.16), darkOakMat); h2.position.set(-4.02, 2.28, -0.28);
-    g.add(cb, cf, h1, h2);
+  } else if (modelId === "clock_ficus") {
+    const rimMat = new THREE.MeshStandardMaterial({ color: colorOpt?.color || "#d4ae5c", metalness: 0.78, roughness: 0.26 });
+    const faceMat = new THREE.MeshStandardMaterial({ map: makeClockFaceTex(pal[1]), roughness: 0.42 });
+    const handMat = new THREE.MeshStandardMaterial({ color: 0x3b3128, roughness: 0.45 });
+    const cx = -2.84, cy = 2.58;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.026, 12, 32), rimMat);
+    rim.position.set(cx, cy, wz + 0.02);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.045, 28), rimMat);
+    body.rotation.x = Math.PI / 2;
+    body.position.set(cx, cy, wz + 0.005);
+    (body as any).castShadow = true;
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.295, 28), faceMat);
+    dial.position.set(cx, cy, wz + 0.032);
+    const hHour = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.14, 0.012), handMat);
+    hHour.position.set(cx + 0.03, cy + 0.045, wz + 0.042);
+    hHour.rotation.z = -0.55;
+    const hMin = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.21, 0.012), handMat);
+    hMin.position.set(cx - 0.02, cy + 0.075, wz + 0.048);
+    hMin.rotation.z = 0.22;
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), rimMat);
+    pin.position.set(cx, cy, wz + 0.052);
+    g.add(body, rim, dial, hHour, hMin, pin);
   } else {
-    const sh = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.06, 1.55, 2, 0.015), oakMat);
-    sh.position.set(-4.00, 2.25, -0.35); (sh as any).castShadow = true;
+    // Stocked Floating Oak Wall Shelf (3 mini books + glowing candle + ceramic trailing pot)
+    const shelfMat = new THREE.MeshStandardMaterial({ map: ensureOakVeneerTex(), color: frameWoodCol, roughness: 0.48 });
+    const sx = -2.84, sy = 2.42;
+    const sh = new THREE.Mesh(new RoundedBoxGeometry(1.16, 0.055, 0.24, 2, 0.012), shelfMat);
+    sh.position.set(sx, sy, wz + 0.10);
+    (sh as any).castShadow = true;
     g.add(sh);
+    // 2 wooden under-brackets
+    for (const dx of [-0.42, 0.42]) {
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.10, 0.16), shelfMat);
+      br.position.set(sx + dx, sy - 0.07, wz + 0.08);
+      g.add(br);
+    }
+    // 4 colorful mini books
+    const bCols = [pal[0], pal[1], "#e6b54a", "#5c8096"];
+    bCols.forEach((col, i) => {
+      const bh = 0.20 + (i % 2) * 0.045;
+      const b = new THREE.Mesh(
+        new RoundedBoxGeometry(0.042, bh, 0.14, 2, 0.005),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 }),
+      );
+      b.position.set(sx - 0.40 + i * 0.052, sy + 0.028 + bh / 2, wz + 0.09);
+      b.rotation.z = i === 3 ? -0.18 : 0;
+      g.add(b);
+    });
+    // Scented candle with soft flame
+    const candle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.042, 0.10, 14),
+      new THREE.MeshStandardMaterial({ color: 0xf7efe0, emissive: 0xffb85c, emissiveIntensity: 0.25, roughness: 0.45 }),
+    );
+    candle.position.set(sx + 0.04, sy + 0.078, wz + 0.11);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.036, 8), new THREE.MeshBasicMaterial({ color: 0xffe49e }));
+    flame.position.set(sx + 0.04, sy + 0.142, wz + 0.11);
+    // Mini terracotta pot + cascading green leaves
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.052, 0.11, 14),
+      new THREE.MeshStandardMaterial({ color: pal[1], roughness: 0.6 }),
+    );
+    pot.position.set(sx + 0.36, sy + 0.082, wz + 0.10);
+    const lMat = new THREE.MeshStandardMaterial({ color: 0x3f8f47, roughness: 0.48 });
+    for (let i = 0; i < 6; i++) {
+      const lf = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), lMat);
+      lf.scale.set(1.2, 0.26, 0.8);
+      lf.position.set(sx + 0.36 + Math.sin(i * 1.4) * 0.07, sy + 0.14 - i * 0.032, wz + 0.14 + (i % 2) * 0.03);
+      g.add(lf);
+    }
+    g.add(candle, flame, pot);
   }
+
   wallDecorGroup.add(g);
-  if (animate && kit.plantMonstera) {
-    popAnim(id === "gallery_monstera" ? kit.plantMonstera : (id === "clock_ficus" ? kit.plantFicus : kit.basket));
+  if (animate && floorProp) {
+    popAnim(floorProp);
   }
 }
 
 function applyWall(id: any) {
+  const colorOpt = getSlotColor("wall", String(id || "cream"));
+  const maps = makeRoomWallMaps(String(id || "cream"), colorOpt, isMobileGpu);
   wallMat.map?.dispose?.();
-  wallMat.map = makeWallTex(id);
+  wallMat.bumpMap?.dispose?.();
+  wallMat.map = maps.map;
+  wallMat.bumpMap = maps.bumpMap ?? null;
   wallMat.needsUpdate = true;
   const isRaw = id === "whitebox_plaster";
   trimGroup.visible = !isRaw;
+  windowSillProps.visible = !isRaw;
 }
 function applyFloor(id: any) {
+  const colorOpt = getSlotColor("floor", String(id || "oak"));
+  const maps = makeRoomFloorMaps(String(id || "oak"), colorOpt, isMobileGpu);
   floorMat.map?.dispose?.();
-  floorMat.map = makeFloorTex(id);
-  floorMat.roughness = id === "concrete_whitebox" ? 0.90 : id === "terrazzo" ? 0.32 : 0.56;
+  floorMat.bumpMap?.dispose?.();
+  floorMat.map = maps.map;
+  floorMat.bumpMap = maps.bumpMap ?? null;
+  floorMat.roughness = id === "concrete_whitebox" ? 0.90 : id === "terrazzo" ? 0.34 : 0.56;
   floorMat.needsUpdate = true;
 }
 
@@ -752,6 +940,10 @@ function setTimeBlend(dayW: any, sunsetW: any, nightW: any) {
   const isRawWhitebox = appState.x5?.activeApartment === "whitebox_jk" && cfg.wall === "whitebox_plaster";
   fairyGroup.visible = !isRawWhitebox && (sunsetW + nightW) > 0.12;
   fairyGlow.intensity = fairyGroup.visible ? warmFactor * 1.15 : 0;
+  windowSillProps.visible = !isRawWhitebox;
+  sunGoboMesh.visible = (dayW + sunsetW) > 0.08;
+  sunGoboMat.opacity = 0.15 * dayW + 0.22 * sunsetW;
+  sunGoboMat.color.setHex(sunsetW > dayW ? 0xffcb80 : 0xfff3c8);
 }
 
 function smoothstep01(t: any) {
@@ -851,6 +1043,30 @@ function applyWhiteboxStage() {
   kit.whiteboxProps.visible = isWb && placedCount < 2;
 }
 
+function applySingleSlotDecor(slot: string, animate = true) {
+  const cfg = getCfg();
+  switch (slot) {
+    case "wall": applyWall(cfg.wall || "cream"); break;
+    case "floor": applyFloor(cfg.floor || "oak"); break;
+    case "sofa": applySofaStyle(cfg.sofa || "none", animate); break;
+    case "pouf": applyPouf(cfg.pouf || "none", animate); break;
+    case "tv": applyTV(cfg.tv || "none", animate); break;
+    case "chandelier": applyChandelier(cfg.chandelier || "bulb", animate); break;
+    case "lamp": applyLamp(cfg.lamp || "none", animate); break;
+    case "curtains": applyCurtains(cfg.curtains || "none", animate); break;
+    case "rug": applyRug(cfg.rug || "none", animate); break;
+    case "table": applyTable(cfg.table || "none", animate); break;
+    case "shelf": applyShelf(cfg.shelf || "none", animate); break;
+    case "decor": applyDecor(cfg.decor || "none", animate); break;
+    case "lighting": applyLighting(cfg.lighting || "auto"); break;
+    default: applyAllApartmentDecor(animate); return;
+  }
+  applyWhiteboxStage();
+  if (slot === "lamp" || slot === "wall") {
+    applyLighting(cfg.lighting || "auto");
+  }
+}
+
 function applyAllApartmentDecor(animate = false) {
   const cfg = getCfg();
   applyWall(cfg.wall || "cream");
@@ -924,78 +1140,6 @@ function syncHolidayTableUI() {
   }
 }
 
-function createProceduralCurtains(): THREE.Group {
-  const g = new THREE.Group();
-  const rodMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.45, metalness: 0.35 });
-  const fabricMat = new THREE.MeshStandardMaterial({
-    name: "Mat_CurtainLinen",
-    color: 0xf2ece1,
-    bumpMap: fabricBumpTex,
-    bumpScale: 0.014,
-    roughness: 0.9,
-  });
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 3.55, 12), rodMat);
-  rod.rotation.z = Math.PI / 2;
-  rod.position.set(0, 3.38, 0);
-  g.add(rod);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const panel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.75, 12), fabricMat);
-      panel.position.set(side * (1.36 + i * 0.15), 2.0, 0.02 + (i % 2) * 0.03);
-      panel.scale.set(0.9, 1, 0.52);
-      panel.castShadow = true;
-      panel.receiveShadow = true;
-      g.add(panel);
-    }
-  }
-  g.position.set(0, 0, -roomD / 2 + 0.24);
-  return g;
-}
-
-function createProceduralBulbChandelier(): THREE.Group {
-  const chWrap = new THREE.Group();
-  chWrap.position.set(0, roomH - 0.10, -0.35);
-  const cordMat = new THREE.MeshStandardMaterial({ color: 0x2c2b29, roughness: 0.7 });
-  const bulbMatLocal = new THREE.MeshStandardMaterial({
-    color: 0xfff8dc,
-    emissive: 0xffd27a,
-    emissiveIntensity: 1.5,
-    roughness: 0.2,
-  });
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.56, 8), cordMat);
-  cord.position.set(0, -0.28, 0);
-  const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.08, 12), cordMat);
-  socket.position.set(0, -0.58, 0);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), bulbMatLocal);
-  glass.position.set(0, -0.68, 0);
-  chWrap.add(cord, socket, glass);
-  return chWrap;
-}
-
-function createProceduralClassicLamp(): THREE.Group {
-  const lamp = new THREE.Group();
-  lamp.position.set(-3.15, 0, -2.05);
-  lamp.rotation.y = 0.55;
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8d633d, roughness: 0.55 });
-  const shadeMat = new THREE.MeshStandardMaterial({
-    color: 0xf6ebd4,
-    emissive: 0xffcf88,
-    emissiveIntensity: 0.35,
-    roughness: 0.85,
-    side: THREE.DoubleSide,
-  });
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.23, 0.04, 18), woodMat);
-  base.position.y = 0.02;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 1.52, 12), woodMat);
-  stem.position.y = 0.78;
-  stem.castShadow = true;
-  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.30, 0.36, 18, 1, true), shadeMat);
-  shade.position.y = 1.66;
-  shade.castShadow = true;
-  lamp.add(base, stem, shade);
-  return lamp;
-}
-
 let roomKitPromise: Promise<void> | null = null;
 let decorPackPromise: Promise<void> | null = null;
 let holidayTablePromise: Promise<void> | null = null;
@@ -1009,14 +1153,25 @@ function ensureRoomKitLoaded(): Promise<void> {
       const root = kitGltf?.scene || null;
       if (!root) return;
       const oakTex = ensureOakVeneerTex();
+      const warmMirrorMat = new THREE.MeshStandardMaterial({
+        map: getWarmMirrorTex(),
+        roughness: 0.14,
+        metalness: 0.22,
+        envMapIntensity: 0.35,
+      });
       root.traverse((o: any) => {
         if ((o as any).isMesh) {
           (o as any).castShadow = true; (o as any).receiveShadow = true;
           const mn = (o as any).material?.name || "";
+          // P0.1 FIX: Replace gray RoomEnvironment debug mirror on dresser with warm gradient reflection!
+          if (mn === "Mat_Mirror" || /mirror/i.test(o.name || "")) {
+            (o as any).material = warmMirrorMat;
+            return;
+          }
           if (mn === "Mat_Oak" || mn === "Mat_DarkOak") {
             (o as any).material.map = oakTex;
             (o as any).material.color.setHex(mn === "Mat_DarkOak" ? 0xa3856b : 0xe3cbb0);
-            (o as any).material.roughness = 0.52; (o as any).material.needsUpdate = true;
+            (o as any).material.roughness = 0.50; (o as any).material.needsUpdate = true;
           }
           if (mn === "Mat_Armchair" || mn === "Mat_CurtainLinen") {
             (o as any).material.bumpMap = fabricBumpTex; (o as any).material.bumpScale = 0.018;
@@ -1024,32 +1179,6 @@ function ensureRoomKitLoaded(): Promise<void> {
           }
         }
       });
-
-      const curtains = root.getObjectByName("Kit_Curtains");
-      if (curtains) {
-        if (kit.curtainsLinen) slots.curtains.remove(kit.curtainsLinen);
-        curtains.position.set(0, 0, -roomD / 2 + 0.24);
-        slots.curtains.add(curtains);
-        kit.curtainsLinen = curtains;
-      }
-
-      const chair = root.getObjectByName("Kit_Armchair");
-      if (chair) {
-        chair.position.set(1.88, 0, 1.15);
-        chair.rotation.y = -Math.PI / 2 + 0.42;
-        slots.pouf.add(chair);
-        kit.poufs = { ...(kit.poufs || {}), armchair: chair };
-      }
-
-      const tableWrap = new THREE.Group();
-      tableWrap.position.set(-1.26, 0, 1.02);
-      const tBase = root.getObjectByName("Kit_TableBase");
-      const tTea = root.getObjectByName("Kit_Table_TeaPie");
-      const tFruits = root.getObjectByName("Kit_Table_Fruits");
-      const tCandle = root.getObjectByName("Kit_Table_Candle");
-      [tBase, tTea, tFruits, tCandle].forEach((o) => { if (o) tableWrap.add(o); });
-      slots.table.add(tableWrap);
-      kit.tableWrap = tableWrap; kit.tableTea = tTea; kit.tableFruits = tFruits; kit.tableCandle = tCandle;
 
       if (kit.shelfWrap) {
         const sDresser = root.getObjectByName("Kit_Shelf_Dresser");
@@ -1060,13 +1189,21 @@ function ensureRoomKitLoaded(): Promise<void> {
         kit.shelfWardrobe = sWardrobe;
       }
 
+      // Bug (б) FIX: Place plants & blanket basket cleanly on back-left between lamp and left curtain,
+      // completely clear of both the holiday table (right-center) and bookshelf (back-right)!
       const pMon = root.getObjectByName("Kit_Plant_Monstera");
       const pFic = root.getObjectByName("Kit_Plant_Ficus");
       const bsk = root.getObjectByName("Kit_Basket_Blankets");
-      [pMon, pFic, bsk].forEach((obj) => { if (obj) { obj.position.set(1.54, 0, -1.96); slots.decor.add(obj); } });
+      [pMon, pFic, bsk].forEach((obj) => {
+        if (obj) {
+          obj.position.set(-2.22, 0, -2.36);
+          slots.decor.add(obj);
+        }
+      });
       kit.plantMonstera = pMon; kit.plantFicus = pFic; kit.basket = bsk;
 
-      applyAllApartmentDecor(false);
+      applySingleSlotDecor("shelf", false);
+      applySingleSlotDecor("decor", false);
     } catch (err) {
       console.error("RoomKit GLB load error", err);
     }
@@ -1082,14 +1219,6 @@ function ensureDecorPackLoaded(): Promise<void> {
       const dRoot = decorGltf?.scene || null;
       if (!dRoot) return;
       dRoot.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
-      const blinds = dRoot.getObjectByName("Kit_Curtains_Blinds");
-      if (blinds) { blinds.position.set(0, 0, -roomD / 2 + 0.16); slots.curtains.add(blinds); kit.blinds = blinds; }
-
-      kit.poufs = kit.poufs || {};
-      for (const [key, nm] of [["pouf_knit", "Kit_Pouf_Knit"], ["pouf_velvet", "Kit_Pouf_Velvet"], ["pouf_beanbag", "Kit_Pouf_Beanbag"]]) {
-        const obj = dRoot.getObjectByName(nm);
-        if (obj) { obj.position.set(1.62, 0, 1.38); obj.rotation.y = -0.5; slots.pouf.add(obj); kit.poufs[key] = obj; }
-      }
 
       kit.tvs = {};
       for (const [key, nm] of [["tv_modern", "Kit_TV_Modern"], ["tv_easel", "Kit_TV_Easel"], ["tv_retro", "Kit_TV_Retro"]]) {
@@ -1102,42 +1231,19 @@ function ensureDecorPackLoaded(): Promise<void> {
             obj.position.set(3.64, 0, -0.18);
             obj.rotation.y = -Math.PI / 2;
           }
+          if (key === "tv_retro") {
+            kit.tvVinyl = obj.getObjectByName("TVR_Vinyl") || null;
+          }
           slots.tv.add(obj);
           kit.tvs[key] = obj;
-        }
-      }
-
-      kit.chandeliers = kit.chandeliers || {};
-      for (const [key, nm] of [["bulb", "Kit_Chandelier_Bulb"], ["sputnik", "Kit_Chandelier_Sputnik"], ["rattan", "Kit_Chandelier_Rattan"], ["ring_led", "Kit_Chandelier_Ring"]]) {
-        const obj = dRoot.getObjectByName(nm);
-        if (obj) {
-          if (kit.chandeliers[key]) slots.chandelier.remove(kit.chandeliers[key]);
-          const chWrap = new THREE.Group();
-          chWrap.position.set(0, roomH - 0.10, -0.35);
-          obj.position.set(0, 0, 0);
-          obj.scale.setScalar(1.06);
-          chWrap.add(obj);
-          slots.chandelier.add(chWrap);
-          kit.chandeliers[key] = chWrap;
-        }
-      }
-
-      kit.lamps = kit.lamps || {};
-      for (const [key, nm] of [["classic", "Kit_Lamp_Classic"], ["arc", "Kit_Lamp_Arc"], ["tripod", "Kit_Lamp_Tripod"]]) {
-        const obj = dRoot.getObjectByName(nm);
-        if (obj) {
-          if (kit.lamps[key]) slots.lamp.remove(kit.lamps[key]);
-          obj.position.set(-3.15, 0, -2.05);
-          obj.rotation.y = 0.55;
-          slots.lamp.add(obj);
-          kit.lamps[key] = obj;
         }
       }
 
       const wbProps = dRoot.getObjectByName("Kit_Whitebox_Stage");
       if (wbProps) { wbProps.position.set(-2.25, 0, -1.65); slots.whitebox.add(wbProps); kit.whiteboxProps = wbProps; }
 
-      applyAllApartmentDecor(false);
+      applySingleSlotDecor("tv", false);
+      applyWhiteboxStage();
     } catch (err) {
       console.error("DecorPack GLB load error", err);
     }
@@ -1152,14 +1258,26 @@ function ensureHolidayTableLoaded(): Promise<void> {
     .then((htGltf) => {
       const htRoot = htGltf?.scene;
       if (!htRoot) return;
-      htRoot.position.set(1.36, 0, -0.35);
+      // Cleanly spaced right-center position clear of plants (now back-left) and bookshelf
+      htRoot.position.set(1.16, 0, -0.56);
       htRoot.rotation.y = -0.22;
+      htRoot.scale.setScalar(0.94);
       const dishes: any[] = [];
       let garland: any = null;
       htRoot.traverse((o: any) => {
         if (o.isMesh) {
           o.castShadow = true;
           o.receiveShadow = true;
+          const mn = o.material?.name || "";
+          if (mn === "HT_Tablecloth" || /cloth/i.test(o.name || "")) {
+            o.material.bumpMap = fabricBumpTex;
+            o.material.bumpScale = 0.015;
+            o.material.roughness = 0.92;
+            o.material.needsUpdate = true;
+          } else if (mn === "HT_Plate" || /plate/i.test(o.name || "")) {
+            o.material.roughness = 0.22;
+            o.material.needsUpdate = true;
+          }
         }
         if (/^Holiday_Dish_[1-6]$/.test(o.name || "")) {
           const idx = Number(o.name.split("_").pop()) - 1;
@@ -1180,35 +1298,17 @@ function ensureHolidayTableLoaded(): Promise<void> {
 function maybeHydrateDeferredDecorPacks() {
   const cfg = getCfg();
   const needsRoomKit =
-    cfg.pouf === "armchair" ||
-    (cfg.table && cfg.table !== "none") ||
     cfg.shelf === "dresser" ||
     cfg.shelf === "wardrobe_rack" ||
     (cfg.decor && cfg.decor !== "none");
   const needsDecorPack =
     appState.x5?.activeApartment === "whitebox_jk" ||
-    (cfg.pouf && cfg.pouf !== "none" && cfg.pouf !== "armchair") ||
-    (cfg.tv && cfg.tv !== "none") ||
-    cfg.curtains === "blinds" ||
-    (cfg.chandelier && cfg.chandelier !== "bulb" && cfg.chandelier !== "none") ||
-    (cfg.lamp && cfg.lamp !== "classic" && cfg.lamp !== "none");
+    (cfg.tv && cfg.tv !== "none");
   if (needsRoomKit) void ensureRoomKitLoaded();
   if (needsDecorPack) void ensureDecorPackLoaded();
 }
 
-// Mount lightweight procedural defaults immediately; heavy Room_Kit (+Draco), Decor_Pack and Holiday_Table load on demand
-const fallbackCurtains = createProceduralCurtains();
-slots.curtains.add(fallbackCurtains);
-kit.curtainsLinen = fallbackCurtains;
-
-const fallbackBulb = createProceduralBulbChandelier();
-slots.chandelier.add(fallbackBulb);
-kit.chandeliers = { bulb: fallbackBulb };
-
-const fallbackLamp = createProceduralClassicLamp();
-slots.lamp.add(fallbackLamp);
-kit.lamps = { classic: fallbackLamp };
-kit.poufs = {};
+// Procedural hero furniture (curtains, chandelier, lamp, pouf, table, rug) builds instantly on applyAllApartmentDecor!
 kit.tvs = {};
 
 const shelfWrap = new THREE.Group();
@@ -1232,7 +1332,7 @@ Promise.allSettled([
   const refSofa = sofaGltf?.scene || null;
   if (refSofa) {
     refSofa.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
-    refSofa.position.set(-2.72, 0, -0.10);
+    refSofa.position.set(-2.72, 0, -0.05);
     refSofa.rotation.y = Math.PI / 2 - 0.14;
     slots.sofa.add(refSofa);
     kit.sofa = refSofa;
@@ -1240,6 +1340,7 @@ Promise.allSettled([
 
   const refShelf = shelfGltf?.scene || null;
   if (refShelf) {
+    const oakTex = ensureOakVeneerTex();
     refShelf.traverse((o: any) => {
       if ((o as any).isMesh) {
         (o as any).castShadow = false;
@@ -1250,9 +1351,20 @@ Promise.allSettled([
             m.transmission = 0;
             m.needsUpdate = true;
           }
+          if (m && m.name === "Shelf_Back") {
+            m.color.set("#e3d5be");
+            m.roughness = 0.85;
+            m.needsUpdate = true;
+          } else if (m && m.name === "Shelf_Oak") {
+            m.map = oakTex;
+            m.roughness = 0.48;
+            m.needsUpdate = true;
+          }
         }
       }
     });
+    // P0.2 FIX: Enrich 70%-empty bookshelf with 20 varied books, 2 woven baskets, ceramic vase, mini frame & trailing ivy!
+    refShelf.add(enrichBookshelfGroup(refShelf, oakTex));
     shelfWrap.add(refShelf);
     kit.shelfBooks = refShelf;
   }
@@ -1332,27 +1444,45 @@ eatingGroup.visible = false;
 eatingGroup.scale.setScalar(0.55);
 scene.add(eatingGroup);
 
-const eatOakMat = new THREE.MeshStandardMaterial({ color: 0xb98556, roughness: 0.45, metalness: 0.05 });
-const eatBaseDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.03, 24), eatOakMat);
-eatBaseDisc.position.y = 0.015;
+const eatOakMat = new THREE.MeshStandardMaterial({ map: ensureOakVeneerTex(), color: 0xc99662, roughness: 0.45, metalness: 0.05 });
+const eatBaseDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.032, 24), eatOakMat);
+eatBaseDisc.position.y = 0.016;
 (eatBaseDisc as any).receiveShadow = true;
 eatingGroup.add(eatBaseDisc);
-const eatStem = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.044, 0.48, 18), eatOakMat);
-eatStem.position.y = 0.25;
+// Turned bistro pedestal stem (LatheGeometry — P2.3)
+const stemPts = [
+  new THREE.Vector2(0.068, 0.025),
+  new THREE.Vector2(0.044, 0.09),
+  new THREE.Vector2(0.032, 0.22),
+  new THREE.Vector2(0.046, 0.30),
+  new THREE.Vector2(0.030, 0.38),
+  new THREE.Vector2(0.058, 0.485),
+];
+const eatStem = new THREE.Mesh(new THREE.LatheGeometry(stemPts, 20), eatOakMat);
 (eatStem as any).castShadow = true;
 eatingGroup.add(eatStem);
-const eatTopPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.032, 28), eatOakMat);
+const eatTopPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.225, 0.032, 28), eatOakMat);
 eatTopPlate.position.y = 0.50;
 (eatTopPlate as any).castShadow = true;
 (eatTopPlate as any).receiveShadow = true;
 eatingGroup.add(eatTopPlate);
+// Raised tray rim + X5 green woven placemat under the dish
+const eatRim = new THREE.Mesh(new THREE.TorusGeometry(0.236, 0.011, 8, 28), eatOakMat);
+eatRim.rotation.x = Math.PI / 2;
+eatRim.position.y = 0.52;
+const eatPlacemat = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.185, 0.185, 0.005, 24),
+  new THREE.MeshStandardMaterial({ color: 0x4f8a4b, bumpMap: fabricBumpTex, bumpScale: 0.012, roughness: 0.92 }),
+);
+eatPlacemat.position.y = 0.517;
+eatingGroup.add(eatRim, eatPlacemat);
 
 const dishMount = new THREE.Group();
-dishMount.position.set(0, 0.518, 0);
+dishMount.position.set(0, 0.522, 0);
 eatingGroup.add(dishMount);
 
 const steamPuffs: any[] = [];
-const steamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0.8 });
+const steamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, roughness: 0.85, depthWrite: false });
 for (let i = 0; i < 4; i++) {
   const puff = new THREE.Mesh(new THREE.SphereGeometry(0.022 + (i % 2) * 0.008, 10, 10), steamMat);
   puff.position.set((i - 1.5) * 0.035, 0.58 + i * 0.03, 0);
@@ -1608,6 +1738,7 @@ function renderDrawerItems() {
   variantsEl.innerHTML = "";
 
   if (drawerMode === "wardrobe") {
+    if (colorSwatchesBar) colorSwatchesBar.style.display = "none";
     const eq = x5.wardrobe?.equipped || {};
     const owned = new Set(x5.wardrobe?.owned || []);
 
@@ -1648,11 +1779,11 @@ function renderDrawerItems() {
     return;
   }
 
-  // Decor mode
+  // Decor mode (Slot -> Models -> Free Color Swatches)
   const apt = getCurrentApt();
   const aptId = apt.id || "studio";
-  const ownedDecor = new Set(apt.ownedDecor || []);
   const cfg = apt.cfg || {};
+  const modelColors = apt.modelColors || {};
 
   DECOR_CATALOG.forEach((cat) => {
     const b = document.createElement("button");
@@ -1666,36 +1797,104 @@ function renderDrawerItems() {
   requestAnimationFrame(updateCatArrows);
 
   const cur = DECOR_CATALOG.find((c) => c.key === activeDecorCat) || DECOR_CATALOG[0];
+  const equippedRaw = cfg[cur.key] || "none";
+  const equippedResolved = resolveDecorSelection(cur.key, equippedRaw, apt.colors?.[cur.key]);
+  const equippedModelId = equippedResolved?.modelId || equippedRaw;
+
   cur.items.forEach((item) => {
     if (item.whiteboxOnly && aptId !== "whitebox_jk") return;
-    const isEquipped = cfg[cur.key] === item.id;
+    const isEquipped = equippedModelId === item.id;
     const price = getDecorPrice(aptId, cur.key, item.id);
-    const token = `${cur.key}:${item.id}`;
-    const isOwned = ownedDecor.has(token) || price === 0;
+    const isOwned = isDecorModelOwned(apt, aptId, cur.key, item.id);
+    const savedColId = isEquipped ? apt.colors?.[cur.key] : modelColors[`${cur.key}:${item.id}`];
+    const activeColOpt = getDecorColorOption(cur.key, item.id, savedColId);
+    const displayColor = activeColOpt?.color || item.color;
+
     const card = document.createElement("button");
+    card.type = "button";
     card.className = "var-card" + (isEquipped ? " selected" : "");
+    card.dataset.modelId = item.id;
     const badge = isEquipped
       ? `<span class="var-price eq">Стоит</span>`
       : isOwned
         ? `<span class="var-price">${item.id === "none" ? "Убрать" : "Выбрать"}</span>`
         : `<span class="var-price buy">Купить · ${price} ★</span>`;
-    card.innerHTML = `<span class="swatch" style="background:${item.color}"></span><span>${item.name}</span>${badge}`;
+    const colorHint =
+      item.colors && item.colors.length > 1
+        ? `<span class="var-colors-hint" title="Доступно цветов: ${item.colors.length}">${item.colors.slice(0, 3).map((c) => `<i style="background:${c.color}"></i>`).join("")}</span>`
+        : "";
+    card.innerHTML = `<span class="swatch" style="background:${displayColor}"></span><span>${item.name}</span>${colorHint}${badge}`;
     card.onclick = async () => {
       const endpoint = isOwned ? "/x5/decor/equip" : "/x5/decor/buy";
       const res = await shell.postAction(endpoint, { apartmentId: aptId, slot: cur.key, itemId: item.id });
       if (!res?.success && res?.error) { showSpeech(res.error, 2600); return; }
-      applyAllApartmentDecor(true);
+      applySingleSlotDecor(cur.key, true);
+      maybeHydrateDeferredDecorPacks();
       playAnim("x5-admire-room");
       mascotPivot.userData.jumpT = 0.01;
       const comp = appState.x5?.studioCompletion;
       if (aptId === "studio" && comp?.complete && !appState.x5?.apartments?.whitebox_jk?.unlocked) {
         showSpeech("🎉 Студия обустроена на 12/12! Открылась покупка новой квартиры Whitebox в ЖК!", 4200);
+      } else if (!isOwned && item.colors && item.colors.length > 1) {
+        showSpeech(`Куплено: ${item.name}! Все ${item.colors.length} цвета теперь бесплатны ✨`, 2600);
       } else {
         showSpeech(`Обновили интерьер: ${item.name}! ✨`, 2200);
       }
     };
     variantsEl.appendChild(card);
   });
+
+  // Render free circular color swatches row for the currently equipped owned model
+  if (colorSwatchesBar) {
+    const equippedItem = cur.items.find((i) => i.id === equippedModelId);
+    const canColor = Boolean(
+      equippedItem &&
+      equippedItem.colors &&
+      equippedItem.colors.length > 1 &&
+      isDecorModelOwned(apt, aptId, cur.key, equippedItem.id),
+    );
+    if (!canColor || !equippedItem?.colors) {
+      colorSwatchesBar.style.display = "none";
+      colorSwatchesBar.innerHTML = "";
+    } else {
+      const activeCol = getDecorColorOption(cur.key, equippedItem.id, apt.colors?.[cur.key]) || equippedItem.colors[0];
+      colorSwatchesBar.style.display = "flex";
+      colorSwatchesBar.innerHTML = "";
+
+      const meta = document.createElement("span");
+      meta.className = "color-swatches-meta";
+      meta.innerHTML = `<span>Цвет</span><span class="color-free-pill">бесплатно</span><b>${activeCol.name}</b>`;
+      colorSwatchesBar.appendChild(meta);
+
+      const dotsRow = document.createElement("div");
+      dotsRow.className = "color-dots-row";
+      equippedItem.colors.forEach((col) => {
+        const isActive = col.id === activeCol.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "color-dot-btn" + (isActive ? " active" : "");
+        btn.title = `${col.name} (бесплатно)`;
+        btn.setAttribute("aria-label", `Цвет: ${col.name}`);
+        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+        btn.dataset.colorId = col.id;
+        btn.innerHTML = `<span class="color-dot-fill" style="background:${col.color}"></span>`;
+        btn.onclick = async () => {
+          if (col.id === activeCol.id) return;
+          const res = await shell.postAction("/x5/decor/color", {
+            apartmentId: aptId,
+            slot: cur.key,
+            modelId: equippedItem.id,
+            colorId: col.id,
+          });
+          if (!res?.success && res?.error) { showSpeech(res.error, 2400); return; }
+          applySingleSlotDecor(cur.key, true);
+          playSfx("click");
+        };
+        dotsRow.appendChild(btn);
+      });
+      colorSwatchesBar.appendChild(dotsRow);
+    }
+  }
 }
 
 // Drawer toggle & mode switches
@@ -2350,17 +2549,30 @@ function animate() {
     }
   }
 
-  const popTargets = [kit.sofa, kit.tableWrap, kit.shelfWrap, kit.plantMonstera, kit.plantFicus, kit.basket, slots.rug.children[0]];
-  Object.values(kit.poufs || {}).forEach((o) => popTargets.push(o));
+  const popTargets = [
+    kit.sofa,
+    kit.altSofa,
+    kit.poufActive,
+    kit.tableActive,
+    kit.lampActive,
+    kit.curtainsActive,
+    kit.chandelierActive,
+    kit.shelfWrap,
+    kit.plantMonstera,
+    kit.plantFicus,
+    kit.basket,
+    slots.rug.children[0],
+  ];
   Object.values(kit.tvs || {}).forEach((o) => popTargets.push(o));
-  Object.values(kit.chandeliers || {}).forEach((o) => popTargets.push(o));
-  Object.values(kit.lamps || {}).forEach((o) => popTargets.push(o));
   for (const obj of popTargets) {
     if (obj && obj.userData.popT > 0) {
       obj.userData.popT += dt * 4.8;
       if (obj.userData.popT >= 1) { obj.userData.popT = 0; obj.scale.setScalar(1); }
       else obj.scale.setScalar(Math.min(1.06, 0.88 + Math.sin(obj.userData.popT * Math.PI) * 0.16 + obj.userData.popT * 0.12));
     }
+  }
+  if (kit.tvVinyl && kit.tvs?.tv_retro?.visible) {
+    kit.tvVinyl.rotation.y += dt * 0.45;
   }
 
   if (mascotPivot.userData.jumpT > 0) {

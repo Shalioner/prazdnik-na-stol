@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
 import {
   applyWardrobeToRig,
@@ -133,23 +134,34 @@ const frontFill = new THREE.DirectionalLight(0xfff5e8, 0.36);
 frontFill.position.set(-2.5, 2.8, 5.6);
 scene.add(frontFill);
 
-// --- Procedural PBR Maps (256x256 for fast mobile startup) ---
+// --- Procedural PBR Maps (512x512 desktop / 256x256 mobile for fast startup & crisp travertine!) ---
 function makeLargeTileMaps(baseHex: any, groutHex: any, cols: any, rows: any, repX: any, repY: any) {
+  const S = isMobileGpu ? 256 : 512;
   const c = document.createElement("canvas");
   const b = document.createElement("canvas");
-  c.width = b.width = 256; c.height = b.height = 256;
+  c.width = b.width = S; c.height = b.height = S;
   const g = c.getContext("2d")!;
   const bg = b.getContext("2d")!;
-  g.fillStyle = groutHex; g.fillRect(0, 0, 256, 256);
-  bg.fillStyle = "#505050"; bg.fillRect(0, 0, 256, 256);
+  g.fillStyle = groutHex; g.fillRect(0, 0, S, S);
+  bg.fillStyle = "#525252"; bg.fillRect(0, 0, S, S);
   const col = new THREE.Color(baseHex);
-  const tw = 256 / cols, th = 256 / rows, gap = 1.5;
+  const tw = S / cols, th = S / rows, gap = S / 170;
   for (let r = 0; r < rows; r++) {
     for (let k = 0; k < cols; k++) {
       const x = k * tw + gap / 2, y = r * th + gap / 2, w = tw - gap, h = th - gap;
-      const tc = col.clone().offsetHSL(0, 0, (((r * 7 + k * 13) % 5) - 2) * 0.006);
+      const tc = col.clone().offsetHSL(0, 0, (((r * 7 + k * 13) % 5) - 2) * 0.007);
       g.fillStyle = "#" + tc.getHexString();
       g.fillRect(x, y, w, h);
+      // Subtle travertine mineral veining inside each tile
+      g.strokeStyle = "rgba(148,130,104,0.11)";
+      g.lineWidth = Math.max(1, S / 260);
+      for (let v = 0; v < 3; v++) {
+        const vy = y + h * (0.24 + v * 0.26);
+        g.beginPath();
+        g.moveTo(x + 2, vy);
+        g.quadraticCurveTo(x + w * 0.5, vy + ((r + k + v) % 2 ? 6 : -6), x + w - 2, vy + 2);
+        g.stroke();
+      }
       bg.fillStyle = "#e6e6e6";
       bg.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
     }
@@ -159,6 +171,26 @@ function makeLargeTileMaps(baseHex: any, groutHex: any, cols: any, rows: any, re
   const bump = new THREE.CanvasTexture(b);
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(repX, repY);
   return { map, bump };
+}
+
+function makeWaffleMatBump() {
+  const S = isMobileGpu ? 128 : 256;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#7a7a7a";
+  g.fillRect(0, 0, S, S);
+  const step = S / 16;
+  for (let y = 0; y < S; y += step) {
+    for (let x = 0; x < S; x += step) {
+      g.fillStyle = "#dcdcdc";
+      g.fillRect(x + 1, y + 1, step - 3, step - 3);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 2);
+  return t;
 }
 
 function makeGlassSheenTex() {
@@ -214,15 +246,24 @@ function makeFrostedWindowTex() {
 }
 
 function makeBraidedRugTex() {
+  const S = isMobileGpu ? 256 : 512;
   const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
+  c.width = S; c.height = S;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#c7b59b"; g.fillRect(0, 0, 256, 256);
-  for (let r = 5; r < 126; r += 4) {
-    g.strokeStyle = r % 8 === 0 ? "#a99478" : "#d9cab4";
-    g.lineWidth = 2;
-    g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = "#cbb89d"; g.fillRect(0, 0, S, S);
+  const step = S / 64;
+  for (let r = step * 1.5; r < S * 0.49; r += step) {
+    g.strokeStyle = Math.round(r / step) % 2 === 0 ? "#a99274" : "#dfd1bc";
+    g.lineWidth = step * 0.6;
+    g.beginPath(); g.arc(S / 2, S / 2, r, 0, Math.PI * 2); g.stroke();
   }
+  // Contrasting sage outer border ring so the rug reads crisply against the travertine floor
+  g.strokeStyle = "#7d9c76";
+  g.lineWidth = S * 0.036;
+  g.beginPath(); g.arc(S / 2, S / 2, S * 0.445, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = "#f2ebe0";
+  g.lineWidth = S * 0.012;
+  g.beginPath(); g.arc(S / 2, S / 2, S * 0.405, 0, Math.PI * 2); g.stroke();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -282,8 +323,15 @@ bbRight.position.set(3.19, 0.045, 1.5); scene.add(bbRight);
 const corniceBack = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.05, 0.04), trimMat);
 corniceBack.position.set(0, 3.525, -2.23); scene.add(corniceBack);
 
-const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 7.2), new THREE.MeshStandardMaterial({ color: 0xf0e7d8, roughness: 0.92 }));
+// P0.5 FIX: Warm softly lit ceiling (eliminates dark gray top bar!) + gentle vanity light
+const ceiling = new THREE.Mesh(
+  new THREE.PlaneGeometry(8.6, 7.2),
+  new THREE.MeshStandardMaterial({ color: 0xf4ece0, emissive: 0xf4ece0, emissiveIntensity: 0.28, roughness: 0.90 }),
+);
 ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 3.55; scene.add(ceiling);
+const vanityLight = new THREE.PointLight(0xffe9c2, 1.05, 4.6, 1.6);
+vanityLight.position.set(-2.72, 2.18, -0.55);
+scene.add(vanityLight);
 for (const [lx, lz] of [[-1.6, -0.6], [0.4, -0.6], [2.4, -1.4]]) {
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.012, 24), new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.85, roughness: 0.2 }));
   ring.position.set(lx, 3.544, lz); scene.add(ring);
@@ -291,7 +339,45 @@ for (const [lx, lz] of [[-1.6, -0.6], [0.4, -0.6], [2.4, -1.4]]) {
   bulb.position.set(lx, 3.541, lz); scene.add(bulb);
 }
 
-// Contrasting Round Braided Bath Rug + Rectangular Cotton Shower Mat!
+// Floating oak wall shelf above bathtub with candles & trailing eucalyptus (P2.4)
+{
+  const bathShelf = new THREE.Group();
+  bathShelf.position.set(-1.38, 2.08, -2.14);
+  const shWood = new THREE.MeshStandardMaterial({ color: 0xc99c6b, roughness: 0.5 });
+  const plank = new THREE.Mesh(new RoundedBoxGeometry(1.16, 0.048, 0.20, 2, 0.01), shWood);
+  (plank as any).castShadow = true; (plank as any).receiveShadow = true;
+  bathShelf.add(plank);
+  const cWax = new THREE.MeshStandardMaterial({ color: 0xf9f1e2, emissive: 0xffc670, emissiveIntensity: 0.22, roughness: 0.5 });
+  const cFlame = new THREE.MeshBasicMaterial({ color: 0xffe49c });
+  for (const [cx, ch] of [[-0.36, 0.12], [-0.21, 0.085]] as const) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, ch, 14), cWax);
+    c.position.set(cx, 0.024 + ch / 2, 0.01);
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.032, 8), cFlame);
+    fl.position.set(cx, 0.024 + ch + 0.018, 0.01);
+    bathShelf.add(c, fl);
+  }
+  const jar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.044, 0.11, 14),
+    new THREE.MeshStandardMaterial({ color: 0xeae2d2, roughness: 0.35 }),
+  );
+  jar.position.set(0.06, 0.079, 0);
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.048, 0.095, 14),
+    new THREE.MeshStandardMaterial({ color: 0x7d9c76, roughness: 0.65 }),
+  );
+  pot.position.set(0.36, 0.072, 0.01);
+  const eucMat = new THREE.MeshStandardMaterial({ color: 0x5c8b5e, roughness: 0.5 });
+  for (let i = 0; i < 7; i++) {
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), eucMat);
+    lf.scale.set(1.15, 0.25, 0.78);
+    lf.position.set(0.36 + Math.sin(i * 1.3) * 0.065, 0.12 - i * 0.045, 0.08 + (i % 2) * 0.02);
+    bathShelf.add(lf);
+  }
+  bathShelf.add(jar, pot);
+  scene.add(bathShelf);
+}
+
+// Contrasting Round Braided Bath Rug + Beveled Waffle Cotton Shower Mat (P1.2)
 const rug = new THREE.Mesh(
   new THREE.CylinderGeometry(1.48, 1.50, 0.028, 64),
   new THREE.MeshStandardMaterial({ map: makeBraidedRugTex(), roughness: 0.94 })
@@ -299,10 +385,10 @@ const rug = new THREE.Mesh(
 rug.position.set(-0.08, 0.014, 0.25); (rug as any).receiveShadow = true; scene.add(rug);
 
 const showerMat = new THREE.Mesh(
-  new THREE.BoxGeometry(0.86, 0.022, 0.48),
-  new THREE.MeshStandardMaterial({ color: 0x9eb098, roughness: 0.95 })
+  new RoundedBoxGeometry(0.88, 0.026, 0.50, 3, 0.012),
+  new THREE.MeshStandardMaterial({ color: 0x8ea688, bumpMap: makeWaffleMatBump(), bumpScale: 0.018, roughness: 0.94 })
 );
-showerMat.position.set(2.48, 0.011, -0.82); (showerMat as any).receiveShadow = true; scene.add(showerMat);
+showerMat.position.set(2.48, 0.013, -0.82); (showerMat as any).receiveShadow = true; scene.add(showerMat);
 
 // --- Load Audited Complete 3D Bathroom Kit ---
 const draco = new DRACOLoader();
@@ -330,7 +416,7 @@ vanityStepStool.position.copy(STOOL_PARKED);
   const woodMat = new THREE.MeshStandardMaterial({ color: 0xd6b48c, roughness: 0.56, metalness: 0.04 });
   const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0xb48b5e, roughness: 0.62 });
   const padMat = new THREE.MeshStandardMaterial({ color: 0x3a3228, roughness: 0.88 });
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x2e8b3c, roughness: 0.72 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x779b73, roughness: 0.85 });
 
   // Side A-frame cheek supports (left/right along Z)
   for (const sz of [-0.185, 0.185]) {
@@ -388,10 +474,10 @@ loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
     // Shower FLUSH in back-right corner (X: 1.90..3.18, Z: -2.23..-1.21) with L-shaped glass!
     Bath_Shower: { pos: new THREE.Vector3(2.54, 0.0, -2.23), rotY: Math.PI },
     Bath_TowelRail: { pos: new THREE.Vector3(3.16, 1.52, -0.68), rotY: Math.PI / 2 },
-    // Optional Upgrades (Ур. 2 / Ур. 3) moved cleanly clear of vanity work area!
+    // Bug (г) FIX: Separate Bath_Stool & Bath_Basket cleanly from vanityStepStool (-2.90, 0, 0.18)!
     Bath_Tub: { pos: new THREE.Vector3(-1.38, 0.0, -1.58), rotY: Math.PI },
-    Bath_Stool: { pos: new THREE.Vector3(-2.38, 0.0, 1.08), rotY: 0.35 },
-    Bath_Basket: { pos: new THREE.Vector3(-2.78, 0.0, 1.42), rotY: 0.2 },
+    Bath_Stool: { pos: new THREE.Vector3(-1.88, 0.0, 1.24), rotY: 0.35 },
+    Bath_Basket: { pos: new THREE.Vector3(2.58, 0.0, 0.72), rotY: -0.45 },
   };
 
   for (const [name, spec] of Object.entries(placements)) {
@@ -450,8 +536,56 @@ loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
             metalness: 0.32,
           });
         }
+        // P2.4: Soften dark vanity mirror frame to warm brushed brass + glow on vanity bar light
+        if (name === "Bath_Vanity" && (/frame/i.test(o.name || "") || /black|darkmetal/i.test(m.name || ""))) {
+          (o as any).material = new THREE.MeshStandardMaterial({ color: 0xd2ad62, metalness: 0.78, roughness: 0.28 });
+        }
+        if (name === "Bath_Vanity" && /barlight|light/i.test(o.name || "")) {
+          (o as any).material = new THREE.MeshStandardMaterial({
+            color: 0xfff8e8,
+            emissive: 0xffecc2,
+            emissiveIntensity: 1.45,
+            roughness: 0.25,
+          });
+        }
       }
     });
+    // P2.4: Add cozy spa props onto the empty bathtub caddy tray (candle, rolled sage towel, salt jar)
+    if (name === "Bath_Tub") {
+      const caddy = grp.getObjectByName("Tub_Caddy");
+      if (caddy) {
+        grp.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(caddy);
+        const topWorld = new THREE.Vector3(
+          (box.min.x + box.max.x) * 0.5,
+          box.max.y,
+          (box.min.z + box.max.z) * 0.5,
+        );
+        const localTop = grp.worldToLocal(topWorld);
+        const caddyProps = new THREE.Group();
+        caddyProps.position.copy(localTop);
+        const towel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.044, 0.044, 0.17, 14),
+          new THREE.MeshStandardMaterial({ color: 0x7d9c76, roughness: 0.92 }),
+        );
+        towel.rotation.z = Math.PI / 2;
+        towel.position.set(0.0, 0.044, 0.14);
+        const candle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.034, 0.032, 0.078, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfbf3e3, emissive: 0xffc66e, emissiveIntensity: 0.35, roughness: 0.45 }),
+        );
+        candle.position.set(0.02, 0.039, -0.04);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.03, 8), new THREE.MeshBasicMaterial({ color: 0xffe6a0 }));
+        flame.position.set(0.02, 0.092, -0.04);
+        const saltJar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.036, 0.034, 0.088, 14),
+          new THREE.MeshStandardMaterial({ color: 0xe9dfd0, roughness: 0.28 }),
+        );
+        saltJar.position.set(-0.02, 0.044, -0.17);
+        caddyProps.add(towel, candle, flame, saltJar);
+        grp.add(caddyProps);
+      }
+    }
     kitParts[name] = grp;
     scene.add(grp);
   }
