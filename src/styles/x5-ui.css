@@ -338,6 +338,16 @@ html, body {
   margin: 6px auto 0;
 }
 @media (max-width: 480px) {
+  .variants-row {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+    overflow-x: hidden; overflow-y: auto; max-height: 128px; padding: 2px 2px 4px;
+    -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  }
+  .variants-row .var-card {
+    min-width: 0; flex-wrap: wrap; gap: 4px 6px; padding: 6px 9px; white-space: normal;
+    line-height: 1.2; align-content: center;
+  }
+  .variants-row .var-card .var-price { margin-left: auto; }
   .x5-drawer { padding: 9px 10px; gap: 7px; width: min(820px, calc(100vw - 16px)); }
   .color-swatches-bar { padding: 5px 8px; gap: 6px; }
   .color-dot-btn { width: 28px; height: 28px; }
