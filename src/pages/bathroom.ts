@@ -7,6 +7,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
+import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import {
   applyWardrobeToRig,
   applyBathroomPose,
@@ -73,45 +74,49 @@ window.addEventListener("pointermove", (e) => {
 });
 
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.96;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.domElement.style.touchAction = "none";
-wrap.appendChild(renderer.domElement);
+const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
+if (renderer) {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.96;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.domElement.style.touchAction = "none";
+  wrap.appendChild(renderer.domElement);
 
-renderer.domElement.addEventListener("pointerdown", (e) => {
-  if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-  camPan.dragging = true;
-  camPan.pointerId = e.pointerId;
-  camPan.lastX = e.clientX;
-  camPan.vel = 0;
-  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
-});
-renderer.domElement.addEventListener("pointermove", (e) => {
-  if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
-  const dx = e.clientX - camPan.lastX;
-  camPan.lastX = e.clientX;
-  const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
-  const delta = -dx * scale;
-  camPan.target = clampPan(camPan.target + delta);
-  camPan.vel = delta * 0.45;
-});
-const endCamDrag = (e: any) => {
-  if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
-  camPan.dragging = false;
-  camPan.pointerId = null;
-};
-renderer.domElement.addEventListener("pointerup", endCamDrag);
-renderer.domElement.addEventListener("pointercancel", endCamDrag);
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    camPan.dragging = true;
+    camPan.pointerId = e.pointerId;
+    camPan.lastX = e.clientX;
+    camPan.vel = 0;
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+  });
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
+    const dx = e.clientX - camPan.lastX;
+    camPan.lastX = e.clientX;
+    const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
+    const delta = -dx * scale;
+    camPan.target = clampPan(camPan.target + delta);
+    camPan.vel = delta * 0.45;
+  });
+  const endCamDrag = (e: any) => {
+    if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
+    camPan.dragging = false;
+    camPan.pointerId = null;
+  };
+  renderer.domElement.addEventListener("pointerup", endCamDrag);
+  renderer.domElement.addEventListener("pointercancel", endCamDrag);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.34;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.34;
+} else {
+  mountWebGLFallback(wrap, "Санузел и уход");
+}
 
 const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8e7c68, 0.62);
 scene.add(hemi);
@@ -1461,9 +1466,9 @@ function animate() {
   camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 5.0);
   camera.lookAt(CAM_TARGET.x + camPan.current * 0.92, CAM_TARGET.y + camPan.yOffsetCurrent * 0.25, CAM_TARGET.z);
 
-  renderer.render(scene, camera);
+  renderer?.render(scene, camera);
 }
-animate();
+if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
@@ -1471,10 +1476,10 @@ window.addEventListener("resize", () => {
   camera.fov = camMetrics.fov;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer?.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__x5Ready = () => Boolean(activeBathRig && x5State?.wardrobe);
+window.__x5Ready = () => Boolean((!renderer || activeBathRig) && x5State?.wardrobe);
 
 const shell = await initX5Shell({
   activePage: "bathroom",
@@ -1493,7 +1498,7 @@ const shell = await initX5Shell({
   },
 });
 x5State = shell.getState().x5;
-loadMascot(shell.getState().gender).catch(console.error);
+if (renderer) loadMascot(shell.getState().gender).catch(console.error);
 
 byId("act-foam").onclick = () => { carePopover.classList.remove("open"); runProcedure("foam"); };
 byId("act-shower").onclick = () => { carePopover.classList.remove("open"); runProcedure("shower"); };

@@ -7,6 +7,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { CHARITY_EVENTS } from "../core/catalogs";
 import { sanitizeReturnTo } from "../core/safeReturn";
 import { attachSlidingPill, initX5Shell } from "../game/shell";
+import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import {
   applyCarryArmPose,
   applyWardrobeToRig,
@@ -39,28 +40,33 @@ const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerH
 camera.position.set(7.2, 6.2, 21.0);
 
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-wrap.appendChild(renderer.domElement);
-
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
+const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
 const CAM_TARGET_Y_CLOSED = 0.85;
 const CAM_TARGET_Y_OPEN = -0.75;
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.target.set(0.15, CAM_TARGET_Y_CLOSED, 4.35);
-controls.maxPolarAngle = Math.PI / 2 - 0.03;
-controls.minDistance = 7;
-controls.maxDistance = 42;
-controls.update();
+let controls: OrbitControls | null = null;
+if (renderer) {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  wrap.appendChild(renderer.domElement);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.target.set(0.15, CAM_TARGET_Y_CLOSED, 4.35);
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  controls.minDistance = 7;
+  controls.maxDistance = 42;
+  controls.update();
+} else {
+  mountWebGLFallback(wrap, "События и добрые дела");
+}
 
 const hemi = new THREE.HemisphereLight(0xeef6ff, 0x7da362, 0.78);
 scene.add(hemi);
@@ -717,19 +723,21 @@ function animate() {
   }
 
   const desiredTargetY = eventsDrawer.classList.contains("open") ? CAM_TARGET_Y_OPEN : CAM_TARGET_Y_CLOSED;
-  controls.target.y += (desiredTargetY - controls.target.y) * Math.min(1, dt * 6);
-  controls.update();
-  renderer.render(scene, camera);
+  if (controls) {
+    controls.target.y += (desiredTargetY - controls.target.y) * Math.min(1, dt * 6);
+    controls.update();
+  }
+  renderer?.render(scene, camera);
 }
-animate();
+if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer?.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__x5Ready = () => Boolean(sedanRoot && trunkPivot && eventPropsGltf && locationsLoaded && activeRig && appState?.x5?.wardrobe);
+window.__x5Ready = () => Boolean((!renderer || (sedanRoot && trunkPivot && eventPropsGltf && locationsLoaded && activeRig)) && appState?.x5?.wardrobe);
 
 // --- Init Shell & Non-Blocking Mascot ---
 shell = await initX5Shell({
@@ -752,7 +760,7 @@ if (sanitizedReturnTo) {
   setBanner("Пороги выездов: 500 · 1 000 · 1 500 · 3 000 ₽");
 }
 renderEventsUI();
-loadMascot(appState.gender).catch(console.error);
+if (renderer) loadMascot(appState.gender).catch(console.error);
 
 const pendingId = autoEventParam || appState.x5?.events?.pendingAutoEventId || "";
 if (pendingId && !autoPlayedInitial) {

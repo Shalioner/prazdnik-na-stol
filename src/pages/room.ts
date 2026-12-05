@@ -2,6 +2,7 @@ const byId = <T extends HTMLElement = any>(id: string): T => document.getElement
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   CAMPAIGNS,
@@ -167,20 +168,24 @@ function focusCameraOnCategory(catKey: any) {
 }
 
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobileGpu, alpha: true, powerPreference: "high-performance" });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.domElement.style.touchAction = "none";
-wrap.appendChild(renderer.domElement);
+const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, alpha: true, powerPreference: "high-performance" });
+if (renderer) {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.98;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.domElement.style.touchAction = "none";
+  wrap.appendChild(renderer.domElement);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.30;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.30;
+} else {
+  mountWebGLFallback(wrap, "Квартира и гардероб");
+}
 
 const pointer = { nx: 0, ny: 0 };
 window.addEventListener("pointermove", (e) => {
@@ -189,30 +194,32 @@ window.addEventListener("pointermove", (e) => {
   pointer.ny = (e.clientY / window.innerHeight) * 2 - 1;
 });
 
-renderer.domElement.addEventListener("pointerdown", (e) => {
-  if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-  camPan.dragging = true;
-  camPan.pointerId = e.pointerId;
-  camPan.lastX = e.clientX;
-  camPan.vel = 0;
-  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
-});
-renderer.domElement.addEventListener("pointermove", (e) => {
-  if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
-  const dx = e.clientX - camPan.lastX;
-  camPan.lastX = e.clientX;
-  const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
-  const delta = -dx * scale;
-  camPan.target = clampPan(camPan.target + delta);
-  camPan.vel = delta * 0.45;
-});
-const endCamDrag = (e: any) => {
-  if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
-  camPan.dragging = false;
-  camPan.pointerId = null;
-};
-renderer.domElement.addEventListener("pointerup", endCamDrag);
-renderer.domElement.addEventListener("pointercancel", endCamDrag);
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    camPan.dragging = true;
+    camPan.pointerId = e.pointerId;
+    camPan.lastX = e.clientX;
+    camPan.vel = 0;
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+  });
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
+    const dx = e.clientX - camPan.lastX;
+    camPan.lastX = e.clientX;
+    const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
+    const delta = -dx * scale;
+    camPan.target = clampPan(camPan.target + delta);
+    camPan.vel = delta * 0.45;
+  });
+  const endCamDrag = (e: any) => {
+    if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
+    camPan.dragging = false;
+    camPan.pointerId = null;
+  };
+  renderer.domElement.addEventListener("pointerup", endCamDrag);
+  renderer.domElement.addEventListener("pointercancel", endCamDrag);
+}
 
 // --- Lighting ---
 const hemi = new THREE.HemisphereLight(0xffe9c7, 0x6b4f39, 0.55);
@@ -1390,7 +1397,9 @@ Promise.allSettled([
 });
 
 // Defer Holiday Table GLB until first user interaction on the 3D scene
-renderer.domElement.addEventListener("pointerdown", () => { void ensureHolidayTableLoaded(); }, { once: true });
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", () => { void ensureHolidayTableLoaded(); }, { once: true });
+}
 
 // --- Load X5 3D Mascot with Dynamic Wardrobe Rig ---
 const mascotPivot = new THREE.Group();
@@ -2536,13 +2545,15 @@ function interactMascot() {
 
 const raycaster = new THREE.Raycaster();
 const clickNdc = new THREE.Vector2();
-renderer.domElement.addEventListener("pointerdown", (e) => {
-  clickNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  clickNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(clickNdc, camera);
-  const hits = raycaster.intersectObjects(mascotPivot.children, true).filter((h) => h.object.visible);
-  if (hits.length > 0) interactMascot();
-});
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    clickNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    clickNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(clickNdc, camera);
+    const hits = raycaster.intersectObjects(mascotPivot.children, true).filter((h) => h.object.visible);
+    if (hits.length > 0) interactMascot();
+  });
+}
 
 // --- Start Render Loop Immediately (First Frame Painted Before Network/GLB Await!) ---
 const clock = new THREE.Clock();
@@ -2730,9 +2741,9 @@ function animate() {
   camera.position.z += (camMetrics.baseZ + camPan.zoomCurrent - camera.position.z) * Math.min(1, dt * 5.0);
   camera.lookAt(CAM_TARGET.x + camPan.current * 0.90, CAM_TARGET.y + camPan.yOffsetCurrent, CAM_TARGET.z);
 
-  renderer.render(scene, camera);
+  renderer?.render(scene, camera);
 }
-animate();
+if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
@@ -2740,10 +2751,10 @@ window.addEventListener("resize", () => {
   camera.fov = camMetrics.fov;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer?.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__x5Ready = () => Boolean(window.__x5RoomLoaded && activeRig && appState?.x5?.wardrobe);
+window.__x5Ready = () => Boolean((!renderer || (window.__x5RoomLoaded && activeRig)) && appState?.x5?.wardrobe);
 
 // --- Init Unified Shell & Non-Blocking Mascot Load ---
 const urlDrawer = new URLSearchParams(window.location.search).get("drawer");
@@ -2838,9 +2849,11 @@ if (hhCard && hhToggle) {
       }
     });
   }
-  renderer.domElement.addEventListener("pointerdown", () => {
-    if (!hhCard.classList.contains("collapsed")) setHolidayPopoverOpen(false);
-  });
+  if (renderer) {
+    renderer.domElement.addEventListener("pointerdown", () => {
+      if (!hhCard.classList.contains("collapsed")) setHolidayPopoverOpen(false);
+    });
+  }
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !hhCard.classList.contains("collapsed")) {
       setHolidayPopoverOpen(false);
@@ -2994,4 +3007,4 @@ if (hhDonateBtn) {
 syncRoomUI();
 if (urlDrawer === "wardrobe" || urlDrawer === "decor") openDrawer(urlDrawer);
 if (new URLSearchParams(window.location.search).get("open") === "kitchen") byId("btn-open-kitchen")?.click();
-loadMascot(appState.gender).catch(console.error);
+if (renderer) loadMascot(appState.gender).catch(console.error);
