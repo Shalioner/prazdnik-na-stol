@@ -65,7 +65,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(csv).toContain("\"'=HYPERLINK");
   });
 
-  it("/x5/event-donate корректно считает округление по receiptTotal и ограничивает NaN/огромные суммы", () => {
+  it("/x5/event-donate корректно считает округление по receiptTotal, ограничивает огромные суммы и отклоняет невалидные (400)", () => {
     const s0 = createInitialRootState();
     const resRound = dispatchX5Action(s0, "POST", "/x5/event-donate", {
       receiptTotal: 463,
@@ -73,6 +73,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       chain: "5ka",
       source: "Чек +7 999 111-22-33",
     });
+    expect(resRound.status).toBe(200);
     expect(resRound.payload.success).toBe(true);
     expect((resRound.payload.data as any).amountRub).toBe(7);
     expect((resRound.payload.data as any).ledgerEntry.source).not.toContain("999");
@@ -81,27 +82,125 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       amountRub: 999_999_999,
       chain: "5ka",
     });
+    expect(resHuge.status).toBe(200);
     expect((resHuge.payload.data as any).amountRub).toBe(500_000);
 
-    const resNan = dispatchX5Action(s0, "POST", "/x5/event-donate", {
-      amountRub: Number.NaN,
-      chain: "5ka",
-    });
-    expect((resNan.payload.data as any).amountRub).toBe(500);
+    for (const badBody of [
+      { amountRub: Number.NaN, chain: "5ka" },
+      { amountRub: 0, chain: "5ka" },
+      { amountRub: -250, chain: "5ka" },
+      { amountRub: "not-a-number", chain: "5ka" },
+      { chain: "5ka" },
+    ]) {
+      const resBad = dispatchX5Action(s0, "POST", "/x5/event-donate", badBody);
+      expect(resBad.status).toBe(400);
+      expect(resBad.payload.success).toBe(false);
+      expect(resBad.state.x5.charityLedger.length).toBe(s0.x5.charityLedger.length);
+      expect(resBad.state.x5.donationsRub).toBe(s0.x5.donationsRub);
+    }
   });
 
-  it("/x5/game-finish ограничивает gameId белым списком и не пропускает XSS/PII в реестр", () => {
+  it("/x5/profile addDonationRub принимает только конечное число 0 < x <= 100000, иначе 400 без изменения состояния", () => {
     const s0 = createInitialRootState();
-    const res = dispatchX5Action(s0, "POST", "/x5/game-finish", {
-      gameId: `<script>alert(1)</script> +79991234567`,
-      score: 250,
+    for (const badVal of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN, 1e12, -5, 0, "500"]) {
+      const res = dispatchX5Action(s0, "POST", "/x5/profile", {
+        addDonationRub: badVal,
+        username: "ShouldNotApply",
+      });
+      expect(res.status).toBe(400);
+      expect(res.payload.success).toBe(false);
+      expect(res.state).toEqual(s0);
+    }
+
+    const resOk = dispatchX5Action(s0, "POST", "/x5/profile", { addDonationRub: 500 });
+    expect(resOk.status).toBe(200);
+    expect(resOk.payload.success).toBe(true);
+    expect(resOk.state.x5.donationsRub).toBe(s0.x5.donationsRub + 500);
+  });
+
+  it("/x5/game-finish ограничивает gameId через hasOwn (__proto__/toString) и санитизирует pantryDrop", () => {
+    const s0 = createInitialRootState();
+    for (const badGameId of [`<script>alert(1)</script> +79991234567`, "__proto__", "toString", "constructor"]) {
+      const res = dispatchX5Action(s0, "POST", "/x5/game-finish", {
+        gameId: badGameId,
+        score: 250,
+        won: true,
+      });
+      expect(res.status).toBe(200);
+      expect(res.payload.success).toBe(true);
+      const ledgerTop = res.state.x5.charityLedger[0];
+      expect(ledgerTop.source).not.toContain("<script>");
+      expect(ledgerTop.source).not.toContain("9991234567");
+      expect(ledgerTop.source).toContain("Корзина доброты");
+    }
+
+    const longName = "А".repeat(120) + " +7 912 345-67-89";
+    const resDrop = dispatchX5Action(s0, "POST", "/x5/game-finish", {
+      gameId: "basket",
+      score: 150,
       won: true,
+      pantryDrop: {
+        id: "drop_test",
+        name: longName,
+        unit: "уп. " + "Б".repeat(100),
+        category: "cat " + "В".repeat(100),
+      },
     });
-    expect(res.payload.success).toBe(true);
-    const ledgerTop = res.state.x5.charityLedger[0];
-    expect(ledgerTop.source).not.toContain("<script>");
-    expect(ledgerTop.source).not.toContain("9991234567");
-    expect(ledgerTop.source).toContain("Корзина доброты");
+    const drop = (resDrop.payload.data as any).reward?.pantryDrop;
+    expect(drop).toBeTruthy();
+    expect(drop.name.length).toBeLessThanOrEqual(80);
+    expect(drop.unit.length).toBeLessThanOrEqual(80);
+    expect(drop.category.length).toBeLessThanOrEqual(80);
+    expect(drop.name).not.toContain("345-67-89");
+  });
+
+  it("/x5/family/gift-food не записывает имя родственника в публичный реестр и экспорты JSON/CSV (0-PII)", () => {
+    const s0 = createInitialRootState();
+    const added = dispatchX5Action(s0, "POST", "/x5/family/add", {
+      name: "СекретныйИван Петрович",
+      relation: "Дядя +7 912 345-67-89",
+      cityId: "c_kzn",
+    });
+    expect(added.status).toBe(200);
+    const memberId = (added.payload.data as any).member.id;
+
+    const gifted = dispatchX5Action(added.state, "POST", "/x5/family/gift-food", {
+      memberId,
+      amountRub: 1500,
+    });
+    expect(gifted.status).toBe(200);
+    const json = ledgerToJsonExport(gifted.state.x5.charityLedger);
+    const csv = ledgerToCsvExport(gifted.state.x5.charityLedger);
+    expect(json).not.toContain("СекретныйИван");
+    expect(json).not.toContain("Петрович");
+    expect(json).not.toContain("345-67-89");
+    expect(csv).not.toContain("СекретныйИван");
+    expect(csv).not.toContain("Петрович");
+    expect(csv).not.toContain("345-67-89");
+  });
+
+  it("XSS-пейлоад в названии проекта города и relation родственника экранируется и не превращается в тег", () => {
+    const xss = "<img src=x onerror=alert(1)>";
+    const s0 = createInitialRootState();
+    const propRes = dispatchX5Action(s0, "POST", "/x5/city/project/propose", {
+      cityId: "c_kzn",
+      title: xss,
+      summary: xss,
+    });
+    expect(propRes.status).toBe(200);
+    const escapedProject = escapeHtml((propRes.payload.data as any).project.title);
+    expect(escapedProject).not.toContain("<img");
+    expect(escapedProject).toContain("&lt;img");
+
+    const famRes = dispatchX5Action(s0, "POST", "/x5/family/add", {
+      name: "Тест",
+      relation: xss,
+      cityId: "c_kzn",
+    });
+    expect(famRes.status).toBe(200);
+    const escapedRelation = escapeHtml((famRes.payload.data as any).member.relation);
+    expect(escapedRelation).not.toContain("<img");
+    expect(escapedRelation).toContain("&lt;img");
   });
 
   it("конструктор исключает мандарины из списка блюд при аллергии на цитрусовые и ограничивает бюджет", () => {

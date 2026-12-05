@@ -1446,8 +1446,9 @@ export function dispatchX5Action(
     const cityPts = Math.round(amountRub / 20);
     x5.x5Points = (x5.x5Points || 0) + bonusPoints;
     creditRegionalScore(x5, cityPts, city.id);
+    const safeRelation = stripPiiFromText(member.relation || "").slice(0, 32);
     appendLedgerEntry(x5, {
-      source: `Подарок семье · ${member.name}`,
+      source: safeRelation ? `Подарок семье · ${safeRelation}` : "Подарок семье · сертификат",
       chain: "5ka",
       amountRub,
       basketsEq: 1,
@@ -1569,7 +1570,12 @@ export function dispatchX5Action(
         Math.max(1, Math.round(calculateRounding(rawReceiptTotal, validStep).donationRub)),
       );
     }
-    if (!amountRub) amountRub = 500;
+    if (!amountRub) {
+      return {
+        state: prevState,
+        ...fail("Укажите корректную положительную сумму взноса или чека"),
+      };
+    }
 
     const chain = String(body?.chain || "5ka");
     const mult = chain === "chizhik" ? 1.1 : 1.0;
@@ -1880,8 +1886,19 @@ export function dispatchX5Action(
       x5.selectedCampaignIds = normalizeCampaignIds(body.selectedCampaignIds);
     }
     let autoTriggerEvent: CharityEventDef | null = null;
-    if (typeof body?.addDonationRub === "number" && body.addDonationRub > 0) {
-      const addRub = Math.round(body.addDonationRub);
+    if (body?.addDonationRub !== undefined) {
+      if (
+        typeof body.addDonationRub !== "number" ||
+        !Number.isFinite(body.addDonationRub) ||
+        body.addDonationRub <= 0 ||
+        body.addDonationRub > 100_000
+      ) {
+        return {
+          state: prevState,
+          ...fail("Сумма взноса должна быть конечным числом от 1 до 100 000 ₽"),
+        };
+      }
+      const addRub = Math.max(1, Math.round(body.addDonationRub));
       autoTriggerEvent = applyDonationAndCheckMilestones(x5, addRub).autoTriggerEvent;
       x5.basketsDonated += 1;
       creditRegionalScore(x5, Math.round(addRub / 10));
@@ -2337,7 +2354,9 @@ export function dispatchX5Action(
       flappy: "Полёт маскота",
     };
     const rawGameId = String(body?.gameId || "basket");
-    const gameId = rawGameId in ALLOWED_GAME_TITLES ? rawGameId : "basket";
+    const gameId = Object.prototype.hasOwnProperty.call(ALLOWED_GAME_TITLES, rawGameId)
+      ? rawGameId
+      : "basket";
     const gameTitle = ALLOWED_GAME_TITLES[gameId];
     const parsedScore = Number(body?.score ?? 0);
     const rawScore = Number.isFinite(parsedScore)
@@ -2382,25 +2401,33 @@ export function dispatchX5Action(
       | { id?: string; name?: string; unit?: string; category?: string }
       | undefined;
     if (rawDrop?.id && rawDrop.name) {
-      pantryDrop = {
-        id: rawDrop.id,
-        name: rawDrop.name,
-        unit: rawDrop.unit,
-        category: rawDrop.category,
-      };
-      const found = x5.purchasedProducts.find((p) => p.id === rawDrop.id);
-      if (found) {
-        found.qty = (found.qty || 1) + 1;
-        found.boughtAt = "Приз из мини-игры X5";
-      } else {
-        x5.purchasedProducts.push({
-          id: rawDrop.id,
-          name: rawDrop.name,
-          qty: 1,
-          unit: rawDrop.unit || "шт",
-          category: rawDrop.category || "produce",
-          boughtAt: "Приз из мини-игры X5",
-        });
+      const cleanId = stripPiiFromText(rawDrop.id).slice(0, 80);
+      const cleanName = stripPiiFromText(rawDrop.name).slice(0, 80);
+      const cleanUnit = rawDrop.unit ? stripPiiFromText(rawDrop.unit).slice(0, 80) : undefined;
+      const cleanCategory = rawDrop.category
+        ? stripPiiFromText(rawDrop.category).slice(0, 80)
+        : undefined;
+      if (cleanId && cleanName) {
+        pantryDrop = {
+          id: cleanId,
+          name: cleanName,
+          unit: cleanUnit,
+          category: cleanCategory,
+        };
+        const found = x5.purchasedProducts.find((p) => p.id === cleanId);
+        if (found) {
+          found.qty = (found.qty || 1) + 1;
+          found.boughtAt = "Приз из мини-игры X5";
+        } else {
+          x5.purchasedProducts.push({
+            id: cleanId,
+            name: cleanName,
+            qty: 1,
+            unit: cleanUnit || "шт",
+            category: cleanCategory || "produce",
+            boughtAt: "Приз из мини-игры X5",
+          });
+        }
       }
     }
 
