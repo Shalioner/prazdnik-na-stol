@@ -464,6 +464,7 @@ function ensureOakVeneerTex(): THREE.Texture {
       t.repeat.set(2, 2);
       t.colorSpace = THREE.SRGBColorSpace;
     });
+    oakVeneerTex.userData.__shared = true;
   }
   return oakVeneerTex;
 }
@@ -485,6 +486,7 @@ function makeFabricBumpTex() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(6, 6);
+  tex.userData.__shared = true;
   return tex;
 }
 const fabricBumpTex = makeFabricBumpTex();
