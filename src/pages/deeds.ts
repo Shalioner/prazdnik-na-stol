@@ -5,6 +5,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CHARITY_EVENTS } from "../core/catalogs";
+import { sanitizeReturnTo } from "../core/safeReturn";
 import { attachSlidingPill, initX5Shell } from "../game/shell";
 import {
   applyCarryArmPose,
@@ -24,7 +25,7 @@ let selectedChain = "5ka";
 const urlParams = new URLSearchParams(window.location.search);
 const autoEventParam = urlParams.get("autoEvent") || urlParams.get("event") || "";
 const rawReturnTo = urlParams.get("returnTo") || "";
-const sanitizedReturnTo = /^\/[^/]|^\.\/[a-zA-Z0-9_.-]+\.html/.test(rawReturnTo) ? rawReturnTo : "";
+const sanitizedReturnTo = rawReturnTo.trim() ? sanitizeReturnTo(rawReturnTo) : "";
 let autoPlayedInitial = false;
 let appState: any = { gender: "male", x5: { donationsRub: 450, events: { unlockedIds: [] as string[], completedIds: [] as string[], playedAutoEventIds: [] as string[], pendingAutoEventId: null } } };
 let shell: any = null;
@@ -395,10 +396,22 @@ function getTrunkWorldPos(out = new THREE.Vector3()) {
 }
 
 function setBanner(text: any) {
-  const backHref = sanitizedReturnTo;
-  statusEl.innerHTML = backHref
-    ? `${text} <a id="btn-deeds-back" class="btn-secondary" href="${backHref}" style="display:inline-flex;margin-left:8px;padding:3px 10px;font-size:11.5px;text-decoration:none;">← Вернуться</a>`
-    : text;
+  statusEl.textContent = "";
+  statusEl.appendChild(document.createTextNode(String(text)));
+  if (sanitizedReturnTo) {
+    statusEl.appendChild(document.createTextNode(" "));
+    const link = document.createElement("a");
+    link.id = "btn-deeds-back";
+    link.className = "btn-secondary";
+    link.setAttribute("href", sanitizedReturnTo);
+    link.style.display = "inline-flex";
+    link.style.marginLeft = "8px";
+    link.style.padding = "3px 10px";
+    link.style.fontSize = "11.5px";
+    link.style.textDecoration = "none";
+    link.textContent = "← Вернуться";
+    statusEl.appendChild(link);
+  }
 }
 
 function startEventAnimation(evId: any) {
