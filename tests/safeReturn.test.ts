@@ -19,6 +19,8 @@ describe("sanitizeReturnTo", () => {
 
   it("accepts whitelisted pages with safe query parameters", () => {
     expect(sanitizeReturnTo("./holiday.html?x=1")).toBe("./holiday.html?x=1");
+    expect(sanitizeReturnTo("/holiday.html")).toBe("./holiday.html");
+    expect(sanitizeReturnTo("/holiday.html?x=1")).toBe("./holiday.html?x=1");
     expect(sanitizeReturnTo("./games.html?tab=basket&mode=hard_1-2%20")).toBe(
       "./games.html?tab=basket&mode=hard_1-2%20",
     );
@@ -30,6 +32,7 @@ describe("sanitizeReturnTo", () => {
       '/a"><img src=x onerror=alert(1)>',
       "javascript:alert(1)",
       "//evil.com",
+      "//holiday.html",
       "https://evil.com",
       "http://evil.com/index.html",
       './holiday.html"><script>alert(1)</script>',
@@ -37,8 +40,9 @@ describe("sanitizeReturnTo", () => {
       "./holiday.html?x=1#hash",
       "./holiday.html?a=1?b=2",
       "./unknown.html",
+      "/unknown.html",
       "../index.html",
-      "/index.html",
+      "/sub/index.html",
       "data:text/html,<script>alert(1)</script>",
       "",
       "   ",
