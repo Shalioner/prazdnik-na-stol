@@ -6,3 +6,6 @@ dist/
 .playwright-cli/
 
 *.tsbuildinfo
+
+# BULLSEYE judge rounds: internal red-team material, never public
+judging/
