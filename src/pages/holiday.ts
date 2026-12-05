@@ -45,8 +45,13 @@ function pluralBaskets(n: number, withAdj = false): string {
 }
 
 // Legacy deep-link redirect: holiday.html?tab=fund -> fund.html
-if (new URLSearchParams(window.location.search).get("tab") === "fund") {
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get("tab") === "fund") {
   window.location.replace("./fund.html");
+}
+const isEmbedMode = urlParams.get("embed") === "1";
+if (isEmbedMode) {
+  document.body.classList.add("x5-embed");
 }
 
 const tabsNav = byId("ach-tabs-nav");
@@ -1086,34 +1091,58 @@ byId("btn-suspend-points").onclick = async () => {
   } else if (res?.error) showToast(res.error);
 };
 
+let ledgerCalcId = 1;
+let ledgerDonateBusy = false;
+byId<HTMLInputElement>("ledger-check-amt").addEventListener("input", () => {
+  ledgerCalcId += 1;
+});
+byId<HTMLSelectElement>("ledger-chain").addEventListener("change", () => {
+  ledgerCalcId += 1;
+});
+
 byId("rounding-step-pills").addEventListener("click", async (e) => {
   const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>(".round-pill-btn");
   if (!btn) return;
+  ledgerCalcId += 1;
   const step = Number(btn.dataset.step || 10);
   await shell.postAction("/x5/profile", { roundingStep: step });
   showToast(`Шаг округления чеков установлен: до ${step} ₽`);
 });
 
 byId("btn-ledger-donate").onclick = async () => {
+  if (ledgerDonateBusy) return;
+  const btn = byId<HTMLButtonElement>("btn-ledger-donate");
   const checkAmt = Math.max(50, Number(byId<HTMLInputElement>("ledger-check-amt").value || 738));
   const chain = byId<HTMLSelectElement>("ledger-chain").value || "5ka";
   const step = ([1, 10, 50, 100].includes(Number(appState.x5?.roundingStep)) ? appState.x5.roundingStep : 10) as 1 | 10 | 50 | 100;
   const calc = calculateRounding(checkAmt, step);
-  const res = await apiClient.post<any>("/x5/event-donate", {
-    amountRub: calc.donationRub,
-    receiptTotal: checkAmt,
-    step,
-    chain,
-    source: `Округление чека ${checkAmt} ₽`,
-    operationId: `hub_ledger_${Date.now()}_${checkAmt}`,
-  });
-  if (res?.success) {
-    await shell.refreshState();
-    appState = shell.getState();
-    renderHubState();
-    setMascotGuide("heart", "Округление записано", `Спасибо! +${calc.donationRub} ₽ отражены в обезличенном реестре (${res.data?.receiptHash}).`, 4500);
-    showToast(`Записано в реестр: +${calc.donationRub} ₽ (${res.data?.receiptHash})`);
-    shell.maybeTriggerAutoMilestone(res);
+  const opId = `hub_ledger_${ledgerCalcId}_${chain}_${step}_${checkAmt}_${calc.donationRub}`;
+  ledgerDonateBusy = true;
+  btn.disabled = true;
+  try {
+    const res = await apiClient.post<any>("/x5/event-donate", {
+      amountRub: calc.donationRub,
+      receiptTotal: checkAmt,
+      step,
+      chain,
+      source: `Округление чека ${checkAmt} ₽`,
+      operationId: opId,
+    });
+    if (res?.success) {
+      await shell.refreshState();
+      appState = shell.getState();
+      renderHubState();
+      if (res.data?.idempotentReplay) {
+        showToast("Этот чек уже учтён в реестре — повторная запись не создана");
+      } else {
+        setMascotGuide("heart", "Округление записано", `Спасибо! +${calc.donationRub} ₽ отражены в обезличенном реестре (${res.data?.receiptHash}).`, 4500);
+        showToast(`Записано в реестр: +${calc.donationRub} ₽ (${res.data?.receiptHash})`);
+        shell.maybeTriggerAutoMilestone(res);
+      }
+    }
+  } finally {
+    ledgerDonateBusy = false;
+    btn.disabled = false;
   }
 };
 
@@ -1142,8 +1171,8 @@ byId("btn-dl-csv").onclick = () => {
 };
 
 // --- Bootstrap ---
-const requestedTab = new URLSearchParams(window.location.search).get("tab") as HolidayTab | null;
-if (requestedTab && TAB_IDS.includes(requestedTab)) {
+const requestedTab = urlParams.get("tab") as HolidayTab | null;
+if (!isEmbedMode && requestedTab && TAB_IDS.includes(requestedTab)) {
   activeTab = requestedTab;
 }
 initMascotGuideToggle();
