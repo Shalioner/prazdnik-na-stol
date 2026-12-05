@@ -1726,9 +1726,12 @@ function syncRoomUI() {
 
   aptStudioBtn.classList.toggle("active", activeId === "studio");
   aptWbBtn.classList.toggle("active", activeId === "whitebox_jk");
-  aptWbBtn.textContent = wbApt?.unlocked
-    ? "Whitebox ЖК"
-    : `Whitebox (${studioComp.doneCount}/${studioComp.total})`;
+  aptWbBtn.textContent = wbApt?.unlocked ? "Whitebox ЖК" : "🔒 Whitebox ЖК";
+  aptWbBtn.title = wbApt?.unlocked
+    ? "Новая пустая квартира"
+    : studioComp.complete
+      ? "Студия обустроена — можно купить новую квартиру"
+      : `Откроется, когда студия будет обустроена на ${studioComp.total}/${studioComp.total} (сейчас ${studioComp.doneCount}/${studioComp.total})`;
 
   const activePct = activeComp.pct ?? activeComp.percent ?? 0;
   byId("apt-prog-text").textContent = `${activeComp.doneCount}/${activeComp.total}`;
