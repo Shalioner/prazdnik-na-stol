@@ -13,6 +13,8 @@ import {
   findDecorItem,
   getCityById,
   getDecorPrice,
+  isDecorModelOwned,
+  resolveDecorSelection,
 } from "./catalogs";
 import { computeLiveFairness, spinGrantRoulette } from "./leagues";
 import { REGIONS_DATASET, buildHolidayApiResponse } from "./pricing";
@@ -26,6 +28,7 @@ import {
 } from "./rounding";
 import type {
   AchievementDef,
+  ApartmentState,
   ApiEnvelope,
   CampaignId,
   ChallengeTaskDef,
@@ -258,6 +261,101 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
   };
 }
 
+function normalizeApartmentState(
+  rawApt: Partial<ApartmentState> | null | undefined,
+  baseApt: ApartmentState,
+): ApartmentState {
+  if (!rawApt || typeof rawApt !== "object") {
+    return {
+      ...baseApt,
+      ownedDecor: [...baseApt.ownedDecor],
+      cfg: { ...baseApt.cfg },
+      colors: { ...(baseApt.colors || {}) },
+      modelColors: { ...(baseApt.modelColors || {}) },
+    };
+  }
+
+  const ownedSet = new Set<string>();
+  const rawOwned = Array.isArray(rawApt.ownedDecor) ? rawApt.ownedDecor : baseApt.ownedDecor;
+  for (const tok of rawOwned) {
+    if (typeof tok !== "string") continue;
+    const sep = tok.indexOf(":");
+    if (sep <= 0) {
+      ownedSet.add(tok);
+      continue;
+    }
+    const slot = tok.slice(0, sep);
+    const rawId = tok.slice(sep + 1);
+    const resolved = resolveDecorSelection(slot, rawId);
+    if (resolved) {
+      ownedSet.add(`${slot}:${resolved.modelId}`);
+    } else {
+      ownedSet.add(tok);
+    }
+  }
+
+  const rawCfg: Record<string, string> = { ...baseApt.cfg, ...(rawApt.cfg || {}) };
+  const rawColors: Record<string, string> = { ...(baseApt.colors || {}), ...(rawApt.colors || {}) };
+  const rawModelColors: Record<string, string> = {
+    ...(baseApt.modelColors || {}),
+    ...(rawApt.modelColors || {}),
+  };
+
+  const nextCfg: Record<string, string> = {};
+  const nextColors: Record<string, string> = {};
+  const nextModelColors: Record<string, string> = { ...rawModelColors };
+
+  for (const [slot, rawVal] of Object.entries(rawCfg)) {
+    const val = String(rawVal || "");
+    if (!val || val === "none") {
+      nextCfg[slot] = val || "none";
+      continue;
+    }
+    const explicitColor = rawApt.colors?.[slot];
+    const resolved = resolveDecorSelection(slot, val, explicitColor);
+    if (!resolved) {
+      // Preserve non-catalog values (e.g. tests or future slots) untouched
+      nextCfg[slot] = val;
+      if (rawColors[slot]) nextColors[slot] = rawColors[slot];
+      continue;
+    }
+    nextCfg[slot] = resolved.modelId;
+    const modelTok = `${slot}:${resolved.modelId}`;
+    // If legacy itemId mapped to a color (e.g. sofa:terracotta), preserve that color!
+    const migratedFromLegacy = val !== resolved.modelId;
+    if (resolved.item.colors && resolved.item.colors.length > 0) {
+      const validIds = new Set(resolved.item.colors.map((c) => c.id));
+      let chosenColor =
+        (explicitColor && validIds.has(explicitColor) ? explicitColor : undefined) ||
+        (migratedFromLegacy && resolved.colorId && validIds.has(resolved.colorId)
+          ? resolved.colorId
+          : undefined) ||
+        (rawModelColors[modelTok] && validIds.has(rawModelColors[modelTok])
+          ? rawModelColors[modelTok]
+          : undefined) ||
+        (rawColors[slot] && validIds.has(rawColors[slot]) ? rawColors[slot] : undefined) ||
+        resolved.colorId ||
+        resolved.item.defaultColor ||
+        resolved.item.colors[0].id;
+      nextColors[slot] = chosenColor;
+      nextModelColors[modelTok] = chosenColor;
+    }
+    // If the user already had this legacy variant equipped, ensure ownership token covers its model
+    if (migratedFromLegacy && rawOwned.includes(`${slot}:${val}`)) {
+      ownedSet.add(modelTok);
+    }
+  }
+
+  return {
+    ...baseApt,
+    ...rawApt,
+    ownedDecor: Array.from(ownedSet),
+    cfg: nextCfg,
+    colors: nextColors,
+    modelColors: nextModelColors,
+  };
+}
+
 export function normalizeRootState(
   raw: Partial<LiveRootState> | null | undefined,
   nowMs = Date.now(),
@@ -274,10 +372,8 @@ export function normalizeRootState(
       equipped: { ...base.x5.wardrobe.equipped, ...(rx5.wardrobe?.equipped || {}) },
     },
     apartments: {
-      studio: rx5.apartments?.studio ? { ...defaultStudioApartment(), ...rx5.apartments.studio } : defaultStudioApartment(),
-      whitebox_jk: rx5.apartments?.whitebox_jk
-        ? { ...defaultWhiteboxApartment(), ...rx5.apartments.whitebox_jk }
-        : defaultWhiteboxApartment(),
+      studio: normalizeApartmentState(rx5.apartments?.studio, defaultStudioApartment()),
+      whitebox_jk: normalizeApartmentState(rx5.apartments?.whitebox_jk, defaultWhiteboxApartment()),
     },
     family: {
       members: Array.isArray(rx5.family?.members) ? rx5.family.members : base.x5.family.members,
@@ -1100,22 +1196,42 @@ export function dispatchX5Action(
     const aptId = String(body?.apartmentId || x5.activeApartment || "studio");
     const slot = String(body?.slot || "");
     const itemId = String(body?.itemId || "");
+    const reqColorId = typeof body?.colorId === "string" ? body.colorId : undefined;
     const apt = x5.apartments?.[aptId];
-    const item = findDecorItem(slot, itemId);
+    const resolved = resolveDecorSelection(slot, itemId, reqColorId);
     if (!apt || !apt.unlocked) return { state: prevState, ...fail("Квартира недоступна") };
-    if (!item || !DECOR_CATALOG.some((c) => c.key === slot)) {
+    if (!resolved || !DECOR_CATALOG.some((c) => c.key === slot)) {
       return { state: prevState, ...fail("Элемент декора не найден") };
     }
-    const token = `${slot}:${itemId}`;
-    const price = getDecorPrice(aptId, slot, itemId);
-    if (!apt.ownedDecor.includes(token)) {
+    const { item, modelId } = resolved;
+    const token = `${slot}:${modelId}`;
+    const price = getDecorPrice(aptId, slot, modelId);
+    const alreadyOwned = isDecorModelOwned(apt, aptId, slot, modelId);
+    if (!alreadyOwned) {
       if ((x5.x5Points || 0) < price) {
         return { state: prevState, ...fail("Недостаточно баллов X5 Клуба") };
       }
       x5.x5Points -= price;
+    }
+    if (!apt.ownedDecor.includes(token)) {
       apt.ownedDecor.push(token);
     }
-    apt.cfg[slot] = itemId;
+    apt.cfg[slot] = modelId;
+    apt.colors = apt.colors || {};
+    apt.modelColors = apt.modelColors || {};
+    if (item.colors && item.colors.length > 0) {
+      const validIds = new Set(item.colors.map((c) => c.id));
+      const nextColor =
+        (reqColorId && validIds.has(reqColorId) ? reqColorId : undefined) ||
+        (itemId !== modelId && resolved.colorId && validIds.has(resolved.colorId) ? resolved.colorId : undefined) ||
+        (apt.modelColors[token] && validIds.has(apt.modelColors[token]) ? apt.modelColors[token] : undefined) ||
+        item.defaultColor ||
+        item.colors[0].id;
+      apt.colors[slot] = nextColor;
+      apt.modelColors[token] = nextColor;
+    } else {
+      delete apt.colors[slot];
+    }
     return {
       state,
       ...ok({
@@ -1130,17 +1246,75 @@ export function dispatchX5Action(
     const aptId = String(body?.apartmentId || x5.activeApartment || "studio");
     const slot = String(body?.slot || "");
     const itemId = String(body?.itemId || "");
+    const reqColorId = typeof body?.colorId === "string" ? body.colorId : undefined;
     const apt = x5.apartments?.[aptId];
-    const item = findDecorItem(slot, itemId);
+    const resolved = resolveDecorSelection(slot, itemId, reqColorId);
     if (!apt || !apt.unlocked) return { state: prevState, ...fail("Квартира недоступна") };
-    if (!item) return { state: prevState, ...fail("Элемент декора не найден") };
-    const token = `${slot}:${itemId}`;
-    const price = getDecorPrice(aptId, slot, itemId);
-    if (price > 0 && !apt.ownedDecor.includes(token)) {
-      return { state: prevState, ...fail("Сначала купите этот элемент декора") };
+    if (!resolved) return { state: prevState, ...fail("Элемент декора не найден") };
+    const { item, modelId } = resolved;
+    const token = `${slot}:${modelId}`;
+    const price = getDecorPrice(aptId, slot, modelId);
+    const owned = isDecorModelOwned(apt, aptId, slot, modelId);
+    if (price > 0 && !owned) {
+      return { state: prevState, ...fail("Сначала купите эту модель декора") };
     }
     if (!apt.ownedDecor.includes(token)) apt.ownedDecor.push(token);
-    apt.cfg[slot] = itemId;
+    apt.cfg[slot] = modelId;
+    apt.colors = apt.colors || {};
+    apt.modelColors = apt.modelColors || {};
+    if (item.colors && item.colors.length > 0) {
+      const validIds = new Set(item.colors.map((c) => c.id));
+      const nextColor =
+        (reqColorId && validIds.has(reqColorId) ? reqColorId : undefined) ||
+        (itemId !== modelId && resolved.colorId && validIds.has(resolved.colorId) ? resolved.colorId : undefined) ||
+        (apt.modelColors[token] && validIds.has(apt.modelColors[token]) ? apt.modelColors[token] : undefined) ||
+        item.defaultColor ||
+        item.colors[0].id;
+      apt.colors[slot] = nextColor;
+      apt.modelColors[token] = nextColor;
+    } else {
+      delete apt.colors[slot];
+    }
+    return {
+      state,
+      ...ok({
+        gender: state.mascotGender,
+        x5: decorateX5State(x5),
+        promos: computeX5Promos(x5, nowMs),
+      }),
+    };
+  }
+
+  if (pathname === "/x5/decor/color") {
+    const aptId = String(body?.apartmentId || x5.activeApartment || "studio");
+    const slot = String(body?.slot || "");
+    const rawModelId = String(body?.modelId || body?.itemId || x5.apartments?.[aptId]?.cfg?.[slot] || "");
+    const colorId = String(body?.colorId || "");
+    const apt = x5.apartments?.[aptId];
+    if (!apt || !apt.unlocked) return { state: prevState, ...fail("Квартира недоступна") };
+    if (!DECOR_CATALOG.some((c) => c.key === slot)) {
+      return { state: prevState, ...fail("Категория декора не найдена") };
+    }
+    const resolved = resolveDecorSelection(slot, rawModelId, colorId);
+    if (!resolved || !resolved.item.colors || resolved.item.colors.length === 0) {
+      return { state: prevState, ...fail("Для этой модели нет палитры цветов") };
+    }
+    const colorOpt = resolved.item.colors.find((c) => c.id === colorId);
+    if (!colorOpt) {
+      return { state: prevState, ...fail("Цвет не найден в палитре модели") };
+    }
+    const modelId = resolved.modelId;
+    const token = `${slot}:${modelId}`;
+    const price = getDecorPrice(aptId, slot, modelId);
+    if (price > 0 && !isDecorModelOwned(apt, aptId, slot, modelId)) {
+      return { state: prevState, ...fail("Сначала купите эту модель, чтобы менять цвет") };
+    }
+    if (!apt.ownedDecor.includes(token)) apt.ownedDecor.push(token);
+    apt.cfg[slot] = modelId;
+    apt.colors = apt.colors || {};
+    apt.modelColors = apt.modelColors || {};
+    apt.colors[slot] = colorOpt.id;
+    apt.modelColors[token] = colorOpt.id;
     return {
       state,
       ...ok({
@@ -1359,10 +1533,18 @@ export function dispatchX5Action(
       pool.completed = true;
       if (pool.isSelf) {
         const apt = x5.apartments?.[x5.activeApartment || "studio"];
-        const token = `${pool.slot}:${pool.itemId}`;
+        const resolved = resolveDecorSelection(pool.slot, pool.itemId);
+        const modelId = resolved?.modelId || pool.itemId;
+        const token = `${pool.slot}:${modelId}`;
         if (apt) {
           if (!apt.ownedDecor.includes(token)) apt.ownedDecor.push(token);
-          apt.cfg[pool.slot] = pool.itemId;
+          apt.cfg[pool.slot] = modelId;
+          if (resolved?.colorId) {
+            apt.colors = apt.colors || {};
+            apt.modelColors = apt.modelColors || {};
+            apt.colors[pool.slot] = resolved.colorId;
+            apt.modelColors[token] = resolved.colorId;
+          }
         }
       }
     }

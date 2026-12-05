@@ -8,6 +8,7 @@ import type {
   CharityEventDef,
   CityCommunityDef,
   DecorCategory,
+  DecorColorOption,
   DecorItem,
   DecorSlot,
   WardrobeCategory,
@@ -468,25 +469,49 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "name": "Дуб «ёлочка»",
         "price": 120,
         "studioPrice": 0,
-        "color": "#b67e49"
+        "color": "#c6925c",
+        "defaultColor": "honey_oak",
+        "colors": [
+          { "id": "honey_oak", "name": "Медовый дуб", "color": "#c6925c" },
+          { "id": "nordic_birch", "name": "Светлая берёза", "color": "#dfc7a2" },
+          { "id": "warm_amber", "name": "Тёплый янтарь", "color": "#a8703c" }
+        ]
       },
       {
         "id": "pine",
         "name": "Светлая сосна",
         "price": 150,
-        "color": "#d4b384"
+        "color": "#d9b98a",
+        "defaultColor": "natural_pine",
+        "colors": [
+          { "id": "natural_pine", "name": "Натуральная сосна", "color": "#d9b98a" },
+          { "id": "bleached_pine", "name": "Выбеленная сосна", "color": "#e9d8be" },
+          { "id": "craft_pine", "name": "Крафт-доска", "color": "#c49664" }
+        ]
       },
       {
         "id": "walnut",
         "name": "Тёмный орех",
         "price": 190,
-        "color": "#6c472c"
+        "color": "#7c5234",
+        "defaultColor": "classic_walnut",
+        "colors": [
+          { "id": "classic_walnut", "name": "Классический орех", "color": "#7c5234" },
+          { "id": "cognac_walnut", "name": "Коньячный орех", "color": "#945f39" },
+          { "id": "espresso_walnut", "name": "Тёмный эспрессо", "color": "#583a24" }
+        ]
       },
       {
         "id": "terrazzo",
         "name": "Мрамор терраццо",
         "price": 240,
-        "color": "#e0dcd3"
+        "color": "#ece8df",
+        "defaultColor": "cream_terrazzo",
+        "colors": [
+          { "id": "cream_terrazzo", "name": "Сливочный терраццо", "color": "#ece8df", "accent": "#2e9b3a" },
+          { "id": "sage_terrazzo", "name": "Мятный терраццо", "color": "#dfece0", "accent": "#4ca652" },
+          { "id": "warm_terrazzo", "name": "Тёплый песок", "color": "#e8dccb", "accent": "#d47c4a" }
+        ]
       }
     ]
   },
@@ -506,31 +531,61 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "name": "Тёплый крем",
         "price": 100,
         "studioPrice": 0,
-        "color": "#e6d5bc"
+        "color": "#ede2d0",
+        "defaultColor": "oat_cream",
+        "colors": [
+          { "id": "oat_cream", "name": "Овсяный крем", "color": "#ede2d0" },
+          { "id": "milk_linen", "name": "Молочный лён", "color": "#f4efe6" },
+          { "id": "warm_sand", "name": "Тёплый песок", "color": "#e5d3b8" }
+        ]
       },
       {
         "id": "sage",
         "name": "Шалфей X5",
         "price": 140,
-        "color": "#c7d6bf"
+        "color": "#d1dfcc",
+        "defaultColor": "soft_sage",
+        "colors": [
+          { "id": "soft_sage", "name": "Нежный шалфей", "color": "#d1dfcc" },
+          { "id": "fresh_mint", "name": "Свежая мята", "color": "#e1f0e2" },
+          { "id": "eucalyptus", "name": "Эвкалипт", "color": "#bccfb8" }
+        ]
       },
       {
         "id": "stripe",
         "name": "Обои в полоску",
         "price": 180,
-        "color": "#dfd4c2"
+        "color": "#ece1cd",
+        "defaultColor": "retro_cream",
+        "colors": [
+          { "id": "retro_cream", "name": "Ретро-крем 60-х", "color": "#ece1cd", "accent": "#d4c19d" },
+          { "id": "sage_stripe", "name": "Шалфейная полоска", "color": "#dce7d6", "accent": "#b9ceb2" },
+          { "id": "apricot_stripe", "name": "Тёплый абрикос", "color": "#f1dfd0", "accent": "#debda4" }
+        ]
       },
       {
         "id": "brick_loft",
         "name": "Светлый лофт-кирпич",
         "price": 220,
-        "color": "#d8b8a4"
+        "color": "#e0c8b8",
+        "defaultColor": "warm_brick",
+        "colors": [
+          { "id": "warm_brick", "name": "Тёплый кирпич", "color": "#e0c8b8" },
+          { "id": "white_brick", "name": "Белёный лофт", "color": "#ece8e1" },
+          { "id": "terra_brick", "name": "Терракотовый", "color": "#d1a089" }
+        ]
       },
       {
         "id": "botanical",
         "name": "Ботанические обои",
         "price": 260,
-        "color": "#b6cbb1"
+        "color": "#e5ebd8",
+        "defaultColor": "book_botanical",
+        "colors": [
+          { "id": "book_botanical", "name": "Книжный сад", "color": "#e5ebd8", "accent": "#5a914f" },
+          { "id": "hygge_fern", "name": "Сканди-папоротник", "color": "#edf0e5", "accent": "#6f8f6b" },
+          { "id": "sticker_dots", "name": "Стикербук в точку", "color": "#f1f7f1", "accent": "#4aa355" }
+        ]
       }
     ]
   },
@@ -546,28 +601,45 @@ export const DECOR_CATALOG: DecorCategory[] = [
       },
       {
         "id": "cream_plaid",
-        "name": "Графит (классика)",
+        "name": "Классический диван",
         "price": 220,
         "studioPrice": 0,
-        "color": "#4a4d52"
+        "color": "#ddd0bc",
+        "defaultColor": "oat_linen",
+        "legacyIds": ["terracotta", "sage_x5", "navy_scandi"],
+        "colors": [
+          { "id": "oat_linen", "name": "Тёплый лён", "color": "#ddd0bc", "accent": "#588c54", "wood": "#9e6d42" },
+          { "id": "terracotta", "name": "Терракота", "color": "#c47358", "accent": "#f0e5d2", "wood": "#8f5f39" },
+          { "id": "sage_x5", "name": "Шалфей X5", "color": "#789c6f", "accent": "#e5b856", "wood": "#b68858" },
+          { "id": "navy_scandi", "name": "Сканди-синий", "color": "#58718f", "accent": "#e8c474", "wood": "#9c6d44" },
+          { "id": "graphite", "name": "Графит", "color": "#4f555c", "accent": "#d98456", "wood": "#8c6138" }
+        ]
       },
       {
-        "id": "terracotta",
-        "name": "Тёплый бронзовый",
-        "price": 240,
-        "color": "#8c5c4a"
+        "id": "sofa_cloud",
+        "name": "Облачный диван букле",
+        "price": 320,
+        "color": "#e8dfd1",
+        "defaultColor": "hygge_oat",
+        "colors": [
+          { "id": "hygge_oat", "name": "Овсяный букле", "color": "#e8dfd1", "accent": "#2e9b3a", "wood": "#d8bc94" },
+          { "id": "sage_hygge", "name": "Хвойный шалфей", "color": "#a3bfa0", "accent": "#cf7a5b", "wood": "#d8bc94" },
+          { "id": "sticker_mint", "name": "Яркий X5-зелёный", "color": "#48a654", "accent": "#ffdb3d", "wood": "#d9b07e" },
+          { "id": "coral_cloud", "name": "Тёплый коралл", "color": "#d9806c", "accent": "#f5d061", "wood": "#c99a69" }
+        ]
       },
       {
-        "id": "sage_x5",
-        "name": "Оливковый X5",
-        "price": 280,
-        "color": "#566b4e"
-      },
-      {
-        "id": "navy_scandi",
-        "name": "Глубокий синий",
-        "price": 310,
-        "color": "#43536b"
+        "id": "sofa_retro60",
+        "name": "Диван ретро 60-х",
+        "price": 360,
+        "color": "#2f7a3c",
+        "defaultColor": "retro_pine",
+        "colors": [
+          { "id": "retro_pine", "name": "Хвойный 60-х", "color": "#2f7a3c", "accent": "#e6a92a", "wood": "#8c5c34" },
+          { "id": "retro_mustard", "name": "Горчичный", "color": "#d9a036", "accent": "#2e7d3b", "wood": "#8c5c34" },
+          { "id": "retro_cognac", "name": "Коньячный крафт", "color": "#b56542", "accent": "#2e9b3a", "wood": "#7a4d29" },
+          { "id": "retro_plum", "name": "Винтажный сливовый", "color": "#7e435a", "accent": "#e8c166", "wood": "#8c5c34" }
+        ]
       }
     ]
   },
@@ -585,25 +657,51 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "id": "pouf_knit",
         "name": "Вязаный пуф",
         "price": 140,
-        "color": "#efe6d8"
+        "color": "#ebe0ce",
+        "defaultColor": "oat_cream",
+        "colors": [
+          { "id": "oat_cream", "name": "Овсяный крем", "color": "#ebe0ce", "wood": "#c9a072" },
+          { "id": "terra_knit", "name": "Терракота", "color": "#d48568", "wood": "#c9a072" },
+          { "id": "ochre_knit", "name": "Тёплая охра", "color": "#e2b859", "wood": "#b68858" },
+          { "id": "sage_knit", "name": "Шалфей", "color": "#8aad85", "wood": "#d8bc94" }
+        ]
       },
       {
         "id": "pouf_velvet",
-        "name": "Изумрудный бархат",
+        "name": "Бархатный пуф",
         "price": 180,
-        "color": "#3d853d"
+        "color": "#2f7342",
+        "defaultColor": "emerald",
+        "colors": [
+          { "id": "emerald", "name": "Изумрудный", "color": "#2f7342", "accent": "#d4ae5c" },
+          { "id": "coral_pop", "name": "Коралловый", "color": "#e57a74", "accent": "#d4ae5c" },
+          { "id": "plum_velvet", "name": "Ягодный бархат", "color": "#8a3b58", "accent": "#d4ae5c" }
+        ]
       },
       {
         "id": "pouf_beanbag",
         "name": "Кресло-груша «Чижик»",
         "price": 210,
-        "color": "#ebad2e"
+        "color": "#e8ad38",
+        "defaultColor": "chizhik_gold",
+        "colors": [
+          { "id": "chizhik_gold", "name": "Солнечный Чижик", "color": "#e8ad38", "accent": "#2e9b3a" },
+          { "id": "x5_leaf", "name": "Свежий X5", "color": "#4fa84b", "accent": "#ffdb3d" },
+          { "id": "berry_soft", "name": "Клубничный", "color": "#d96c6c", "accent": "#f5ead6" }
+        ]
       },
       {
         "id": "armchair",
-        "name": "Уютное кресло",
+        "name": "Сканди-кресло",
         "price": 250,
-        "color": "#9c7a5c"
+        "color": "#c98055",
+        "defaultColor": "caramel",
+        "colors": [
+          { "id": "caramel", "name": "Карамель", "color": "#c98055", "accent": "#2e9b3a", "wood": "#b88454" },
+          { "id": "mustard_60", "name": "Горчица 60-х", "color": "#dca33c", "accent": "#2e7d3b", "wood": "#875832" },
+          { "id": "sage_lounge", "name": "Шалфей", "color": "#7da176", "accent": "#d48568", "wood": "#d6b68c" },
+          { "id": "oat_boucle", "name": "Молочный букле", "color": "#e8dfd0", "accent": "#2e9b3a", "wood": "#c99d6b" }
+        ]
       }
     ]
   },
@@ -621,19 +719,37 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "id": "tv_modern",
         "name": "Smart TV + тумба",
         "price": 320,
-        "color": "#2d3530"
+        "color": "#c49664",
+        "defaultColor": "oak_console",
+        "colors": [
+          { "id": "oak_console", "name": "Дуб X5", "color": "#c49664", "accent": "#2e9b3a" },
+          { "id": "walnut_console", "name": "Тёплый орех", "color": "#7e5231", "accent": "#e09a4a" },
+          { "id": "birch_console", "name": "Светлая берёза", "color": "#e0c59e", "accent": "#4ca652" }
+        ]
       },
       {
         "id": "tv_easel",
         "name": "Frame TV на мольберте",
         "price": 380,
-        "color": "#9e7346"
+        "color": "#9e7346",
+        "defaultColor": "easel_oak",
+        "colors": [
+          { "id": "easel_oak", "name": "Натуральный дуб", "color": "#b68552", "accent": "#2e9b3a" },
+          { "id": "easel_walnut", "name": "Орех и латунь", "color": "#7a4e2c", "accent": "#e6a92a" },
+          { "id": "easel_graphite", "name": "Графит-галерея", "color": "#373c3f", "accent": "#48a654" }
+        ]
       },
       {
         "id": "tv_retro",
         "name": "Консоль + винил",
         "price": 350,
-        "color": "#5e3c24"
+        "color": "#6e472b",
+        "defaultColor": "retro_walnut",
+        "colors": [
+          { "id": "retro_walnut", "name": "Винтажный орех", "color": "#6e472b", "accent": "#e6a92a" },
+          { "id": "retro_honey", "name": "Медовый дуб", "color": "#b8824e", "accent": "#2e9b3a" },
+          { "id": "retro_sage", "name": "Шалфейный ретро", "color": "#6d8c68", "accent": "#f0c954" }
+        ]
       }
     ]
   },
@@ -643,27 +759,50 @@ export const DECOR_CATALOG: DecorCategory[] = [
     "items": [
       {
         "id": "bulb",
-        "name": "Строительная лампа",
+        "name": "Молочный плафон",
         "price": 0,
-        "color": "#f7de94"
+        "color": "#f6e7c4",
+        "defaultColor": "brass_milk",
+        "colors": [
+          { "id": "brass_milk", "name": "Латунь + молоко", "color": "#f6e7c4", "accent": "#d4ae5c" },
+          { "id": "graphite_milk", "name": "Графит + молоко", "color": "#454a4d", "accent": "#2e3236" }
+        ]
       },
       {
         "id": "rattan",
         "name": "Плетёный абажур",
         "price": 220,
-        "color": "#c29157"
+        "color": "#cfa066",
+        "defaultColor": "natural_rattan",
+        "colors": [
+          { "id": "natural_rattan", "name": "Натуральный ротанг", "color": "#cfa066" },
+          { "id": "bleached_rattan", "name": "Светлая соломка", "color": "#e5cfa9" },
+          { "id": "smoked_rattan", "name": "Тёмный бамбук", "color": "#8c5f34" }
+        ]
       },
       {
         "id": "sputnik",
         "name": "Люстра «Спутник»",
         "price": 260,
-        "color": "#dbba58"
+        "color": "#dbba58",
+        "defaultColor": "sputnik_brass",
+        "colors": [
+          { "id": "sputnik_brass", "name": "Тёплая латунь", "color": "#dbba58" },
+          { "id": "sputnik_black", "name": "Матовый графит", "color": "#34383b" },
+          { "id": "sputnik_copper", "name": "Медный 60-х", "color": "#c77d56" }
+        ]
       },
       {
         "id": "ring_led",
         "name": "Двойное LED-кольцо",
         "price": 310,
-        "color": "#242629"
+        "color": "#383d40",
+        "defaultColor": "ring_brass_black",
+        "colors": [
+          { "id": "ring_brass_black", "name": "Латунь + графит", "color": "#383d40", "accent": "#d4ae5c" },
+          { "id": "ring_gold", "name": "Шампань-золото", "color": "#dfc074", "accent": "#dfc074" },
+          { "id": "ring_white", "name": "Белый + шалфей", "color": "#eef2ec", "accent": "#6a9966" }
+        ]
       }
     ]
   },
@@ -682,19 +821,49 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "name": "Торшер из дуба",
         "price": 150,
         "studioPrice": 0,
-        "color": "#ffebd0"
+        "color": "#f6ead4",
+        "defaultColor": "linen_cream",
+        "colors": [
+          { "id": "linen_cream", "name": "Кремовый лён", "color": "#f6ead4", "accent": "#2e9b3a", "wood": "#b68452" },
+          { "id": "warm_honey", "name": "Тёплый мёд", "color": "#f4dc9e", "accent": "#d97c43", "wood": "#9c693b" },
+          { "id": "sage_pleat", "name": "Нежный шалфей", "color": "#d4e4cf", "accent": "#2e9b3a", "wood": "#d6b88e" }
+        ]
       },
       {
         "id": "tripod",
         "name": "Торшер-тренога",
         "price": 210,
-        "color": "#8c5c38"
+        "color": "#f2e5cb",
+        "defaultColor": "scandi_birch",
+        "colors": [
+          { "id": "scandi_birch", "name": "Берёза + крем", "color": "#f2e5cb", "accent": "#2e9b3a", "wood": "#cfa678" },
+          { "id": "retro_mustard", "name": "Орех + горчица", "color": "#ebd07e", "accent": "#c94632", "wood": "#7d502c" },
+          { "id": "sticker_sun", "name": "Солнечный поп", "color": "#ffe066", "accent": "#2e9b3a", "wood": "#d8b282" }
+        ]
       },
       {
         "id": "arc",
         "name": "Изогнутый брасс-арк",
         "price": 230,
-        "color": "#d6b15c"
+        "color": "#d9b45c",
+        "defaultColor": "warm_brass",
+        "colors": [
+          { "id": "warm_brass", "name": "Тёплая латунь", "color": "#d9b45c" },
+          { "id": "matte_graphite", "name": "Чёрный графит", "color": "#32363a" },
+          { "id": "sage_enamel", "name": "Эмаль шалфей", "color": "#5d8761" }
+        ]
+      },
+      {
+        "id": "lamp_mushroom",
+        "name": "Ретро-торшер «Гриб»",
+        "price": 250,
+        "color": "#e09a4a",
+        "defaultColor": "amber_60",
+        "colors": [
+          { "id": "amber_60", "name": "Янтарный 60-х", "color": "#e09a4a", "wood": "#8c5c34" },
+          { "id": "cream_opal", "name": "Опаловый крем", "color": "#f4ede0", "wood": "#cfa678" },
+          { "id": "terra_dome", "name": "Терракота", "color": "#c86d4f", "wood": "#a47144" }
+        ]
       }
     ]
   },
@@ -710,28 +879,43 @@ export const DECOR_CATALOG: DecorCategory[] = [
       },
       {
         "id": "linen_cream",
-        "name": "Льняные шторы",
+        "name": "Портьеры с тюлем",
         "price": 140,
         "studioPrice": 0,
-        "color": "#ebe0cf"
+        "color": "#efe6d6",
+        "defaultColor": "linen_cream",
+        "legacyIds": ["velvet_green", "terracotta"],
+        "colors": [
+          { "id": "linen_cream", "name": "Кремовый лён", "color": "#efe6d6", "accent": "#7a9c74" },
+          { "id": "velvet_green", "name": "Изумруд X5", "color": "#3c7348", "accent": "#e5be5c" },
+          { "id": "terracotta", "name": "Терракота", "color": "#bf6b4f", "accent": "#f2e5d0" },
+          { "id": "mustard_60", "name": "Горчичный 60-х", "color": "#dca847", "accent": "#2e7d3b" },
+          { "id": "mint_airy", "name": "Воздушная мята", "color": "#cde6d0", "accent": "#f2cb52" }
+        ]
       },
       {
-        "id": "velvet_green",
-        "name": "Изумрудные портьеры",
-        "price": 190,
-        "color": "#3d6b47"
-      },
-      {
-        "id": "terracotta",
-        "name": "Терракотовые шторы",
-        "price": 210,
-        "color": "#b86b52"
+        "id": "curtains_roman",
+        "name": "Римская штора",
+        "price": 200,
+        "color": "#ece3d2",
+        "defaultColor": "oat_roman",
+        "colors": [
+          { "id": "oat_roman", "name": "Овсяный лён", "color": "#ece3d2", "accent": "#2e9b3a" },
+          { "id": "sage_roman", "name": "Шалфей", "color": "#9ab894", "accent": "#f4eee0" },
+          { "id": "ochre_roman", "name": "Тёплая охра", "color": "#deb360", "accent": "#8c5234" }
+        ]
       },
       {
         "id": "blinds",
         "name": "Деревянные жалюзи",
         "price": 240,
-        "color": "#b67e49"
+        "color": "#c7955c",
+        "defaultColor": "oak_slats",
+        "colors": [
+          { "id": "oak_slats", "name": "Тёплый дуб", "color": "#c7955c" },
+          { "id": "birch_slats", "name": "Светлая берёза", "color": "#e2c7a0" },
+          { "id": "walnut_slats", "name": "Тёмный орех", "color": "#7d5230" }
+        ]
       }
     ]
   },
@@ -750,19 +934,37 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "name": "Книжный стеллаж",
         "price": 240,
         "studioPrice": 0,
-        "color": "#a56f42"
+        "color": "#c49462",
+        "defaultColor": "honey_oak",
+        "colors": [
+          { "id": "honey_oak", "name": "Медовый дуб", "color": "#c49462", "accent": "#e7dac4" },
+          { "id": "light_birch", "name": "Светлая берёза", "color": "#dfc49f", "accent": "#f5efe4" },
+          { "id": "warm_walnut", "name": "Тёплый орех", "color": "#8c5c34", "accent": "#eadbc5" }
+        ]
       },
       {
         "id": "wardrobe_rack",
         "name": "Открытый гардероб",
         "price": 260,
-        "color": "#8c6544"
+        "color": "#b28356",
+        "defaultColor": "oak_rack",
+        "colors": [
+          { "id": "oak_rack", "name": "Натуральный дуб", "color": "#b28356" },
+          { "id": "birch_rack", "name": "Сканди-берёза", "color": "#dcc19a" },
+          { "id": "walnut_rack", "name": "Тёмный орех", "color": "#7d512e" }
+        ]
       },
       {
         "id": "dresser",
         "name": "Комод с зеркалом",
         "price": 280,
-        "color": "#c49668"
+        "color": "#c49668",
+        "defaultColor": "oak_dresser",
+        "colors": [
+          { "id": "oak_dresser", "name": "Дуб и латунь", "color": "#c49668" },
+          { "id": "walnut_dresser", "name": "Орех 60-х", "color": "#895a35" },
+          { "id": "sage_dresser", "name": "Шалфейный фасад", "color": "#9bb396" }
+        ]
       }
     ]
   },
@@ -778,21 +980,51 @@ export const DECOR_CATALOG: DecorCategory[] = [
       },
       {
         "id": "tea_pie",
-        "name": "Чай и шарлотка",
+        "name": "Овальный · Чай и шарлотка",
         "price": 160,
-        "color": "#c58f56"
+        "color": "#c48e57",
+        "defaultColor": "honey_oak",
+        "colors": [
+          { "id": "honey_oak", "name": "Медовый дуб", "color": "#c48e57", "accent": "#2e9b3a" },
+          { "id": "warm_walnut", "name": "Тёплый орех", "color": "#8a5a34", "accent": "#d97c43" },
+          { "id": "pale_birch", "name": "Светлая берёза", "color": "#dfc29b", "accent": "#4f8f52" }
+        ]
       },
       {
         "id": "fruit_basket",
-        "name": "Корзина яблок X5",
+        "name": "Барабан · Фрукты X5",
         "price": 190,
-        "color": "#6aad42"
+        "color": "#d4ab79",
+        "defaultColor": "fluted_oak",
+        "colors": [
+          { "id": "fluted_oak", "name": "Дуб + травертин", "color": "#d4ab79", "accent": "#2e9b3a" },
+          { "id": "fluted_walnut", "name": "Орех + крем", "color": "#8c5d36", "accent": "#e07840" },
+          { "id": "fluted_sage", "name": "Шалфей + камень", "color": "#7c9c78", "accent": "#f2c94c" }
+        ]
       },
       {
         "id": "books_candle",
-        "name": "Книги и свечи",
+        "name": "Сет столиков · Книги и свеча",
         "price": 210,
-        "color": "#d6a468"
+        "color": "#e5dccd",
+        "defaultColor": "travertine_birch",
+        "colors": [
+          { "id": "travertine_birch", "name": "Травертин + берёза", "color": "#e5dccd", "accent": "#2e9b3a", "wood": "#d8bc94" },
+          { "id": "warm_terracotta", "name": "Терракота + дуб", "color": "#c98362", "accent": "#d9824c", "wood": "#b68452" },
+          { "id": "walnut_brass", "name": "Орех + латунь", "color": "#8c5e38", "accent": "#e6a92a", "wood": "#8c5e38" }
+        ]
+      },
+      {
+        "id": "table_chabudai",
+        "name": "Низкий столик джапанди",
+        "price": 230,
+        "color": "#b8824e",
+        "defaultColor": "cedar_warm",
+        "colors": [
+          { "id": "cedar_warm", "name": "Тёплый кедр", "color": "#b8824e", "accent": "#2e9b3a" },
+          { "id": "birch_light", "name": "Светлая берёза", "color": "#dec29a", "accent": "#5c8c5e" },
+          { "id": "smoked_oak", "name": "Копчёный дуб", "color": "#6e4c32", "accent": "#e09b44" }
+        ]
       }
     ]
   },
@@ -808,27 +1040,41 @@ export const DECOR_CATALOG: DecorCategory[] = [
       },
       {
         "id": "jute_round",
-        "name": "Круглый джутовый",
+        "name": "Круглый плетёный",
         "price": 130,
-        "color": "#d7bc93"
+        "color": "#d4b68a",
+        "defaultColor": "jute_natural",
+        "colors": [
+          { "id": "jute_natural", "name": "Натуральный джут", "color": "#d4b68a", "accent": "#f2e6d0" },
+          { "id": "jute_sage", "name": "Джут + шалфей", "color": "#c8b594", "accent": "#658f5e" },
+          { "id": "jute_terra", "name": "Джут + терракота", "color": "#cfb18c", "accent": "#c46d4e" }
+        ]
       },
       {
         "id": "cream_plush",
-        "name": "Пушистый кремовый",
+        "name": "Прямоугольный с бахромой",
         "price": 160,
-        "color": "#f3ece1"
+        "color": "#efe7d8",
+        "defaultColor": "cream_berber",
+        "legacyIds": ["terra_plaid", "green_soft"],
+        "colors": [
+          { "id": "cream_berber", "name": "Берберский крем", "color": "#efe7d8", "accent": "#c48562" },
+          { "id": "terra_plaid", "name": "Терракота в клетку", "color": "#c46c50", "accent": "#f4e8d3" },
+          { "id": "green_soft", "name": "Шалфей с ромбами", "color": "#6b9662", "accent": "#eef5e6" },
+          { "id": "mustard_geo", "name": "Ретро-горчица", "color": "#d6a244", "accent": "#2e7d38" }
+        ]
       },
       {
-        "id": "terra_plaid",
-        "name": "Терракота в клетку",
-        "price": 180,
-        "color": "#c97458"
-      },
-      {
-        "id": "green_soft",
-        "name": "Мягкий X5-зелёный",
-        "price": 190,
-        "color": "#79a861"
+        "id": "rug_pebble",
+        "name": "Фигурный ковёр-облако",
+        "price": 210,
+        "color": "#d7eedb",
+        "defaultColor": "mint_sticker",
+        "colors": [
+          { "id": "mint_sticker", "name": "Мята + солнце", "color": "#d7eedb", "accent": "#f2c94c" },
+          { "id": "oat_cloud", "name": "Овсяное облако", "color": "#efe8da", "accent": "#cf7a5b" },
+          { "id": "peach_bloom", "name": "Абрикосовый крем", "color": "#f0d8c6", "accent": "#5e8f60" }
+        ]
       }
     ]
   },
@@ -846,19 +1092,37 @@ export const DECOR_CATALOG: DecorCategory[] = [
         "id": "gallery_monstera",
         "name": "Картины + монстера",
         "price": 170,
-        "color": "#4d8a3f"
+        "color": "#4d8a3f",
+        "defaultColor": "scandi_x5",
+        "colors": [
+          { "id": "scandi_x5", "name": "Сканди X5", "color": "#4d8a3f", "accent": "#cf7a5b", "wood": "#d8bc94" },
+          { "id": "craft_terra", "name": "Крафт-терракота", "color": "#cf7353", "accent": "#2e9b3a", "wood": "#c49462" },
+          { "id": "retro_ochre", "name": "Ретро-охра", "color": "#e0a938", "accent": "#2f7a3c", "wood": "#8c5c34" }
+        ]
       },
       {
         "id": "clock_ficus",
         "name": "Часы + фикус",
         "price": 190,
-        "color": "#8c6138"
+        "color": "#8c6138",
+        "defaultColor": "brass_oak",
+        "colors": [
+          { "id": "brass_oak", "name": "Латунь + дуб", "color": "#d4ae5c", "accent": "#2e9b3a", "wood": "#b68452" },
+          { "id": "terra_pot", "name": "Терракотовый кашпо", "color": "#c96e4b", "accent": "#e6a92a", "wood": "#8c5c34" },
+          { "id": "sage_pot", "name": "Шалфейный кашпо", "color": "#7b9e76", "accent": "#cf7a5b", "wood": "#d8bc94" }
+        ]
       },
       {
         "id": "shelf_basket",
         "name": "Полка + пледы",
         "price": 210,
-        "color": "#c88d5d"
+        "color": "#c88d5d",
+        "defaultColor": "hygge_warm",
+        "colors": [
+          { "id": "hygge_warm", "name": "Хюгге-крем", "color": "#e5d5bc", "accent": "#2e9b3a", "wood": "#c49462" },
+          { "id": "terra_plaid_dec", "name": "Терракотовый плед", "color": "#c87154", "accent": "#e8b856", "wood": "#a87344" },
+          { "id": "pop_sticker_dec", "name": "Свежий микс X5", "color": "#4fa84b", "accent": "#f57c7c", "wood": "#dfc49f" }
+        ]
       }
     ]
   },
@@ -2037,9 +2301,67 @@ export const CHALLENGE_DECKS: ChallengeDeckDef[] = [
   },
 ];
 
-export function findDecorItem(slot: string, itemId: string): DecorItem | null {
+export interface ResolvedDecorSelection {
+  item: DecorItem;
+  modelId: string;
+  colorId?: string;
+}
+
+export function resolveDecorSelection(
+  slot: string,
+  itemOrLegacyId: string,
+  requestedColorId?: string,
+): ResolvedDecorSelection | null {
   const cat = DECOR_CATALOG.find((x) => x.key === slot);
-  return cat?.items.find((i) => i.id === itemId) ?? null;
+  if (!cat) return null;
+
+  const direct = cat.items.find((i) => i.id === itemOrLegacyId);
+  if (direct) {
+    let colorId: string | undefined;
+    if (direct.colors && direct.colors.length > 0) {
+      colorId =
+        requestedColorId && direct.colors.some((c) => c.id === requestedColorId)
+          ? requestedColorId
+          : direct.defaultColor || direct.colors[0].id;
+    }
+    return { item: direct, modelId: direct.id, colorId };
+  }
+
+  // Legacy migration fallback: old recolor itemId -> parent model + matching colorId
+  const legacyMatch = cat.items.find(
+    (i) =>
+      i.legacyIds?.includes(itemOrLegacyId) ||
+      i.colors?.some((c) => c.id === itemOrLegacyId),
+  );
+  if (!legacyMatch) return null;
+
+  let colorId: string | undefined;
+  if (legacyMatch.colors && legacyMatch.colors.length > 0) {
+    if (requestedColorId && legacyMatch.colors.some((c) => c.id === requestedColorId)) {
+      colorId = requestedColorId;
+    } else if (legacyMatch.colors.some((c) => c.id === itemOrLegacyId)) {
+      colorId = itemOrLegacyId;
+    } else {
+      colorId = legacyMatch.defaultColor || legacyMatch.colors[0].id;
+    }
+  }
+  return { item: legacyMatch, modelId: legacyMatch.id, colorId };
+}
+
+export function findDecorItem(slot: string, itemId: string): DecorItem | null {
+  return resolveDecorSelection(slot, itemId)?.item ?? null;
+}
+
+export function getDecorColorOption(
+  slot: string,
+  modelId: string,
+  colorId?: string,
+): DecorColorOption | null {
+  const resolved = resolveDecorSelection(slot, modelId, colorId);
+  const colors = resolved?.item.colors;
+  if (!colors || colors.length === 0) return null;
+  const targetId = resolved.colorId || resolved.item.defaultColor || colors[0].id;
+  return colors.find((c) => c.id === targetId) ?? colors[0];
 }
 
 export function getDecorPrice(aptId: string, slot: string, itemId: string): number {
@@ -2047,6 +2369,23 @@ export function getDecorPrice(aptId: string, slot: string, itemId: string): numb
   if (!item) return 0;
   if (aptId === "studio" && typeof item.studioPrice === "number") return item.studioPrice;
   return item.price ?? 0;
+}
+
+export function isDecorModelOwned(
+  aptState: ApartmentState | null | undefined,
+  aptId: string,
+  slot: string,
+  modelId: string,
+): boolean {
+  const resolved = resolveDecorSelection(slot, modelId);
+  if (!resolved) return false;
+  const price = getDecorPrice(aptId, slot, resolved.modelId);
+  if (price === 0) return true;
+  const owned = aptState?.ownedDecor || [];
+  if (owned.includes(`${slot}:${resolved.modelId}`)) return true;
+  if (resolved.item.legacyIds?.some((lid) => owned.includes(`${slot}:${lid}`))) return true;
+  if (resolved.item.colors?.some((c) => owned.includes(`${slot}:${c.id}`))) return true;
+  return false;
 }
 
 export function computeApartmentCompletion(aptState?: ApartmentState | null): ApartmentCompletion {
@@ -2100,6 +2439,24 @@ export function defaultStudioApartment(): ApartmentState {
       decor: "none",
       lighting: "auto",
     },
+    colors: {
+      floor: "honey_oak",
+      wall: "oat_cream",
+      sofa: "oat_linen",
+      chandelier: "brass_milk",
+      lamp: "linen_cream",
+      curtains: "linen_cream",
+      shelf: "honey_oak",
+    },
+    modelColors: {
+      "floor:oak": "honey_oak",
+      "wall:cream": "oat_cream",
+      "sofa:cream_plaid": "oat_linen",
+      "chandelier:bulb": "brass_milk",
+      "lamp:classic": "linen_cream",
+      "curtains:linen_cream": "linen_cream",
+      "shelf:bookshelf": "honey_oak",
+    },
   };
 }
 
@@ -2128,6 +2485,12 @@ export function defaultWhiteboxApartment(): ApartmentState {
       rug: "none",
       decor: "none",
       lighting: "day",
+    },
+    colors: {
+      chandelier: "brass_milk",
+    },
+    modelColors: {
+      "chandelier:bulb": "brass_milk",
     },
   };
 }

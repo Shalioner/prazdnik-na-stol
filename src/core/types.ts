@@ -200,6 +200,14 @@ export interface WardrobeCategory {
   items: WardrobeItem[];
 }
 
+export interface DecorColorOption {
+  id: string;
+  name: string;
+  color: string;
+  accent?: string;
+  wood?: string;
+}
+
 export interface DecorItem {
   id: string;
   name: string;
@@ -207,6 +215,9 @@ export interface DecorItem {
   studioPrice?: number;
   whiteboxOnly?: boolean;
   color: string;
+  defaultColor?: string;
+  colors?: DecorColorOption[];
+  legacyIds?: string[];
   [extra: string]: unknown;
 }
 
@@ -385,6 +396,8 @@ export interface ApartmentState {
   price?: number;
   ownedDecor: string[];
   cfg: Record<string, string>;
+  colors?: Record<string, string>;
+  modelColors?: Record<string, string>;
 }
 
 export interface FamilyMember {
