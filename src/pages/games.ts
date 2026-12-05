@@ -315,7 +315,7 @@ function renderCityLeaderboard() {
   const sup = cityLeaderboard.supportedCity;
   const home = cityLeaderboard.homeCity;
   byId("city-support-banner").innerHTML = `
-    Команда: <b>${sup.name}</b> (${sup.membersCount + 1} чел.)${home.id !== sup.id ? ` · вы из <b>${home.name}</b>` : ""}
+    Команда: <b>${escapeHtml(sup.name)}</b> (${sup.membersCount + 1} чел.)${home.id !== sup.id ? ` · вы из <b>${escapeHtml(home.name)}</b>` : ""}
   `;
 
   const entries = cityLeaderboard.entries || [];
@@ -325,7 +325,7 @@ function renderCityLeaderboard() {
         <div style="display:flex;align-items:center;gap:10px;">
           <span class="lb-rank" style="background:#fff;border:1px solid var(--x5-rule);">${c.rank}</span>
           <div>
-            <div class="lb-name">${c.name} <span class="var-price">${c.activeMembers} чел.</span> ${c.isSupported ? '<span class="var-price eq">Твоя</span>' : ""}</div>
+            <div class="lb-name">${escapeHtml(c.name)} <span class="var-price">${c.activeMembers} чел.</span> ${c.isSupported ? '<span class="var-price eq">Твоя</span>' : ""}</div>
             <div class="lb-sub">${Number(c.liveBuyersPerHour || 0).toLocaleString("ru-RU")} чек/ч · коэф. <b>×${c.fairnessCoef}</b></div>
           </div>
         </div>
@@ -334,19 +334,19 @@ function renderCityLeaderboard() {
           <div class="lb-sub">Шанс: <b>${c.winProbabilityPct}%</b></div>
         </div>
       </div>
-      <div class="x5-sub">Топ-проект: <b>${c.proposedProject}</b></div>
+      <div class="x5-sub">Топ-проект: <b>${escapeHtml(c.proposedProject)}</b></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between;align-items:center;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn-secondary" data-open-proj="${c.id}">Проекты (${(c.projects || []).length})</button>
-          <button type="button" class="btn-secondary" data-toggle-roster="${c.id}">Состав</button>
-          ${c.isSupported ? "" : `<button type="button" class="btn-primary" data-pick-city="${c.id}">Поддержать</button>`}
+          <button type="button" class="btn-secondary" data-open-proj="${escapeHtml(c.id)}">Проекты (${(c.projects || []).length})</button>
+          <button type="button" class="btn-secondary" data-toggle-roster="${escapeHtml(c.id)}">Состав</button>
+          ${c.isSupported ? "" : `<button type="button" class="btn-primary" data-pick-city="${escapeHtml(c.id)}">Поддержать</button>`}
         </div>
         ${c.userContribution > 0 ? `<span class="chip-pill">Твой вклад: +${c.userContribution}</span>` : ""}
       </div>
-      <div class="city-roster" id="roster-${c.id}">
+      <div class="city-roster" id="roster-${escapeHtml(c.id)}">
         ${(c.topMembers || []).map((m: any) => `
           <div class="roster-row ${m.isMe ? "me" : ""}">
-            <span>${m.name} ${m.note ? `· <span style="color:var(--x5-green-action);">${m.note}</span>` : ""}</span>
+            <span>${escapeHtml(m.name)} ${m.note ? `· <span style="color:var(--x5-green-action);">${escapeHtml(m.note)}</span>` : ""}</span>
             <b>${m.score.toLocaleString("ru-RU")} очк.</b>
           </div>
         `).join("")}
@@ -378,12 +378,12 @@ function renderCityLeaderboard() {
       feedEl.innerHTML = items.slice(0, 5).map((n) => `
         <div class="news-feed-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:11.5px;font-weight:800;color:var(--x5-green-action);">${n.cityName} · ${n.latest.weekLabel} (${n.latest.date})</span>
-            <span class="chip-pill" style="font-size:10.5px;padding:2px 8px;${n.userVoted ? "background:#dcfce7;color:#15803d;" : ""}">${n.userVoted ? "Твой голос" : n.latest.status} · ${n.latest.progressPct}%</span>
+            <span style="font-size:11.5px;font-weight:800;color:var(--x5-green-action);">${escapeHtml(n.cityName)} · ${escapeHtml(n.latest.weekLabel)} (${escapeHtml(n.latest.date)})</span>
+            <span class="chip-pill" style="font-size:10.5px;padding:2px 8px;${n.userVoted ? "background:#dcfce7;color:#15803d;" : ""}">${n.userVoted ? "Твой голос" : escapeHtml(n.latest.status)} · ${n.latest.progressPct}%</span>
           </div>
-          <div style="font-size:13.5px;font-weight:800;color:var(--x5-ink);">${n.projectTitle}</div>
-          <div style="font-size:12px;font-weight:700;color:var(--x5-ink);">${n.latest.headline}</div>
-          <div class="x5-sub">${n.latest.details} Следующий шаг: ${n.latest.nextStep}.</div>
+          <div style="font-size:13.5px;font-weight:800;color:var(--x5-ink);">${escapeHtml(n.projectTitle)}</div>
+          <div style="font-size:12px;font-weight:700;color:var(--x5-ink);">${escapeHtml(n.latest.headline)}</div>
+          <div class="x5-sub">${escapeHtml(n.latest.details)} Следующий шаг: ${escapeHtml(n.latest.nextStep)}.</div>
         </div>
       `).join("");
     }
@@ -393,8 +393,8 @@ function renderCityLeaderboard() {
   if (!isSpinning && cityLeaderboard.lastRouletteWinner) {
     const w = cityLeaderboard.lastRouletteWinner;
     byId("roulette-result").innerHTML = `
-      Грант добра: <b>${w.name}</b> (вес ${w.winProbabilityPct}% · ${w.spunAt})<br/>
-      Проект: <b>${w.proposedProject}</b><br/>
+      Грант добра: <b>${escapeHtml(w.name)}</b> (вес ${w.winProbabilityPct}% · ${escapeHtml(w.spunAt)})<br/>
+      Проект: <b>${escapeHtml(w.proposedProject)}</b><br/>
       <button type="button" class="btn-secondary" id="btn-inspect-winner-proj" style="margin-top:6px;">Смотреть проекты и сводки</button>
     `;
     byId("btn-inspect-winner-proj").onclick = () => openCityProjectsModal(w.id);

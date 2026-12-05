@@ -543,15 +543,15 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     supSel.value = x5.supportedRegionId || "c_kzn";
     const supCity = CITY_COMMUNITIES.find((c: any) => c.id === supSel.value) || CITY_COMMUNITIES[0];
     byId<any>("x5-region-project-box").innerHTML = `
-      <b>Команда города ${supCity.name} (${supCity.membersCount} участников · коэф. ×${supCity.fairnessCoef})</b><br/>
-      Проект X5 Retail Group: ${supCity.proposedProject}
+      <b>Команда города ${escapeHtml(supCity.name)} (${supCity.membersCount} участников · коэф. ×${supCity.fairnessCoef})</b><br/>
+      Проект X5 Retail Group: ${escapeHtml(supCity.proposedProject)}
     `;
     const presetsEl = byId("x5-family-region-presets");
     const members: any[] = x5.family?.members || [];
     presetsEl.innerHTML = members.slice(0, 4).map((m: any) => {
       const c = CITY_COMMUNITIES.find((ci) => ci.id === m.cityId);
       const isCur = m.cityId === supSel.value;
-      return `<button type="button" class="chip-pill clickable ${isCur ? "active" : ""}" data-sup-city="${m.cityId}">За ${m.relation}: ${c?.name || ""}</button>`;
+      return `<button type="button" class="chip-pill clickable ${isCur ? "active" : ""}" data-sup-city="${escapeHtml(m.cityId)}">За ${escapeHtml(m.relation)}: ${escapeHtml(c?.name || "")}</button>`;
     }).join("");
     presetsEl.querySelectorAll<HTMLElement>("[data-sup-city]").forEach((b) => {
       b.onclick = () => updateRegion({ supportedRegionId: b.dataset.supCity });
