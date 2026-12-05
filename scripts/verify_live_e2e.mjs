@@ -136,6 +136,7 @@ async function main() {
     if (icoBuf.length === 0) {
       throw new Error("Served favicon.ico is empty!");
     }
+    const icoSha = crypto.createHash("sha256").update(icoBuf).digest("hex");
 
     const foucCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const foucPage = await foucCtx.newPage();
