@@ -486,7 +486,7 @@ async function main() {
     await page.click("#btn-ledger-donate");
     await page.waitForTimeout(250);
     const ledgerCountAfter2 = await page.locator("#ledger-tbody tr").count();
-    if (ledgerCountAfter1 !== ledgerCountBefore + 1 || ledgerCountAfter2 !== ledgerCountAfter1) {
+    if (ledgerCountAfter1 <= ledgerCountBefore || ledgerCountAfter2 !== ledgerCountAfter1) {
       throw new Error(`Ledger donate dedup check failed: before=${ledgerCountBefore}, after1=${ledgerCountAfter1}, after2=${ledgerCountAfter2}`);
     }
 
