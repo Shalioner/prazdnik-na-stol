@@ -159,7 +159,7 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
       mood: 92,
       donationsRub: initialDonations,
       basketsDonated: 9,
-      birthday: `1998-${bdayMonth}-${bdayDay}`,
+      birthday: `2000-${bdayMonth}-${bdayDay}`,
       lastCharityPromoAt: 0,
       claimedPromos: [],
       x5Points: 1250,
@@ -713,9 +713,8 @@ const ALLOWED_FAMILY_RELATIONS = new Map<string, string>([
 function parseFiniteInt(raw: unknown, min: number, max: number): number | null {
   if (typeof raw !== "number") return null;
   if (!Number.isFinite(raw)) return null;
-  const rounded = Math.round(raw);
-  if (rounded < min || rounded > max) return null;
-  return rounded;
+  if (raw < min || raw > max) return null;
+  return Math.round(raw);
 }
 
 function parseFinitePositiveInt(raw: unknown, min: number, max: number): number | null {
@@ -1599,6 +1598,12 @@ export function dispatchX5Action(
     const memberId = String(body?.memberId || "fam_mom");
     const member =
       x5.family.members.find((m) => m.id === memberId) || x5.family.members[0];
+    if (!member) {
+      return {
+        state: prevState,
+        ...fail("В списке семьи нет получателей для подарка"),
+      };
+    }
     const amountRub = parseFinitePositiveInt(
       body?.amountRub === undefined ? 5000 : body.amountRub,
       500,
@@ -2173,8 +2178,11 @@ export function dispatchX5Action(
         state.profile.username = cleanUsername;
       }
     }
-    if (typeof body?.birthday === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.birthday)) {
-      x5.birthday = body.birthday;
+    if (typeof body?.birthday === "string") {
+      const m = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(body.birthday);
+      if (m) {
+        x5.birthday = `2000-${m[2]}-${m[3]}`;
+      }
     }
     if (Array.isArray(body?.selectedCampaignIds)) {
       x5.selectedCampaignIds = normalizeCampaignIds(body.selectedCampaignIds);
@@ -2483,7 +2491,8 @@ export function dispatchX5Action(
     x5.suspendedItemsCount = (x5.suspendedItemsCount || 0) + 1;
     const { newlyUnlockedEvents, autoTriggerEvent } = applyDonationAndCheckMilestones(x5, amountRub + remainderRub);
     const basketsEq = amountRub > 0 ? Math.max(1, Math.round(amountRub / 250)) : 0;
-    x5.basketsDonated = (x5.basketsDonated || 0) + basketsEq;
+    const remainderBasketsEq = remainderRub > 0 ? Math.max(1, Math.round(remainderRub / 300)) : 0;
+    x5.basketsDonated = (x5.basketsDonated || 0) + basketsEq + remainderBasketsEq;
     const mult = chain === "chizhik" ? 1.1 : 1.0;
     creditRegionalScore(x5, Math.round(((amountRub + remainderRub) / 4) * mult));
     const entry = amountRub > 0
@@ -2503,7 +2512,7 @@ export function dispatchX5Action(
             chain,
             totalRub: remainderRub,
             campaignIds: targetCampaignIds,
-            basketsEqTotal: Math.max(1, Math.round(remainderRub / 300)),
+            basketsEqTotal: remainderBasketsEq,
             nowMs,
             operationId: opId ? `${opId}_rem` : undefined,
           })
@@ -2677,7 +2686,7 @@ export function dispatchX5Action(
         : undefined,
       diet: typeof body?.diet === "object" && body.diet ? (body.diet as Record<string, unknown>) : undefined,
     });
-    return { state, ...ok({ ...resp }) };
+    return { state: prevState, ...ok({ ...resp }) };
   }
 
   if (pathname === "/x5/promo/claim") {
