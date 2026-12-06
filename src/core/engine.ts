@@ -199,8 +199,8 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
             collected: 180,
             completed: false,
             contributors: [
-              { name: "Брат Артём", amount: 100, at: "Вчера" },
-              { name: "Папа Сергей", amount: 80, at: "Сегодня" },
+              { name: "Брат Артём", amount: 100, at: formatMskDateTime(nowMs - 86_400_000) },
+              { name: "Папа Сергей", amount: 80, at: formatMskDateTime(nowMs) },
             ],
           },
         ],
@@ -230,7 +230,7 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
       charityLedger: [
         {
           receiptHash: "X5D-7K2M-9P",
-          date: "Сегодня",
+          date: formatMskDateTime(nowMs),
           source: "Округление чеков Пятёрочки",
           chain: "5ka",
           amountRub: 270,
@@ -239,7 +239,7 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
         },
         {
           receiptHash: "X5D-4N8R-3L",
-          date: "Вчера",
+          date: formatMskDateTime(nowMs - 86_400_000),
           source: "Чижик · Полка добра EDLP",
           chain: "chizhik",
           amountRub: 180,
@@ -640,9 +640,59 @@ export function computeX5Promos(x5: X5State, nowMs = Date.now()): ComputedPromo[
   return promos;
 }
 
-function formatClock(nowMs: number): string {
-  const d = new Date(nowMs);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const MAX_DONATION_RUB = 100_000;
+const VALID_CHAINS = new Set(["5ka", "perekrestok", "chizhik"]);
+const ALLOWED_FAMILY_RELATIONS = new Map<string, string>([
+  ["мама", "Мама"],
+  ["папа", "Папа"],
+  ["бабушка", "Бабушка"],
+  ["дедушка", "Дедушка"],
+  ["брат", "Брат"],
+  ["сестра", "Сестра"],
+  ["сын", "Сын"],
+  ["дочь", "Дочь"],
+  ["тётя", "Тётя"],
+  ["тетя", "Тётя"],
+  ["дядя", "Дядя"],
+  ["семья", "Семья"],
+]);
+
+function parseFiniteInt(raw: unknown, min: number, max: number): number | null {
+  if (typeof raw !== "number") return null;
+  if (!Number.isFinite(raw)) return null;
+  const rounded = Math.round(raw);
+  if (rounded < min || rounded > max) return null;
+  return rounded;
+}
+
+function parseFinitePositiveInt(raw: unknown, min: number, max: number): number | null {
+  return parseFiniteInt(raw, Math.max(1, min), max);
+}
+
+function sanitizeShortLabel(raw: unknown, maxLen = 80): string {
+  return stripPiiFromText(raw)
+    .replace(/<[^>]*>/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+const MSK_DATE_TIME_FMT = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "Europe/Moscow",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function formatMskDateTime(nowMs: number): string {
+  const parts = MSK_DATE_TIME_FMT.formatToParts(new Date(nowMs));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "00";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("day")}.${get("month")}.${get("year")} ${hour}:${get("minute")}`;
 }
 
 function normalizeCampaignIds(raw: unknown): CampaignId[] {
@@ -784,7 +834,7 @@ function appendLedgerEntry(
   );
   const entry: CharityLedgerEntry = {
     receiptHash,
-    date: `Сегодня ${formatClock(nowMs)}`,
+    date: formatMskDateTime(nowMs),
     source,
     chain,
     amountRub: Math.round(amountRub),
@@ -1397,8 +1447,8 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/family/add") {
-    const name = String(body?.name || "").trim();
-    const relation = String(body?.relation || "Семья").trim();
+    const name = stripPiiFromText(body?.name || "").slice(0, 24).trim();
+    const relation = stripPiiFromText(body?.relation || "Семья").slice(0, 24).trim() || "Семья";
     const cityId = CITY_COMMUNITIES.some((c) => c.id === body?.cityId)
       ? String(body.cityId)
       : "c_kzn";
@@ -1419,10 +1469,17 @@ export function dispatchX5Action(
     const memberId = String(body?.memberId || "fam_mom");
     const member =
       x5.family.members.find((m) => m.id === memberId) || x5.family.members[0];
-    const amountRub = Math.max(
+    const amountRub = parseFinitePositiveInt(
+      body?.amountRub === undefined ? 5000 : body.amountRub,
       500,
-      Math.min(25000, Math.round(Number(body?.amountRub || 5000))),
+      25000,
     );
+    if (amountRub === null) {
+      return {
+        state: prevState,
+        ...fail("Сумма сертификата должна быть конечным числом от 500 до 25 000 ₽"),
+      };
+    }
     const note = String(
       body?.note || "На продукты в Пятёрочке и Перекрёстке от семьи",
     ).slice(0, 120);
@@ -1437,7 +1494,7 @@ export function dispatchX5Action(
       cityName: city.name,
       amountRub,
       note,
-      createdAt: formatClock(nowMs),
+      createdAt: formatMskDateTime(nowMs),
     };
     x5.family.gifts.unshift(gift);
     const { newlyUnlockedEvents, autoTriggerEvent } = applyDonationAndCheckMilestones(x5, amountRub);
@@ -1446,9 +1503,11 @@ export function dispatchX5Action(
     const cityPts = Math.round(amountRub / 20);
     x5.x5Points = (x5.x5Points || 0) + bonusPoints;
     creditRegionalScore(x5, cityPts, city.id);
-    const safeRelation = stripPiiFromText(member.relation || "").slice(0, 32);
+    const whitelistedRelation = ALLOWED_FAMILY_RELATIONS.get(
+      String(member.relation || "").trim().toLowerCase(),
+    );
     appendLedgerEntry(x5, {
-      source: safeRelation ? `Подарок семье · ${safeRelation}` : "Подарок семье · сертификат",
+      source: whitelistedRelation ? `Подарок семье · ${whitelistedRelation}` : "Подарок семье · сертификат",
       chain: "5ka",
       amountRub,
       basketsEq: 1,
@@ -1513,7 +1572,17 @@ export function dispatchX5Action(
 
     const isFamilyChipIn = Boolean(body?.isFamilyChipIn);
     const remaining = Math.max(0, pool.targetCost - pool.collected);
-    const rawAmount = Math.max(10, Math.round(Number(body?.amount || 60)));
+    const rawAmount = parseFinitePositiveInt(
+      body?.amount === undefined ? 60 : body.amount,
+      10,
+      MAX_DONATION_RUB,
+    );
+    if (rawAmount === null) {
+      return {
+        state: prevState,
+        ...fail("Сумма вклада в сбор должна быть конечным числом от 10 до 100 000 ★"),
+      };
+    }
     const amount = Math.min(remaining || rawAmount, rawAmount);
     if (!isFamilyChipIn) {
       if ((x5.x5Points || 0) < amount) {
@@ -1528,7 +1597,7 @@ export function dispatchX5Action(
       body?.contributorName || (isFamilyChipIn ? familyFallback : "Ты"),
     );
     pool.collected += amount;
-    pool.contributors.push({ name: contributorName, amount, at: "Только что" });
+    pool.contributors.push({ name: contributorName, amount, at: formatMskDateTime(nowMs) });
     creditRegionalScore(x5, Math.round(amount / 2));
     if (pool.collected >= pool.targetCost) {
       pool.collected = pool.targetCost;
@@ -1557,7 +1626,7 @@ export function dispatchX5Action(
     const rawAmountNum = Number(body?.amountRub);
     let amountRub =
       Number.isFinite(rawAmountNum) && rawAmountNum > 0
-        ? Math.min(500_000, Math.round(rawAmountNum))
+        ? Math.min(MAX_DONATION_RUB, Math.round(rawAmountNum))
         : 0;
     const rawReceiptTotal = Number(body?.receiptTotal);
     if (!amountRub && Number.isFinite(rawReceiptTotal) && rawReceiptTotal > 0) {
@@ -1566,7 +1635,7 @@ export function dispatchX5Action(
         ? (stepNum as 1 | 10 | 50 | 100)
         : 10;
       amountRub = Math.min(
-        500_000,
+        MAX_DONATION_RUB,
         Math.max(1, Math.round(calculateRounding(rawReceiptTotal, validStep).donationRub)),
       );
     }
@@ -1577,7 +1646,14 @@ export function dispatchX5Action(
       };
     }
 
-    const chain = String(body?.chain || "5ka");
+    const rawChain = body?.chain === undefined ? "5ka" : String(body.chain);
+    if (!VALID_CHAINS.has(rawChain)) {
+      return {
+        state: prevState,
+        ...fail("Недопустимая торговая сеть (допустимы: 5ka, perekrestok, chizhik)"),
+      };
+    }
+    const chain = rawChain;
     const mult = chain === "chizhik" ? 1.1 : 1.0;
     const activeCampaignIds = body?.campaignIds
       ? normalizeCampaignIds(body.campaignIds)
@@ -1635,7 +1711,7 @@ export function dispatchX5Action(
     if (x5.events.pendingAutoEventId === ev.id) x5.events.pendingAutoEventId = null;
     x5.events.lastPlayed = ev.id;
     x5.events.history = [
-      { id: ev.id, title: ev.title, rewardPoints: ev.rewardPoints, at: formatClock(nowMs) },
+      { id: ev.id, title: ev.title, rewardPoints: ev.rewardPoints, at: formatMskDateTime(nowMs) },
       ...(x5.events.history || []),
     ].slice(0, 12);
     creditRegionalScore(x5, ev.rewardRating);
@@ -1753,7 +1829,7 @@ export function dispatchX5Action(
       membersCount: winner.activeMembers,
       winProbabilityPct: winner.winProbabilityPct,
       proposedProject: winner.topProject?.title || winner.proposedProject,
-      spunAt: formatClock(nowMs),
+      spunAt: formatMskDateTime(nowMs),
       winnerIndex: spin.winnerIndex,
       targetAngleDeg: spin.targetAngleDeg,
     };
@@ -1790,13 +1866,35 @@ export function dispatchX5Action(
   if (pathname === "/x5/cook") {
     const recipeId = String(body?.recipeId || "");
     const title = String(body?.title || "Кулинарный шедевр");
-    const inspectionScore = Math.max(0, Math.min(100, Number(body?.inspectionScore ?? 100)));
-    const timingScore = Math.max(0, Math.min(100, Number(body?.timingScore ?? 100)));
+    const inspectionScore = parseFiniteInt(
+      body?.inspectionScore === undefined ? 100 : body.inspectionScore,
+      0,
+      100,
+    );
+    const timingScore = parseFiniteInt(
+      body?.timingScore === undefined ? 100 : body.timingScore,
+      0,
+      100,
+    );
+    const explicitQuality =
+      body?.quality !== undefined && body?.quality !== null
+        ? parseFiniteInt(body.quality, 0, 100)
+        : null;
+    if (
+      inspectionScore === null ||
+      timingScore === null ||
+      (body?.quality !== undefined && body?.quality !== null && explicitQuality === null)
+    ) {
+      return {
+        state: prevState,
+        ...fail("Оценки готовки должны быть конечными числами от 0 до 100"),
+      };
+    }
     const outcome = ["ideal", "raw", "burnt", "spoiled"].includes(String(body?.outcome))
       ? String(body?.outcome)
       : "ideal";
     const quality = Math.round(
-      body?.quality != null ? Number(body.quality) : inspectionScore * 0.6 + timingScore * 0.4,
+      explicitQuality !== null ? explicitQuality : inspectionScore * 0.6 + timingScore * 0.4,
     );
     const ptsEarned =
       outcome === "ideal" ? Math.max(35, Math.min(70, Math.round(30 + quality * 0.4))) : 10;
@@ -1853,19 +1951,24 @@ export function dispatchX5Action(
         unit?: string;
         category?: string;
       };
-      if (!item?.id) continue;
-      const found = x5.purchasedProducts.find((p) => p.id === item.id);
+      const cleanId = item?.id ? sanitizeShortLabel(item.id, 80) : "";
+      if (!cleanId) continue;
+      const cleanName = sanitizeShortLabel(item.name || cleanId, 80) || cleanId;
+      const cleanUnit = sanitizeShortLabel(item.unit || "шт", 80) || "шт";
+      const cleanCategory = sanitizeShortLabel(item.category || "fresh", 80) || "fresh";
+      const safeQty = parseFinitePositiveInt(item.qty === undefined ? 1 : item.qty, 1, 99) ?? 1;
+      const found = x5.purchasedProducts.find((p) => p.id === cleanId);
       if (found) {
-        found.qty = (found.qty || 1) + (item.qty || 1);
-        found.boughtAt = "Только что · Чек X5";
+        found.qty = (found.qty || 1) + safeQty;
+        found.boughtAt = `${formatMskDateTime(nowMs)} · Чек X5`;
       } else {
         x5.purchasedProducts.push({
-          id: item.id,
-          name: item.name || item.id,
-          qty: item.qty || 1,
-          unit: item.unit || "шт",
-          category: item.category || "fresh",
-          boughtAt: "Только что · Чек X5",
+          id: cleanId,
+          name: cleanName,
+          qty: safeQty,
+          unit: cleanUnit,
+          category: cleanCategory,
+          boughtAt: `${formatMskDateTime(nowMs)} · Чек X5`,
         });
       }
     }
@@ -1891,7 +1994,7 @@ export function dispatchX5Action(
         typeof body.addDonationRub !== "number" ||
         !Number.isFinite(body.addDonationRub) ||
         body.addDonationRub <= 0 ||
-        body.addDonationRub > 100_000
+        body.addDonationRub > MAX_DONATION_RUB
       ) {
         return {
           state: prevState,
@@ -1997,7 +2100,17 @@ export function dispatchX5Action(
     const brandId = String(body?.brandId || "stanciya_molochnaya");
     const brand =
       BRAND_CHALLENGES.find((b) => b.id === brandId) || BRAND_CHALLENGES[0];
-    const amountRub = Math.max(50, Math.round(Number(body?.amountRub || 650)));
+    const amountRub = parseFinitePositiveInt(
+      body?.amountRub === undefined ? 650 : body.amountRub,
+      50,
+      MAX_DONATION_RUB,
+    );
+    if (amountRub === null) {
+      return {
+        state: prevState,
+        ...fail("Сумма чека бренда должна быть конечным числом от 50 до 100 000 ₽"),
+      };
+    }
     const cur = x5.brandProgress[brand.id] || {
       spendRub: 0,
       purchases: 0,
@@ -2273,7 +2386,7 @@ export function dispatchX5Action(
         basketsDonated: x5.basketsDonated,
         suspendedItemsCount: x5.suspendedItemsCount,
         csv: ledgerToCsvExport(entries),
-        json: ledgerToJsonExport(entries, new Date(nowMs).toISOString()),
+        json: ledgerToJsonExport(entries, new Date(nowMs).toISOString(), x5.donationsRub),
       }),
     };
   }
@@ -2352,6 +2465,7 @@ export function dispatchX5Action(
       certificate: "Стол по сертификату",
       memories: "Пары добра",
       flappy: "Полёт маскота",
+      shelf_inspector: "Ревизор полки",
     };
     const rawGameId = String(body?.gameId || "basket");
     const gameId = Object.prototype.hasOwnProperty.call(ALLOWED_GAME_TITLES, rawGameId)
@@ -2385,7 +2499,7 @@ export function dispatchX5Action(
         x5.basketsDonated = (x5.basketsDonated || 0) + 1;
       }
       appendSplitCampaignLedger(x5, {
-        prefix: `Мини-игра «${gameTitle}» (демо: условный взнос партнёра-спонсора)`,
+        prefix: `Мини-игра «${gameTitle}» · демо-спонсор`,
         chain: chizhikBoost ? "chizhik" : "5ka",
         totalRub: donatedAdded,
         campaignIds: x5.selectedCampaignIds,
@@ -2401,11 +2515,11 @@ export function dispatchX5Action(
       | { id?: string; name?: string; unit?: string; category?: string }
       | undefined;
     if (rawDrop?.id && rawDrop.name) {
-      const cleanId = stripPiiFromText(rawDrop.id).slice(0, 80);
-      const cleanName = stripPiiFromText(rawDrop.name).slice(0, 80);
-      const cleanUnit = rawDrop.unit ? stripPiiFromText(rawDrop.unit).slice(0, 80) : undefined;
+      const cleanId = sanitizeShortLabel(rawDrop.id, 80);
+      const cleanName = sanitizeShortLabel(rawDrop.name, 80);
+      const cleanUnit = rawDrop.unit ? sanitizeShortLabel(rawDrop.unit, 80) : undefined;
       const cleanCategory = rawDrop.category
-        ? stripPiiFromText(rawDrop.category).slice(0, 80)
+        ? sanitizeShortLabel(rawDrop.category, 80)
         : undefined;
       if (cleanId && cleanName) {
         pantryDrop = {
