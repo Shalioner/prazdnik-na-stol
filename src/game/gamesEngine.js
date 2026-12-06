@@ -284,7 +284,7 @@ function startCertificateGame(root, ctxInfo) {
     });
 
     footer.innerHTML = `
-      <span style="font-size:12.5px;color:var(--x5-secondary);">В корзине: <b>${picked.length}</b> · Реальные цены Росстата (85 регионов)</span>
+      <span style="font-size:12.5px;color:var(--x5-secondary);">В корзине: <b>${picked.length}</b> · Ориентировочные цены (индексная модель по методике Росстата, 85 субъектов РФ)</span>
       <button type="button" class="game-play-btn" id="cert-submit" ${picked.length === 0 ? "disabled" : ""}>Пробить Чек добра</button>
     `;
     document.getElementById("cert-submit").onclick = evaluateAndFinish;

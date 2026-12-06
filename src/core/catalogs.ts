@@ -2014,7 +2014,7 @@ export const CHALLENGE_DECKS: ChallengeDeckDef[] = [
       },
       {
         id: "ch_build_basket",
-        title: "Собери праздничный стол по Росстату",
+        title: "Собери праздничный стол по ориентировочным ценам региона",
         desc: "Подбери регион, проверь аллергены и отправь праздничную корзину в БФ «Выручаем».",
         rewardType: "charity",
         rewardValue: 60,
