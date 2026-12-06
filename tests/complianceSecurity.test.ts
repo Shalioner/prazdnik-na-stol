@@ -815,4 +815,212 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect((prop.payload.data as any).project.title).not.toContain("[phone-redacted]");
     expect((prop.payload.data as any).project.summary).toContain("20.12.2026 18:30");
   });
+
+  it("0-PII: блокирует обходы санитайзера (теги между цифрами, полноширинные цифры NFKC, нестандартные разделители) и сохраняет даты", () => {
+    const tagBypassPhone = "+7 912 <b>345</b> 67 89";
+    // Негативный контроль: если просто удалить теги без повторной/последующей маскировки PII (старый порядок), телефон утекает целиком
+    const rawWithoutPiiPass = tagBypassPhone.replace(/<[^>]*>/g, "").replace(/[<>]/g, "");
+    expect(rawWithoutPiiPass).toBe("+7 912 345 67 89");
+
+    const bypassPhones = [
+      "+7 912 <b>345</b> 67 89",
+      "+7912<span>345</span>6789",
+      "＋７ ９１２ ３４５ ６７ ８９",
+      "+7\u00A0912\u00A0345\u201367\u201489",
+      "8/912/345/67/89",
+      "8_912_345_67_89",
+      "8.912.345.67.89",
+      "8 (912) 345–67—89",
+    ];
+    for (const payload of bypassPhones) {
+      const cleaned = stripPiiFromText(`Контакт: ${payload}`);
+      expect(cleaned, `Phone bypass leaked: ${payload}`).toBe("Контакт: [phone-redacted]");
+      expect(cleaned).not.toContain("912");
+      expect(cleaned).not.toContain("345");
+    }
+
+    const bypassCards = [
+      "4276 <b>1234</b> 5678 9012",
+      "４２７６ １２３４ ５６７８ ９０１２",
+      "4276/1234_5678–9012",
+      "4276\u00A01234\u20145678.9012",
+    ];
+    for (const payload of bypassCards) {
+      const cleaned = stripPiiFromText(`Карта ${payload}`);
+      expect(cleaned, `Card bypass leaked: ${payload}`).toBe("Карта [card-redacted]");
+      expect(cleaned).not.toContain("4276");
+      expect(cleaned).not.toContain("9012");
+    }
+
+    const bypassEmails = [
+      "ivan<b>@</b>mail.ru",
+      "ivan@<span>example</span>.com",
+      "ｉｖａｎ＠ｅｘａｍｐｌｅ．ｃｏｍ",
+    ];
+    for (const payload of bypassEmails) {
+      const cleaned = stripPiiFromText(`Почта ${payload}`);
+      expect(cleaned, `Email bypass leaked: ${payload}`).toBe("Почта [email-redacted]");
+      expect(cleaned).not.toContain("ivan");
+    }
+
+    // Даты формата DD.MM.YYYY и DD.MM.YY с временем и без не маскируются как телефоны
+    expect(stripPiiFromText("Выдача 07.12.2026 и 7.12.26, слот 12.12.2026\u00A010:00")).toBe(
+      "Выдача 07.12.2026 и 7.12.26, слот 12.12.2026 10:00",
+    );
+
+    // Проверка сквозного sanitizeShortLabel на реальных мутирующих маршрутах
+    const s0 = createInitialRootState();
+    const reg = dispatchX5Action(s0, "POST", "/x5/region", {
+      supportNote: "Сбор 12.12.2026 10:00, тел +7 912 <b>345</b> 67 89 и ＋７ ９９９ １１１ ２２ ３３",
+    });
+    expect(reg.status).toBe(200);
+    expect(reg.state.x5.supportNote).toContain("12.12.2026 10:00");
+    expect(reg.state.x5.supportNote).not.toContain("912");
+    expect(reg.state.x5.supportNote).not.toContain("345");
+    expect(reg.state.x5.supportNote).not.toContain("999");
+
+    const prop = dispatchX5Action(reg.state, "POST", "/x5/city/project/propose", {
+      cityId: "c_kzn",
+      title: "Помощь +7 912 <i>345</i> 67 89 до 20.12.2026",
+      summary: "Карта 4276/1234_5678–9012, почта ivan<b>@</b>mail.ru",
+      author: "Олег 8_912_345_67_89",
+    });
+    expect(prop.status).toBe(200);
+    const createdProj = (prop.payload.data as any).project;
+    expect(createdProj.title).toContain("20.12.2026");
+    expect(createdProj.title).not.toContain("912");
+    expect(createdProj.summary).not.toContain("4276");
+    expect(createdProj.summary).not.toContain("ivan");
+    expect(createdProj.author).not.toContain("912");
+  });
+
+  it("/x5/event-donate при receiptTotal вычисляет сумму на сервере (игнорируя клиентский amountRub) и отклоняет amountRub < 1 (400)", () => {
+    const s0 = createInitialRootState();
+    const beforeRub = s0.x5.donationsRub;
+
+    // Клиент подменяет amountRub = 99_999 при чеке 738 ₽ и шаге 10 ₽ -> сервер начисляет строго 2 ₽
+    const resSpoof = dispatchX5Action(s0, "POST", "/x5/event-donate", {
+      receiptTotal: 738,
+      step: 10,
+      amountRub: 99_999,
+      chain: "5ka",
+      source: "Округление чека 738 ₽",
+    });
+    expect(resSpoof.status).toBe(200);
+    expect(resSpoof.payload.success).toBe(true);
+    expect((resSpoof.payload.data as any).amountRub).toBe(2);
+    expect(resSpoof.state.x5.donationsRub - beforeRub).toBe(2);
+    expect((resSpoof.payload.data as any).ledgerEntry.amountRub).toBe(2);
+    expect((resSpoof.payload.data as any).ledgerEntry.source).toContain("Округление чека 738 ₽");
+
+    // Шаг 50 ₽ для чека 738 ₽ -> 12 ₽, игнорируя amountRub: 50_000
+    const resStep50 = dispatchX5Action(s0, "POST", "/x5/event-donate", {
+      receiptTotal: 738,
+      step: 50,
+      amountRub: 50_000,
+      chain: "chizhik",
+    });
+    expect(resStep50.status).toBe(200);
+    expect((resStep50.payload.data as any).amountRub).toBe(12);
+
+    // Без receiptTotal сумма < 1 ₽ отклоняется (400), а не округляется вверх до 1 ₽
+    for (const tiny of [0.01, 0.4, 0.5, 0.99]) {
+      const resTiny = dispatchX5Action(s0, "POST", "/x5/event-donate", {
+        amountRub: tiny,
+        chain: "5ka",
+      });
+      expect(resTiny.status, `amountRub=${tiny}`).toBe(400);
+      expect(resTiny.payload.success).toBe(false);
+      expect(resTiny.state).toEqual(s0);
+    }
+  });
+
+  it("/x5/charity/suspend соблюдает единый лимит MAX_DONATION_RUB (100 000 ₽) на сумму amountRub + remainderRub", () => {
+    const s0 = createInitialRootState();
+    const sRich = { ...s0, x5: { ...s0.x5, x5Points: 50_000 } };
+
+    // 100 000 + 100 000 = 200 000 > 100 000 -> 400 без мутации
+    const over200k = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+      amountRub: 100_000,
+      remainderRub: 100_000,
+      chain: "5ka",
+    });
+    expect(over200k.status).toBe(400);
+    expect(over200k.payload.success).toBe(false);
+    expect(over200k.state).toEqual(s0);
+
+    // 60 000 + 40 001 = 100 001 > 100 000 -> 400
+    const overBy1 = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+      amountRub: 60_000,
+      remainderRub: 40_001,
+      chain: "5ka",
+    });
+    expect(overBy1.status).toBe(400);
+    expect(overBy1.state).toEqual(s0);
+
+    // usePoints (1000 ★ -> 250 ₽) + remainderRub (100 000 ₽) = 100 250 > 100 000 -> 400 без списания баллов
+    const overPoints = dispatchX5Action(sRich, "POST", "/x5/charity/suspend", {
+      usePoints: true,
+      pointsCost: 1000,
+      remainderRub: 100_000,
+      chain: "5ka",
+    });
+    expect(overPoints.status).toBe(400);
+    expect(overPoints.state).toEqual(sRich);
+
+    // Граничное значение 60 000 + 40 000 = 100 000 -> 200
+    const exactLimit = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+      amountRub: 60_000,
+      remainderRub: 40_000,
+      chain: "5ka",
+    });
+    expect(exactLimit.status).toBe(200);
+    expect(exactLimit.payload.success).toBe(true);
+    expect(exactLimit.state.x5.donationsRub - s0.x5.donationsRub).toBe(100_000);
+  });
+
+  it("идемпотентность operationId: повтор с теми же параметрами -> 200 replay, повтор с другим маршрутом/суммой -> 400", () => {
+    const s0 = createInitialRootState();
+    const first = dispatchX5Action(s0, "POST", "/x5/event-donate", {
+      amountRub: 100,
+      chain: "5ka",
+      operationId: "op_fp_test_1",
+    });
+    expect(first.status).toBe(200);
+    expect(first.payload.success).toBe(true);
+    const donationsAfterFirst = first.state.x5.donationsRub;
+
+    // Точный повтор -> 200 idempotentReplay без повторного списания
+    const replay = dispatchX5Action(first.state, "POST", "/x5/event-donate", {
+      amountRub: 100,
+      chain: "5ka",
+      operationId: "op_fp_test_1",
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.payload.success).toBe(true);
+    expect((replay.payload.data as any).idempotentReplay).toBe(true);
+    expect(replay.state.x5.donationsRub).toBe(donationsAfterFirst);
+
+    // Повтор ключа с другой суммой -> 400
+    const diffAmount = dispatchX5Action(first.state, "POST", "/x5/event-donate", {
+      amountRub: 500,
+      chain: "5ka",
+      operationId: "op_fp_test_1",
+    });
+    expect(diffAmount.status).toBe(400);
+    expect(diffAmount.payload.success).toBe(false);
+    expect(diffAmount.payload.error).toBe("operationId уже использован для другой операции");
+    expect(diffAmount.state).toEqual(first.state);
+
+    // Повтор ключа на другом маршруте -> 400
+    const diffRoute = dispatchX5Action(first.state, "POST", "/x5/charity/suspend", {
+      amountRub: 100,
+      chain: "5ka",
+      operationId: "op_fp_test_1",
+    });
+    expect(diffRoute.status).toBe(400);
+    expect(diffRoute.payload.success).toBe(false);
+    expect(diffRoute.payload.error).toBe("operationId уже использован для другой операции");
+    expect(diffRoute.state).toEqual(first.state);
+  });
 });
