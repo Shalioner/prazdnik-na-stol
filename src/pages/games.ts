@@ -527,6 +527,22 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
     chizhikBoost: Boolean(extras.chizhikBoost),
     pantryDrop: extras.pantryDrop || null,
   });
+  if (!res?.success) {
+    stageBody.innerHTML = `
+      <div class="result-box">
+        <div class="result-art">${X5Sprites.svg("badgeFund")}</div>
+        <div class="result-big">Не удалось сохранить результат</div>
+        <div class="x5-sub">${escapeHtml(res?.error || "Произошла ошибка при начислении награды. Попробуйте сыграть ещё раз.")}</div>
+        <div class="result-actions">
+          <button type="button" class="game-play-btn" id="res-again">Сыграть ещё</button>
+          <button type="button" class="btn-secondary" id="res-close">К играм</button>
+        </div>
+      </div>
+    `;
+    byId("res-again").onclick = () => launchGame(gameId);
+    byId("res-close").onclick = closeStage;
+    return;
+  }
   if (res?.data?.x5) x5State = res.data.x5;
   if (res?.data?.leaderboard) leaderboard = res.data.leaderboard;
   if (res?.data?.cityLeaderboard) cityLeaderboard = res.data.cityLeaderboard;
@@ -535,7 +551,7 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
   renderCityLeaderboard();
   shell.maybeTriggerAutoMilestone(res);
 
-  const rw = res?.data?.reward || { ratingGain: score, pointsEarned: 15, donatedAdded: 0 };
+  const rw = res?.data?.reward || { ratingGain: 0, pointsEarned: 0, donatedAdded: 0 };
   stageBody.innerHTML = `
     <div class="result-box">
       <div class="result-art">${X5Sprites.svg(won ? "gift" : "badgeFund")}</div>

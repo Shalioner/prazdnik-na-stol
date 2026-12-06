@@ -1363,6 +1363,7 @@ function animate() {
         if (proc.apiRes?.data?.x5) x5State = proc.apiRes.data.x5;
         else x5State.cleanliness = 100;
         syncHUD();
+        void shell?.refreshState?.();
         playAnim("x5-wash-sparkle", 0.25);
         spawnFx(["✨", "💚", "🫧"], 6);
         showSpeech("Чистота 100%! +15 баллов X5 ✨", 2800);

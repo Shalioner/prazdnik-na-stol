@@ -723,19 +723,41 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       `;
     }).join("");
 
-    document.querySelectorAll<HTMLElement>("[data-pool-pay]").forEach((b: any) => {
-      (b as HTMLElement).onclick = () => postAction("/x5/family/pool/contribute", {
-        poolId: (b as HTMLElement).dataset.poolPay,
-        amount: Number((b as HTMLElement).dataset.amt || 50),
-        isFamilyChipIn: false,
-      });
+    document.querySelectorAll<HTMLButtonElement>("[data-pool-pay]").forEach((b) => {
+      b.onclick = async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        try {
+          const res = await postAction("/x5/family/pool/contribute", {
+            poolId: b.dataset.poolPay,
+            amount: Number(b.dataset.amt || 50),
+            isFamilyChipIn: false,
+          });
+          if (!res?.success) {
+            showShellToast(res?.error || "Не удалось внести вклад в общий сбор.", true);
+          }
+        } finally {
+          b.disabled = false;
+        }
+      };
     });
-    document.querySelectorAll<HTMLElement>("[data-pool-fam]").forEach((b: any) => {
-      (b as HTMLElement).onclick = () => postAction("/x5/family/pool/contribute", {
-        poolId: (b as HTMLElement).dataset.poolFam,
-        amount: 60,
-        isFamilyChipIn: true,
-      });
+    document.querySelectorAll<HTMLButtonElement>("[data-pool-fam]").forEach((b) => {
+      b.onclick = async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        try {
+          const res = await postAction("/x5/family/pool/contribute", {
+            poolId: b.dataset.poolFam,
+            amount: 60,
+            isFamilyChipIn: true,
+          });
+          if (!res?.success) {
+            showShellToast(res?.error || "Не удалось запросить вклад семьи.", true);
+          }
+        } finally {
+          b.disabled = false;
+        }
+      };
     });
   }
 
@@ -760,6 +782,28 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       }
     } catch {}
     return state;
+  }
+
+  let shellToastTimer: number | null = null;
+  function showShellToast(msg: string, isError = false) {
+    let el = document.getElementById("x5-shell-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "x5-shell-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.style.cssText =
+        "position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:260;max-width:min(420px,calc(100vw - 24px));padding:10px 16px;border-radius:999px;font-weight:700;font-size:13px;line-height:1.35;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,0.22);pointer-events:none;transition:opacity 0.2s ease;";
+      document.body.appendChild(el);
+    }
+    el.style.background = isError ? "#991b1b" : "#193022";
+    el.style.color = "#fff";
+    el.textContent = msg;
+    el.style.opacity = "1";
+    if (shellToastTimer) window.clearTimeout(shellToastTimer);
+    shellToastTimer = window.setTimeout(() => {
+      if (el) el.style.opacity = "0";
+    }, 3400);
   }
 
   let autoRedirectScheduled = false;
@@ -877,7 +921,16 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     profDonateBtn.disabled = true;
     try {
       const res = await postAction("/x5/event-donate", { amountRub: 500, chain: "5ka", operationId });
-      if (res?.success) shellPendingOpIds.delete(opKey);
+      if (res?.success) {
+        shellPendingOpIds.delete(opKey);
+        showShellToast(
+          res.data?.idempotentReplay
+            ? "Этот взнос уже учтён в реестре."
+            : "Спасибо! +500 ₽ записаны в демо-реестр.",
+        );
+      } else {
+        showShellToast(res?.error || "Не удалось отправить пожертвование — попробуйте ещё раз.", true);
+      }
     } finally {
       profDonateBusy = false;
       profDonateBtn.disabled = false;
@@ -929,7 +982,16 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
         note,
         operationId,
       });
-      if (res?.success) shellPendingOpIds.delete(opKey);
+      if (res?.success) {
+        shellPendingOpIds.delete(opKey);
+        showShellToast(
+          res.data?.idempotentReplay
+            ? "Этот подарок семье уже учтён."
+            : `Подарок ${selectedGiftAmt.toLocaleString("ru-RU")} ₽ отправлен семье!`,
+        );
+      } else {
+        showShellToast(res?.error || "Не удалось отправить подарок семье — попробуйте ещё раз.", true);
+      }
     } finally {
       giftSendBusy = false;
       giftSendBtn.disabled = false;

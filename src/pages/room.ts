@@ -3029,6 +3029,9 @@ if (hhDonateBtn) {
         }, 3600);
         showSpeech(`Чек округлён (+${calc.donationRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
         shell.maybeTriggerAutoMilestone(res);
+      } else {
+        playSfx("error");
+        showSpeech(res?.error || "Не удалось записать округление чека — попробуйте ещё раз.", 3200);
       }
     } finally {
       hhDonateBusy = false;

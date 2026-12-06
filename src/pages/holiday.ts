@@ -824,32 +824,48 @@ function renderHubState() {
     };
   });
 
-  decksWrap.querySelectorAll<HTMLElement>(".ch-quiz-submit").forEach((btn) => {
+  decksWrap.querySelectorAll<HTMLButtonElement>(".ch-quiz-submit").forEach((btn) => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       const taskId = btn.dataset.quizId || "";
       const inp = byId<HTMLInputElement>(`quiz-inp-${taskId}`);
-      const res = await shell.postAction("/x5/challenges/complete", {
-        taskId,
-        answer: inp?.value || "",
-        operationId: `ch_quiz_${taskId}_${Date.now()}`,
-      });
-      if (res?.success) {
-        openQuizTasks.delete(taskId);
-        showToast(`✨ Верно! Награда начислена!`);
-      } else if (res?.error) {
-        showToast(`💡 ${res.error}`);
+      btn.disabled = true;
+      try {
+        const res = await shell.postAction("/x5/challenges/complete", {
+          taskId,
+          answer: inp?.value || "",
+          operationId: `ch_quiz_${taskId}_${Date.now()}`,
+        });
+        if (res?.success) {
+          openQuizTasks.delete(taskId);
+          showToast(`✨ Верно! Награда начислена!`);
+        } else {
+          showToast(`💡 ${res?.error || "Не удалось проверить ответ — попробуйте ещё раз."}`);
+        }
+      } finally {
+        btn.disabled = false;
       }
     };
   });
 
-  decksWrap.querySelectorAll<HTMLElement>(".ch-claim-deck-btn").forEach((btn) => {
+  decksWrap.querySelectorAll<HTMLButtonElement>(".ch-claim-deck-btn").forEach((btn) => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       const deckId = btn.dataset.deck || "";
-      const res = await shell.postAction("/x5/challenges/complete", {
-        deckId,
-        operationId: `ch_deck_${deckId}_${Date.now()}`,
-      });
-      if (res?.success) showToast(`🏆 Награда челленджа получена!`);
+      btn.disabled = true;
+      try {
+        const res = await shell.postAction("/x5/challenges/complete", {
+          deckId,
+          operationId: `ch_deck_${deckId}_${Date.now()}`,
+        });
+        if (res?.success) {
+          showToast(`🏆 Награда челленджа получена!`);
+        } else {
+          showToast(res?.error || "Не удалось забрать награду блока — попробуйте ещё раз.");
+        }
+      } finally {
+        btn.disabled = false;
+      }
     };
   });
 
@@ -881,14 +897,20 @@ function renderHubState() {
     `;
   }).join("");
 
-  achGrid.querySelectorAll<HTMLElement>(".ach-gift-btn.ready").forEach((b) => {
+  achGrid.querySelectorAll<HTMLButtonElement>(".ach-gift-btn.ready").forEach((b) => {
     b.onclick = async () => {
-      const res = await shell.postAction("/x5/achievements/claim", { id: b.dataset.ach });
-      if (res?.success && res?.data?.claimed) {
-        const c = res.data.claimed as { bonusPoints: number; charityMatchRub: number };
-        showToast(`Награда получена: +${c.bonusPoints} ★${c.charityMatchRub ? ` и +${c.charityMatchRub} ₽ в фонд` : ""}!`);
-      } else if (res?.error) {
-        showToast(res.error);
+      if (b.disabled) return;
+      b.disabled = true;
+      try {
+        const res = await shell.postAction("/x5/achievements/claim", { id: b.dataset.ach });
+        if (res?.success && res?.data?.claimed) {
+          const c = res.data.claimed as { bonusPoints: number; charityMatchRub: number };
+          showToast(`Награда получена: +${c.bonusPoints} ★${c.charityMatchRub ? ` и +${c.charityMatchRub} ₽ в фонд` : ""}!`);
+        } else {
+          showToast(res?.error || "Не удалось забрать награду достижения.");
+        }
+      } finally {
+        b.disabled = false;
       }
     };
   });
@@ -1252,6 +1274,8 @@ byId("btn-ledger-donate").onclick = async () => {
         showToast(`Записано в реестр: +${calc.donationRub} ₽ (${res.data?.receiptHash})`);
         shell.maybeTriggerAutoMilestone(res);
       }
+    } else {
+      showToast(res?.error || "Не удалось записать округление чека — попробуйте ещё раз.");
     }
   } finally {
     ledgerDonateBusy = false;
