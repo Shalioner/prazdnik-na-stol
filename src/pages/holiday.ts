@@ -439,6 +439,8 @@ function getActiveDietLabels(): string[] {
   return tags;
 }
 
+const MAX_DEMO_SINGLE_DONATION_RUB = 100_000;
+
 function renderConstructor() {
   byId("btn-mode-donor").classList.toggle("active", mode === "donor");
   byId("btn-mode-beneficiary").classList.toggle("active", mode === "beneficiary");
@@ -505,6 +507,16 @@ function renderConstructor() {
       : "Бюджет использован полностью — можно добавить любую сумму сверх списка";
   const routeBtn = byId<HTMLButtonElement>("btn-route-remainder");
   routeBtn.disabled = basket.remaining <= 0;
+
+  const donateBtn = byId<HTMLButtonElement>("btn-donate-holiday-basket");
+  const overDemoLimit =
+    budget > MAX_DEMO_SINGLE_DONATION_RUB ||
+    (basket.totalFinal || basket.totalEdlp || 0) > MAX_DEMO_SINGLE_DONATION_RUB ||
+    basket.remaining > MAX_DEMO_SINGLE_DONATION_RUB;
+  donateBtn.classList.toggle("is-limit-disabled", overDemoLimit);
+  donateBtn.setAttribute("aria-disabled", overDemoLimit ? "true" : "false");
+  const limitHintEl = document.getElementById("c-donate-limit-hint");
+  if (limitHintEl) limitHintEl.style.display = overDemoLimit ? "block" : "none";
 
   const hashCode = computeReceiptHash("2026-12-01T12:00:00.000Z", "5ka", basket.totalFinal, regionId, `b:${budget}:${basket.items.length}`);
   byId("c-qr-hash").textContent = hashCode;
@@ -1045,7 +1057,6 @@ document.querySelectorAll<HTMLElement>("[data-diet-flag]").forEach((btn) => {
 
 byId("btn-open-prof-campaigns").onclick = () => shell?.openProfile();
 
-const MAX_DEMO_SINGLE_DONATION_RUB = 100_000;
 const pendingOpIds = new Map<string, string>();
 function getPendingOpId(key: string, prefix: string): string {
   let id = pendingOpIds.get(key);
@@ -1063,7 +1074,7 @@ byId("btn-route-remainder").onclick = async () => {
   const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
   if (b.remaining <= 0) return;
   if (b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
-    showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет или отправьте частями.");
+    showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет.");
     return;
   }
   donateBusy = true;
@@ -1112,8 +1123,8 @@ byId("btn-donate-holiday-basket").onclick = async () => {
   const btn = byId<HTMLButtonElement>("btn-donate-holiday-basket");
   const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
   const amountRub = b.totalFinal || b.totalEdlp || 980;
-  if (amountRub > MAX_DEMO_SINGLE_DONATION_RUB || b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
-    showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет или отправьте частями.");
+  if (budget > MAX_DEMO_SINGLE_DONATION_RUB || amountRub > MAX_DEMO_SINGLE_DONATION_RUB || b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
+    showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет.");
     return;
   }
   donateBusy = true;
