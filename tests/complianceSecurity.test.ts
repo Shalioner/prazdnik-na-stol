@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInitialRootState, dispatchX5Action } from "../src/core/engine";
+import { createInitialRootState, dispatchX5Action, formatMskDateTime } from "../src/core/engine";
 import {
   buildHolidayApiResponse,
   buildHolidayBasket,
@@ -7,7 +7,12 @@ import {
   getRegionById,
   REGIONS_DATASET,
 } from "../src/core/pricing";
-import { computeReceiptHash, ledgerToCsvExport, ledgerToJsonExport } from "../src/core/rounding";
+import {
+  computeReceiptHash,
+  ledgerToCsvExport,
+  ledgerToJsonExport,
+  sanitizeLedgerEntryForExport,
+} from "../src/core/rounding";
 import { escapeCsvCell, escapeHtml, stripPiiFromText } from "../src/core/sanitize";
 
 describe("Юридическая, 152-ФЗ и безопасностная защита (XSS, PII, CSV, география X5)", () => {
@@ -66,7 +71,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(csv).toContain("\"'=HYPERLINK");
   });
 
-  it("/x5/event-donate корректно считает округление по receiptTotal, ограничивает огромные суммы и отклоняет невалидные (400)", () => {
+  it("/x5/event-donate корректно считает округление по receiptTotal и отклоняет суммы > MAX_DONATION_RUB и невалидные типы (400)", () => {
     const s0 = createInitialRootState();
     const resRound = dispatchX5Action(s0, "POST", "/x5/event-donate", {
       receiptTotal: 463,
@@ -79,26 +84,25 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect((resRound.payload.data as any).amountRub).toBe(7);
     expect((resRound.payload.data as any).ledgerEntry.source).not.toContain("999");
 
-    const resHuge = dispatchX5Action(s0, "POST", "/x5/event-donate", {
-      amountRub: 999_999_999,
-      chain: "5ka",
-    });
-    expect(resHuge.status).toBe(200);
-    expect((resHuge.payload.data as any).amountRub).toBe(100_000);
-
     for (const badBody of [
+      { amountRub: 999_999_999, chain: "5ka" },
+      { amountRub: 100_001, chain: "5ka" },
       { amountRub: Number.NaN, chain: "5ka" },
       { amountRub: 0, chain: "5ka" },
       { amountRub: -250, chain: "5ka" },
+      { amountRub: "100", chain: "5ka" },
+      { amountRub: [100], chain: "5ka" },
+      { amountRub: { rub: 100 }, chain: "5ka" },
       { amountRub: "not-a-number", chain: "5ka" },
+      { receiptTotal: "463", chain: "5ka" },
+      { receiptTotal: [463], chain: "5ka" },
       { chain: "5ka" },
       { amountRub: 100, chain: "evil_chain" },
     ]) {
       const resBad = dispatchX5Action(s0, "POST", "/x5/event-donate", badBody);
       expect(resBad.status).toBe(400);
       expect(resBad.payload.success).toBe(false);
-      expect(resBad.state.x5.charityLedger.length).toBe(s0.x5.charityLedger.length);
-      expect(resBad.state.x5.donationsRub).toBe(s0.x5.donationsRub);
+      expect(resBad.state).toEqual(s0);
     }
   });
 
@@ -181,18 +185,24 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(csv).not.toContain("345-67-89");
   });
 
-  it("XSS-пейлоад в названии проекта города и relation родственника экранируется и не превращается в тег", () => {
+  it("XSS-пейлоад в названии проекта города санитизируется, а relation родственника экранируется", () => {
     const xss = "<img src=x onerror=alert(1)>";
     const s0 = createInitialRootState();
-    const propRes = dispatchX5Action(s0, "POST", "/x5/city/project/propose", {
+    const propPureTag = dispatchX5Action(s0, "POST", "/x5/city/project/propose", {
       cityId: "c_kzn",
       title: xss,
       summary: xss,
     });
-    expect(propRes.status).toBe(200);
-    const escapedProject = escapeHtml((propRes.payload.data as any).project.title);
-    expect(escapedProject).not.toContain("<img");
-    expect(escapedProject).toContain("&lt;img");
+    expect(propPureTag.status).toBe(400);
+
+    const propMixed = dispatchX5Action(s0, "POST", "/x5/city/project/propose", {
+      cityId: "c_kzn",
+      title: `${xss}Тёплая пекарня`,
+      summary: `${xss}Горячие обеды и наборы для соседей`,
+    });
+    expect(propMixed.status).toBe(200);
+    expect((propMixed.payload.data as any).project.title).toBe("Тёплая пекарня");
+    expect((propMixed.payload.data as any).project.summary).not.toContain("<img");
 
     const famRes = dispatchX5Action(s0, "POST", "/x5/family/add", {
       name: "Тест",
@@ -364,8 +374,13 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
 
     const ledgerRes = dispatchX5Action(spin.state, "GET", "/x5/charity/ledger", {}, fixedNow);
     const exported = JSON.parse((ledgerRes.payload.data as any).json);
+    const expectedSum = Number(
+      exported.entries.reduce((acc: number, e: { amountRub: number }) => acc + e.amountRub, 0).toFixed(2),
+    );
+    expect(exported.ledgerSumRub).toBe(expectedSum);
     expect(exported.donationsRubTotal).toBe(spin.state.x5.donationsRub);
-    expect(exported.note).toBe(`последние ${exported.entries.length} записей`);
+    expect(exported.note).toContain(`последние ${exported.entries.length} записей`);
+    expect(exported.note).toContain("демо-стартового баланса");
   });
 
   it("computeReceiptHash равномерно распределяет первый символ (<10%) и минимизирует коллизии на 50 000 входах", () => {
@@ -410,5 +425,145 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       expect(res.payload.success).toBe(false);
       expect(res.state).toEqual(s0);
     }
+  });
+
+  it("экспорт реестра сохраняет дату formatMskDateTime без phone-redaction и проверяет форматы receiptHash и chain", () => {
+    const fixedNow = Date.UTC(2026, 11, 6, 0, 40, 0); // 06.12.2026 03:40 MSK
+    const mskDate = formatMskDateTime(fixedNow);
+    expect(mskDate).toBe("06.12.2026 03:40");
+
+    const clean = sanitizeLedgerEntryForExport({
+      receiptHash: "X5D-7K2M-9P",
+      date: mskDate,
+      chain: "chizhik",
+      source: "Округление чека 738 ₽",
+      amountRub: 12,
+      basketsEq: 1,
+      cityName: "Казань",
+    });
+    expect(clean.date).toBe("06.12.2026 03:40");
+    expect(clean.receiptHash).toBe("X5D-7K2M-9P");
+    expect(clean.chain).toBe("chizhik");
+
+    const json = ledgerToJsonExport([clean], "2026-12-06T00:40:00.000Z");
+    const csv = ledgerToCsvExport([clean]);
+    expect(json).toContain("06.12.2026 03:40");
+    expect(json).not.toContain("[phone-redacted]");
+    expect(csv).toContain("06.12.2026 03:40");
+    expect(csv).not.toContain("[phone-redacted]");
+
+    const bad = sanitizeLedgerEntryForExport({
+      receiptHash: "INVALID-HASH-+79991112233",
+      date: "Иванов +7 999 111-22-33",
+      chain: "evil_chain",
+      source: "Округление",
+      amountRub: 50,
+      basketsEq: 1,
+      cityName: "Москва",
+    });
+    expect(bad.receiptHash).toBe("");
+    expect(bad.date).toBe("");
+    expect(bad.chain).toBe("5ka");
+  });
+
+  it("0-PII: ФИО и кириллические email в source (/x5/event-donate) и productName (/x5/charity/suspend) не попадают в экспорт", () => {
+    expect(stripPiiFromText("Пишите на иван.петров@почта.рф для связи")).toBe(
+      "Пишите на [email-redacted] для связи",
+    );
+
+    const s0 = createInitialRootState();
+    const don = dispatchX5Action(s0, "POST", "/x5/event-donate", {
+      amountRub: 150,
+      receiptTotal: 850,
+      chain: "5ka",
+      source: "От Иванов Пётр Сергеевич иван@почта.рф",
+    });
+    expect(don.status).toBe(200);
+    expect(don.state.x5.charityLedger[0].source).toContain("Округление чека 850 ₽");
+    expect(don.state.x5.charityLedger[0].source).not.toContain("Иванов");
+
+    const susp = dispatchX5Action(don.state, "POST", "/x5/charity/suspend", {
+      productName: "Корзина от Сидорова Мария Ивановна сидорова@яндекс.рф",
+      chain: "perekrestok",
+      amountRub: 200,
+    });
+    expect(susp.status).toBe(200);
+    expect(susp.state.x5.charityLedger[0].source).toBe("Полка добра · Подвешенная продуктовая корзина");
+
+    const suspById = dispatchX5Action(susp.state, "POST", "/x5/charity/suspend", {
+      productId: "dairy_breakfast",
+      productName: "Подмена ФИО Кузнецов Олег",
+      chain: "chizhik",
+      amountRub: 220,
+    });
+    expect(suspById.status).toBe(200);
+    expect(suspById.state.x5.charityLedger[0].source).toBe("Полка добра · Молочный завтрак детям");
+
+    const json = ledgerToJsonExport(suspById.state.x5.charityLedger);
+    const csv = ledgerToCsvExport(suspById.state.x5.charityLedger);
+    for (const leaked of ["Иванов", "Сидорова", "Кузнецов", "почта.рф", "яндекс.рф"]) {
+      expect(json).not.toContain(leaked);
+      expect(csv).not.toContain(leaked);
+    }
+  });
+
+  it("/x5/charity/suspend отклоняет суммы > MAX_DONATION_RUB, нечисловые типы и невалидную сеть (400 без мутации)", () => {
+    const s0 = createInitialRootState();
+    const badCases: Record<string, unknown>[] = [
+      { amountRub: 100_001, chain: "5ka" },
+      { amountRub: 999_999, chain: "5ka" },
+      { amountRub: "150", chain: "5ka" },
+      { amountRub: [150], chain: "5ka" },
+      { amountRub: { v: 150 }, chain: "5ka" },
+      { amountRub: -50, chain: "5ka" },
+      { amountRub: 0, chain: "5ka" },
+      { amountRub: 150, chain: "unknown_store" },
+      { amountRub: 150, chain: "5ka", remainderRub: 200_000 },
+      { amountRub: 150, chain: "5ka", remainderRub: "50" },
+      { usePoints: true, pointsCost: "100", chain: "5ka" },
+      { usePoints: true, pointsCost: 100_000, chain: "5ka" },
+    ];
+    for (const badBody of badCases) {
+      const res = dispatchX5Action(s0, "POST", "/x5/charity/suspend", badBody);
+      expect(res.status, JSON.stringify(badBody)).toBe(400);
+      expect(res.payload.success).toBe(false);
+      expect(res.state).toEqual(s0);
+    }
+  });
+
+  it("UGC-санитизация /x5/city/project/propose (проект ≤120, автор ≤24) и /x5/family/pool/contribute (имя ≤24)", () => {
+    const s0 = createInitialRootState();
+    const longTitle = `<b>Проект</b> ${"А".repeat(160)} +7 999 111-22-33`;
+    const longSummary = `<script>x()</script>Описание ${"Б".repeat(160)} тест@почта.рф`;
+    const longAuthor = `<i>Иван</i> ${"В".repeat(40)} +7 999 000-00-00`;
+
+    const prop = dispatchX5Action(s0, "POST", "/x5/city/project/propose", {
+      cityId: "c_kzn",
+      title: longTitle,
+      summary: longSummary,
+      author: longAuthor,
+    });
+    expect(prop.status).toBe(200);
+    const project = (prop.payload.data as any).project;
+    expect(project.title.length).toBeLessThanOrEqual(120);
+    expect(project.summary.length).toBeLessThanOrEqual(120);
+    expect(project.title).not.toContain("<b>");
+    expect(project.summary).not.toContain("<script>");
+    expect(project.summary).not.toContain("тест@почта.рф");
+    const rawAuthorPart = project.author.replace(/ · Сообщество$/, "");
+    expect(rawAuthorPart.length).toBeLessThanOrEqual(24);
+    expect(rawAuthorPart).not.toContain("<i>");
+
+    const poolId = s0.x5.family.pools[0].id;
+    const contrib = dispatchX5Action(s0, "POST", "/x5/family/pool/contribute", {
+      poolId,
+      amount: 50,
+      contributorName: `<img src=x>Дядя ${"Д".repeat(40)} +7 912 345-67-89`,
+    });
+    expect(contrib.status).toBe(200);
+    const addedContributor = (contrib.payload.data as any).pool.contributors.at(-1);
+    expect(addedContributor.name.length).toBeLessThanOrEqual(24);
+    expect(addedContributor.name).not.toContain("<img");
+    expect(addedContributor.name).not.toContain("345-67-89");
   });
 });
