@@ -3,10 +3,10 @@ import { playSfx } from "../core/sound";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
+import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import {
   applyWardrobeToRig,
   applyBathroomPose,
@@ -73,45 +73,49 @@ window.addEventListener("pointermove", (e) => {
 });
 
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.96;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.domElement.style.touchAction = "none";
-wrap.appendChild(renderer.domElement);
+const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
+if (renderer) {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.96;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.domElement.style.touchAction = "none";
+  wrap.appendChild(renderer.domElement);
 
-renderer.domElement.addEventListener("pointerdown", (e) => {
-  if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-  camPan.dragging = true;
-  camPan.pointerId = e.pointerId;
-  camPan.lastX = e.clientX;
-  camPan.vel = 0;
-  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
-});
-renderer.domElement.addEventListener("pointermove", (e) => {
-  if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
-  const dx = e.clientX - camPan.lastX;
-  camPan.lastX = e.clientX;
-  const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
-  const delta = -dx * scale;
-  camPan.target = clampPan(camPan.target + delta);
-  camPan.vel = delta * 0.45;
-});
-const endCamDrag = (e: any) => {
-  if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
-  camPan.dragging = false;
-  camPan.pointerId = null;
-};
-renderer.domElement.addEventListener("pointerup", endCamDrag);
-renderer.domElement.addEventListener("pointercancel", endCamDrag);
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    camPan.dragging = true;
+    camPan.pointerId = e.pointerId;
+    camPan.lastX = e.clientX;
+    camPan.vel = 0;
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+  });
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
+    const dx = e.clientX - camPan.lastX;
+    camPan.lastX = e.clientX;
+    const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
+    const delta = -dx * scale;
+    camPan.target = clampPan(camPan.target + delta);
+    camPan.vel = delta * 0.45;
+  });
+  const endCamDrag = (e: any) => {
+    if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
+    camPan.dragging = false;
+    camPan.pointerId = null;
+  };
+  renderer.domElement.addEventListener("pointerup", endCamDrag);
+  renderer.domElement.addEventListener("pointercancel", endCamDrag);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.34;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.34;
+} else {
+  mountWebGLFallback(wrap, "Санузел и уход");
+}
 
 const hemi = new THREE.HemisphereLight(0xfff4e2, 0x8e7c68, 0.62);
 scene.add(hemi);
@@ -397,10 +401,21 @@ const showerMat = new THREE.Mesh(
 showerMat.position.set(2.48, 0.013, -0.82); (showerMat as any).receiveShadow = true; scene.add(showerMat);
 
 // --- Load Audited Complete 3D Bathroom Kit ---
-const draco = new DRACOLoader();
-draco.setDecoderPath("./draco/");
 const loader = new GLTFLoader();
-loader.setDRACOLoader(draco);
+let dracoPromise: Promise<void> | null = null;
+function ensureDracoConfigured(): Promise<void> {
+  if (!renderer) return Promise.resolve();
+  if (!dracoPromise) {
+    dracoPromise = (async () => {
+      const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
+      const draco = new DRACOLoader();
+      draco.setDecoderPath("./draco/");
+      draco.setWorkerLimit(1);
+      loader.setDRACOLoader(draco);
+    })();
+  }
+  return dracoPromise;
+}
 
 const glassSheenTex = makeGlassSheenTex();
 const mirrorGradTex = makeMirrorGradientTex();
@@ -471,7 +486,7 @@ vanityStepStool.position.copy(STOOL_PARKED);
 }
 scene.add(vanityStepStool);
 
-loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
+if (renderer) void ensureDracoConfigured().then(() => loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
   const root = gltf.scene;
   const placements = {
     Bath_Vanity: { pos: new THREE.Vector3(-3.23, 0.0, -0.55), rotY: -Math.PI / 2 },
@@ -596,7 +611,7 @@ loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
     scene.add(grp);
   }
   applyTier(bathTier);
-});
+}));
 
 // --- 1. REAL SINK FAUCET WATER STREAM + BASIN RIPPLES ---
 const faucetWaterGroup = new THREE.Group();
@@ -957,6 +972,8 @@ function playAnim(name: any, fadeSec = 0.55) {
 
 let activeBathRig: any = null;
 async function loadMascot(gender: any) {
+  if (!renderer) return;
+  await ensureDracoConfigured();
   const token = ++mascotLoadToken;
   currentGender = gender === "female" ? "female" : "male";
 
@@ -1004,6 +1021,29 @@ async function loadMascot(gender: any) {
 async function runProcedure(kind: any) {
   if (busyProcedure || proc.active) return;
   busyProcedure = true;
+  if (!renderer) {
+    proc.active = true;
+    proc.kind = kind;
+    if (kind === "foam") playSfx("wash");
+    else if (kind === "shower") playSfx("shower");
+    else if (kind === "teeth") playSfx("teeth");
+    try {
+      const res = await apiClient.post<any>("/x5/wash", { dirty: false });
+      if (res?.data?.x5) x5State = res.data.x5;
+      else x5State.cleanliness = 100;
+      await shell?.refreshState?.();
+    } catch {
+      x5State.cleanliness = 100;
+    } finally {
+      proc.active = false;
+      proc.phase = "idle";
+      proc.kind = null;
+      busyProcedure = false;
+    }
+    syncHUD();
+    showSpeech("Чистота 100%! +15 баллов X5 ✨", 2800);
+    return;
+  }
   dustGroup.visible = false;
   faucetWaterGroup.visible = false;
   rainGroup.visible = false;
@@ -1461,9 +1501,9 @@ function animate() {
   camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 5.0);
   camera.lookAt(CAM_TARGET.x + camPan.current * 0.92, CAM_TARGET.y + camPan.yOffsetCurrent * 0.25, CAM_TARGET.z);
 
-  renderer.render(scene, camera);
+  renderer?.render(scene, camera);
 }
-animate();
+if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
@@ -1471,10 +1511,10 @@ window.addEventListener("resize", () => {
   camera.fov = camMetrics.fov;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer?.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__x5Ready = () => Boolean(activeBathRig && x5State?.wardrobe);
+window.__x5Ready = () => Boolean((!renderer || activeBathRig) && x5State?.wardrobe);
 
 const shell = await initX5Shell({
   activePage: "bathroom",
@@ -1493,7 +1533,7 @@ const shell = await initX5Shell({
   },
 });
 x5State = shell.getState().x5;
-loadMascot(shell.getState().gender).catch(console.error);
+if (renderer) loadMascot(shell.getState().gender).catch(console.error);
 
 byId("act-foam").onclick = () => { carePopover.classList.remove("open"); runProcedure("foam"); };
 byId("act-shower").onclick = () => { carePopover.classList.remove("open"); runProcedure("shower"); };

@@ -1,11 +1,12 @@
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CHARITY_EVENTS } from "../core/catalogs";
+import { sanitizeReturnTo } from "../core/safeReturn";
 import { attachSlidingPill, initX5Shell } from "../game/shell";
+import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import {
   applyCarryArmPose,
   applyWardrobeToRig,
@@ -24,7 +25,7 @@ let selectedChain = "5ka";
 const urlParams = new URLSearchParams(window.location.search);
 const autoEventParam = urlParams.get("autoEvent") || urlParams.get("event") || "";
 const rawReturnTo = urlParams.get("returnTo") || "";
-const sanitizedReturnTo = /^\/[^/]|^\.\/[a-zA-Z0-9_.-]+\.html/.test(rawReturnTo) ? rawReturnTo : "";
+const sanitizedReturnTo = rawReturnTo.trim() ? sanitizeReturnTo(rawReturnTo) : "";
 let autoPlayedInitial = false;
 let appState: any = { gender: "male", x5: { donationsRub: 450, events: { unlockedIds: [] as string[], completedIds: [] as string[], playedAutoEventIds: [] as string[], pendingAutoEventId: null } } };
 let shell: any = null;
@@ -38,28 +39,33 @@ const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerH
 camera.position.set(7.2, 6.2, 21.0);
 
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-wrap.appendChild(renderer.domElement);
-
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
+const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
 const CAM_TARGET_Y_CLOSED = 0.85;
 const CAM_TARGET_Y_OPEN = -0.75;
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.target.set(0.15, CAM_TARGET_Y_CLOSED, 4.35);
-controls.maxPolarAngle = Math.PI / 2 - 0.03;
-controls.minDistance = 7;
-controls.maxDistance = 42;
-controls.update();
+let controls: OrbitControls | null = null;
+if (renderer) {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  wrap.appendChild(renderer.domElement);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.target.set(0.15, CAM_TARGET_Y_CLOSED, 4.35);
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
+  controls.minDistance = 7;
+  controls.maxDistance = 42;
+  controls.update();
+} else {
+  mountWebGLFallback(wrap, "События и добрые дела");
+}
 
 const hemi = new THREE.HemisphereLight(0xeef6ff, 0x7da362, 0.78);
 scene.add(hemi);
@@ -164,10 +170,21 @@ addStylizedTree(-5.2, -9.2, 1.35); addStylizedTree(5.6, -8.8, 1.25);
 addStreetLamp(-6.8, 5.1); addStreetLamp(6.4, 5.1); addBench(5.4, 2.0);
 
 // --- Load Building, Fixed Sedan, Event Props GLB & Active Mascot ---
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath("./draco/");
 const loader = new GLTFLoader();
-loader.setDRACOLoader(dracoLoader);
+let dracoPromise: Promise<void> | null = null;
+function ensureDracoConfigured(): Promise<void> {
+  if (!renderer) return Promise.resolve();
+  if (!dracoPromise) {
+    dracoPromise = (async () => {
+      const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath("./draco/");
+      dracoLoader.setWorkerLimit(1);
+      loader.setDRACOLoader(dracoLoader);
+    })();
+  }
+  return dracoPromise;
+}
 
 let sedanRoot: any = null, trunkPivot: any = null, trunkCargoAnchor: any = null, wheels: any = [];
 let eventPropsGltf: any = null;
@@ -210,62 +227,64 @@ for (let i = 0; i < 8; i++) {
 }
 scene.add(steamGroup);
 
-loader.load("./assets/x5/X5_Residential.glb", (gltf) => {
-  resBuilding = gltf.scene;
-  resBuilding.position.set(0, 0, -2.6);
-  resBuilding.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
-  locGroups.residential.add(resBuilding);
-});
-
-loader.load("./assets/x5/X5_Sedan.glb", (gltf) => {
-  sedanRoot = gltf.scene;
-  sedanRoot.position.set(0.6, 0.08, 7.6);
-  sedanRoot.rotation.y = Math.PI; // rear trunk (+X) opens cleanly toward camera
-  sedanRoot.traverse((o: any) => {
-    if ((o as any).isMesh) {
-      (o as any).castShadow = true;
-      (o as any).receiveShadow = true;
-      if ((o as any).material?.name === "X5_TintedGlass") {
-        (o as any).material = (o as any).material.clone();
-        (o as any).material.transparent = true;
-        (o as any).material.opacity = 0.34;
-        (o as any).material.depthWrite = false;
-        (o as any).material.roughness = 0.12;
-        (o as any).material.needsUpdate = true;
-      }
-    }
+if (renderer) void ensureDracoConfigured().then(() => {
+  loader.load("./assets/x5/X5_Residential.glb", (gltf) => {
+    resBuilding = gltf.scene;
+    resBuilding.position.set(0, 0, -2.6);
+    resBuilding.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
+    locGroups.residential.add(resBuilding);
   });
-  scene.add(sedanRoot);
-  trunkPivot = sedanRoot.getObjectByName("TrunkPivot");
-  trunkCargoAnchor = sedanRoot.getObjectByName("TrunkCargoAnchor");
-  wheels = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"].map((n) => sedanRoot.getObjectByName(n)).filter(Boolean);
-});
 
-loader.load("./assets/x5/X5_Event_Props.glb", (gltf) => {
-  eventPropsGltf = gltf;
-});
+  loader.load("./assets/x5/X5_Sedan.glb", (gltf) => {
+    sedanRoot = gltf.scene;
+    sedanRoot.position.set(0.6, 0.08, 7.6);
+    sedanRoot.rotation.y = Math.PI; // rear trunk (+X) opens cleanly toward camera
+    sedanRoot.traverse((o: any) => {
+      if ((o as any).isMesh) {
+        (o as any).castShadow = true;
+        (o as any).receiveShadow = true;
+        if ((o as any).material?.name === "X5_TintedGlass") {
+          (o as any).material = (o as any).material.clone();
+          (o as any).material.transparent = true;
+          (o as any).material.opacity = 0.34;
+          (o as any).material.depthWrite = false;
+          (o as any).material.roughness = 0.12;
+          (o as any).material.needsUpdate = true;
+        }
+      }
+    });
+    scene.add(sedanRoot);
+    trunkPivot = sedanRoot.getObjectByName("TrunkPivot");
+    trunkCargoAnchor = sedanRoot.getObjectByName("TrunkCargoAnchor");
+    wheels = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"].map((n) => sedanRoot.getObjectByName(n)).filter(Boolean);
+  });
 
-loader.load("./assets/x5/X5_Event_Locations.glb", (gltf) => {
-  const root = gltf.scene;
-  root.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
+  loader.load("./assets/x5/X5_Event_Props.glb", (gltf) => {
+    eventPropsGltf = gltf;
+  });
 
-  const orph = root.getObjectByName("Loc_Orphanage");
-  const kids = root.getObjectByName("NPC_Kids_Group");
-  if (orph) { orph.position.set(0, 0, -2.6); locGroups.orphanage.add(orph); }
-  if (kids) { kids.position.set(-1.15, 0.16, 1.80); kids.name = "NPC_Kids_Group"; locGroups.orphanage.add(kids); }
+  loader.load("./assets/x5/X5_Event_Locations.glb", (gltf) => {
+    const root = gltf.scene;
+    root.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
 
-  const kit = root.getObjectByName("Loc_CharityKitchen");
-  const chefs = root.getObjectByName("NPC_Chefs_Group");
-  if (kit) { kit.position.set(-0.95, 0.12, 0.25); locGroups.chef.add(kit); }
-  if (chefs) { chefs.position.set(-0.95, 0.16, 1.70); chefs.name = "NPC_Chefs_Group"; locGroups.chef.add(chefs); }
+    const orph = root.getObjectByName("Loc_Orphanage");
+    const kids = root.getObjectByName("NPC_Kids_Group");
+    if (orph) { orph.position.set(0, 0, -2.6); locGroups.orphanage.add(orph); }
+    if (kids) { kids.position.set(-1.15, 0.16, 1.80); kids.name = "NPC_Kids_Group"; locGroups.orphanage.add(kids); }
 
-  const eld = root.getObjectByName("Loc_ElderlyProps");
-  const elders = root.getObjectByName("NPC_Elderly_Group");
-  if (eld) { eld.position.set(3.8, 0.16, 1.35); locGroups.elderly.add(eld); }
-  if (elders) { elders.position.set(-1.10, 0.16, 2.05); elders.name = "NPC_Elderly_Group"; locGroups.elderly.add(elders); }
+    const kit = root.getObjectByName("Loc_CharityKitchen");
+    const chefs = root.getObjectByName("NPC_Chefs_Group");
+    if (kit) { kit.position.set(-0.95, 0.12, 0.25); locGroups.chef.add(kit); }
+    if (chefs) { chefs.position.set(-0.95, 0.16, 1.70); chefs.name = "NPC_Chefs_Group"; locGroups.chef.add(chefs); }
 
-  locationsLoaded = true;
-  if (!missionState) switchEventLocation("family");
+    const eld = root.getObjectByName("Loc_ElderlyProps");
+    const elders = root.getObjectByName("NPC_Elderly_Group");
+    if (eld) { eld.position.set(3.8, 0.16, 1.35); locGroups.elderly.add(eld); }
+    if (elders) { elders.position.set(-1.10, 0.16, 2.05); elders.name = "NPC_Elderly_Group"; locGroups.elderly.add(elders); }
+
+    locationsLoaded = true;
+    if (!missionState) switchEventLocation("family");
+  });
 });
 
 function switchEventLocation(evId: any) {
@@ -308,6 +327,8 @@ function playMascotAnim(name: any, loop = false) {
 }
 
 async function loadMascot(gender: any) {
+  if (!renderer) return;
+  await ensureDracoConfigured();
   const token = ++mascotLoadToken;
   const g = gender === "female" ? "female" : "male";
   let entry = mascotCache.get(g);
@@ -395,14 +416,39 @@ function getTrunkWorldPos(out = new THREE.Vector3()) {
 }
 
 function setBanner(text: any) {
-  const backHref = sanitizedReturnTo;
-  statusEl.innerHTML = backHref
-    ? `${text} <a id="btn-deeds-back" class="btn-secondary" href="${backHref}" style="display:inline-flex;margin-left:8px;padding:3px 10px;font-size:11.5px;text-decoration:none;">← Вернуться</a>`
-    : text;
+  statusEl.textContent = "";
+  statusEl.appendChild(document.createTextNode(String(text)));
+  if (sanitizedReturnTo) {
+    statusEl.appendChild(document.createTextNode(" "));
+    const link = document.createElement("a");
+    link.id = "btn-deeds-back";
+    link.className = "btn-secondary";
+    link.setAttribute("href", sanitizedReturnTo);
+    link.style.display = "inline-flex";
+    link.style.marginLeft = "8px";
+    link.style.padding = "3px 10px";
+    link.style.fontSize = "11.5px";
+    link.style.textDecoration = "none";
+    link.textContent = "← Вернуться";
+    statusEl.appendChild(link);
+  }
 }
 
 function startEventAnimation(evId: any) {
   const ev = CHARITY_EVENTS.find((e) => e.id === evId) || CHARITY_EVENTS[0];
+  if (!renderer) {
+    eventsDrawer.classList.remove("open");
+    const togBtn = byId("btn-toggle-ev-drawer");
+    if (togBtn) togBtn.textContent = "События и пополнение";
+    missionState = { type: ev.id, ev, t: 0, rewarded: true };
+    setBanner(`✅ «${ev.title}» выполнено! +${ev.rewardPoints} ★ и +${ev.rewardRating} очков городу!`);
+    renderEventsUI();
+    void shell?.postAction?.("/x5/event-complete", { eventId: ev.id }).then(() => {
+      appState = shell.getState();
+      renderEventsUI();
+    });
+    return;
+  }
   switchEventLocation(ev.id);
   while (propsGroup.children.length) propsGroup.remove(propsGroup.children[0]);
   steamGroup.visible = ev.id === "chef";
@@ -501,30 +547,60 @@ function renderEventsUI() {
   }).join("");
 }
 
+const deedsSessionNonce = Math.random().toString(36).slice(2, 8);
+let deedsOpSeq = 0;
+let roundBusy = false;
+const roundOpIds = new Map<string, string>();
+function resetRoundOpIds() {
+  roundOpIds.clear();
+}
+function getRoundOpId(key: string) {
+  let id = roundOpIds.get(key);
+  if (!id) {
+    id = `deeds_round_${deedsSessionNonce}_${++deedsOpSeq}_${Date.now()}`;
+    roundOpIds.set(key, id);
+  }
+  return id;
+}
+
 const chainPill = attachSlidingPill(byId("chain-switch"), "[data-chain]", "active");
 document.querySelectorAll<HTMLElement>("#chain-switch [data-chain]").forEach((btn) => {
   btn.onclick = () => {
     selectedChain = btn.dataset.chain || "5ka";
     document.querySelectorAll<HTMLElement>("#chain-switch [data-chain]").forEach((b) => b.classList.toggle("active", b === btn));
+    resetRoundOpIds();
     chainPill.update(true);
   };
 });
 
-document.querySelectorAll<HTMLElement>("[data-round]").forEach((btn) => {
+const roundBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-round]"));
+roundBtns.forEach((btn) => {
   btn.onclick = async () => {
-    const amt = Number(btn.dataset.round || 500);
-    const res = await shell.postAction("/x5/event-donate", { amountRub: amt, chain: selectedChain });
-    const autoEv = res?.data?.autoTriggerEvent || res?.data?.newlyUnlockedEvents?.slice(-1)?.[0];
-    if (autoEv?.id) {
-      startEventAnimation(autoEv.id);
-    } else {
-      setBanner(`Пополнение +${amt} ₽ учтено! Новая анимация запустится автоматически на следующем пороге.`);
+    if (roundBusy) return;
+    roundBusy = true;
+    roundBtns.forEach((b) => { b.disabled = true; });
+    try {
+      const amt = Number(btn.dataset.round || 500);
+      const opKey = `${selectedChain}:${amt}`;
+      const operationId = getRoundOpId(opKey);
+      const res = await shell.postAction("/x5/event-donate", { amountRub: amt, chain: selectedChain, operationId });
+      if (res?.success !== false) roundOpIds.delete(opKey);
+      const autoEv = res?.data?.autoTriggerEvent || res?.data?.newlyUnlockedEvents?.slice(-1)?.[0];
+      if (autoEv?.id) {
+        startEventAnimation(autoEv.id);
+      } else {
+        setBanner(`Пополнение +${amt} ₽ учтено! Новая анимация запустится автоматически на следующем пороге.`);
+      }
+    } finally {
+      roundBusy = false;
+      roundBtns.forEach((b) => { b.disabled = false; });
     }
   };
 });
 
 byId("btn-toggle-ev-drawer").onclick = (e: any) => {
   const open = eventsDrawer.classList.toggle("open");
+  if (open) resetRoundOpIds();
   (e.target as any).textContent = open ? "Свернуть" : "События и пополнение";
 };
 
@@ -704,19 +780,21 @@ function animate() {
   }
 
   const desiredTargetY = eventsDrawer.classList.contains("open") ? CAM_TARGET_Y_OPEN : CAM_TARGET_Y_CLOSED;
-  controls.target.y += (desiredTargetY - controls.target.y) * Math.min(1, dt * 6);
-  controls.update();
-  renderer.render(scene, camera);
+  if (controls) {
+    controls.target.y += (desiredTargetY - controls.target.y) * Math.min(1, dt * 6);
+    controls.update();
+  }
+  renderer?.render(scene, camera);
 }
-animate();
+if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer?.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__x5Ready = () => Boolean(sedanRoot && trunkPivot && eventPropsGltf && locationsLoaded && activeRig && appState?.x5?.wardrobe);
+window.__x5Ready = () => Boolean((!renderer || (sedanRoot && trunkPivot && eventPropsGltf && locationsLoaded && activeRig)) && appState?.x5?.wardrobe);
 
 // --- Init Shell & Non-Blocking Mascot ---
 shell = await initX5Shell({
@@ -739,7 +817,7 @@ if (sanitizedReturnTo) {
   setBanner("Пороги выездов: 500 · 1 000 · 1 500 · 3 000 ₽");
 }
 renderEventsUI();
-loadMascot(appState.gender).catch(console.error);
+if (renderer) loadMascot(appState.gender).catch(console.error);
 
 const pendingId = autoEventParam || appState.x5?.events?.pendingAutoEventId || "";
 if (pendingId && !autoPlayedInitial) {

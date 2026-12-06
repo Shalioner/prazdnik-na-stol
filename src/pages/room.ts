@@ -2,6 +2,7 @@ const byId = <T extends HTMLElement = any>(id: string): T => document.getElement
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   CAMPAIGNS,
@@ -168,20 +169,24 @@ function focusCameraOnCategory(catKey: any) {
 }
 
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
-const renderer = new THREE.WebGLRenderer({ antialias: !isMobileGpu, alpha: true, powerPreference: "high-performance" });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.domElement.style.touchAction = "none";
-wrap.appendChild(renderer.domElement);
+const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, alpha: true, powerPreference: "high-performance" });
+if (renderer) {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.98;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.domElement.style.touchAction = "none";
+  wrap.appendChild(renderer.domElement);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.30;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.30;
+} else {
+  mountWebGLFallback(wrap, "Квартира и гардероб");
+}
 
 const pointer = { nx: 0, ny: 0 };
 window.addEventListener("pointermove", (e) => {
@@ -190,30 +195,32 @@ window.addEventListener("pointermove", (e) => {
   pointer.ny = (e.clientY / window.innerHeight) * 2 - 1;
 });
 
-renderer.domElement.addEventListener("pointerdown", (e) => {
-  if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-  camPan.dragging = true;
-  camPan.pointerId = e.pointerId;
-  camPan.lastX = e.clientX;
-  camPan.vel = 0;
-  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
-});
-renderer.domElement.addEventListener("pointermove", (e) => {
-  if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
-  const dx = e.clientX - camPan.lastX;
-  camPan.lastX = e.clientX;
-  const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
-  const delta = -dx * scale;
-  camPan.target = clampPan(camPan.target + delta);
-  camPan.vel = delta * 0.45;
-});
-const endCamDrag = (e: any) => {
-  if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
-  camPan.dragging = false;
-  camPan.pointerId = null;
-};
-renderer.domElement.addEventListener("pointerup", endCamDrag);
-renderer.domElement.addEventListener("pointercancel", endCamDrag);
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    camPan.dragging = true;
+    camPan.pointerId = e.pointerId;
+    camPan.lastX = e.clientX;
+    camPan.vel = 0;
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+  });
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
+    const dx = e.clientX - camPan.lastX;
+    camPan.lastX = e.clientX;
+    const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
+    const delta = -dx * scale;
+    camPan.target = clampPan(camPan.target + delta);
+    camPan.vel = delta * 0.45;
+  });
+  const endCamDrag = (e: any) => {
+    if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
+    camPan.dragging = false;
+    camPan.pointerId = null;
+  };
+  renderer.domElement.addEventListener("pointerup", endCamDrag);
+  renderer.domElement.addEventListener("pointercancel", endCamDrag);
+}
 
 // --- Lighting ---
 const hemi = new THREE.HemisphereLight(0xffe9c7, 0x6b4f39, 0.55);
@@ -343,15 +350,17 @@ const winMatNight = new THREE.MeshBasicMaterial({ color: 0x243356, transparent: 
 const winMats = { day: winMatDay, sunset: winMatSunset, night: winMatNight } as const;
 function ensureWindowTex(kind: "day" | "sunset" | "night"): THREE.Texture {
   if (!winTexCache[kind]) {
-    winTexCache[kind] = texLoader.load(winTexUrls[kind], (t) => {
+    const tex = texLoader.load(winTexUrls[kind], (t) => {
       t.colorSpace = THREE.SRGBColorSpace;
       const mat = winMats[kind];
       mat.map = t;
       mat.color.setHex(0xffffff);
       mat.needsUpdate = true;
     });
+    tex.userData.__shared = true;
+    winTexCache[kind] = tex;
     const mat = winMats[kind];
-    mat.map = winTexCache[kind]!;
+    mat.map = tex;
     mat.color.setHex(0xffffff);
     mat.needsUpdate = true;
   }
@@ -438,7 +447,7 @@ slots.decor.add(wallDecorGroup);
 const loader = new GLTFLoader();
 let dracoConfigured = false;
 async function ensureDracoConfigured() {
-  if (dracoConfigured) return;
+  if (!renderer || dracoConfigured) return;
   const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
   const draco = new DRACOLoader();
   draco.setDecoderPath("./draco/");
@@ -458,6 +467,7 @@ function ensureOakVeneerTex(): THREE.Texture {
       t.repeat.set(2, 2);
       t.colorSpace = THREE.SRGBColorSpace;
     });
+    oakVeneerTex.userData.__shared = true;
   }
   return oakVeneerTex;
 }
@@ -479,6 +489,7 @@ function makeFabricBumpTex() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(6, 6);
+  tex.userData.__shared = true;
   return tex;
 }
 const fabricBumpTex = makeFabricBumpTex();
@@ -1152,6 +1163,7 @@ let decorPackPromise: Promise<void> | null = null;
 let holidayTablePromise: Promise<void> | null = null;
 
 function ensureRoomKitLoaded(): Promise<void> {
+  if (!renderer) return Promise.resolve();
   if (roomKitPromise) return roomKitPromise;
   roomKitPromise = (async () => {
     try {
@@ -1228,6 +1240,7 @@ function ensureRoomKitLoaded(): Promise<void> {
 }
 
 function ensureDecorPackLoaded(): Promise<void> {
+  if (!renderer) return Promise.resolve();
   if (decorPackPromise) return decorPackPromise;
   decorPackPromise = (async () => {
     try {
@@ -1268,6 +1281,7 @@ function ensureDecorPackLoaded(): Promise<void> {
 }
 
 function ensureHolidayTableLoaded(): Promise<void> {
+  if (!renderer) return Promise.resolve();
   if (holidayTablePromise) return holidayTablePromise;
   holidayTablePromise = loader
     .loadAsync("./assets/x5/X5_Holiday_Table.glb")
@@ -1333,8 +1347,8 @@ shelfWrap.rotation.y = -0.36;
 slots.shelf.add(shelfWrap);
 kit.shelfWrap = shelfWrap;
 
-window.__x5RoomLoaded = false;
-Promise.allSettled([
+window.__x5RoomLoaded = !renderer;
+if (renderer) Promise.allSettled([
   loader.loadAsync("./assets/x5/X5_Sofa.glb"),
   loader.loadAsync("./assets/x5/X5_Bookshelf.glb"),
 ]).then((results) => {
@@ -1391,7 +1405,9 @@ Promise.allSettled([
 });
 
 // Defer Holiday Table GLB until first user interaction on the 3D scene
-renderer.domElement.addEventListener("pointerdown", () => { void ensureHolidayTableLoaded(); }, { once: true });
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", () => { void ensureHolidayTableLoaded(); }, { once: true });
+}
 
 // --- Load X5 3D Mascot with Dynamic Wardrobe Rig ---
 const mascotPivot = new THREE.Group();
@@ -1440,6 +1456,7 @@ mascotPivot.add(foamGroup);
 const dishesTemplates = new Map();
 let dishesPromise: any = null;
 function ensureDishesLoaded() {
+  if (!renderer) return Promise.resolve(dishesTemplates);
   if (dishesTemplates.size > 0) return Promise.resolve(dishesTemplates);
   if (!dishesPromise) {
     dishesPromise = loader.loadAsync("./assets/x5/X5_Dishes.glb")
@@ -1661,6 +1678,7 @@ function playAnim(name: any, fadeSec = 0.55) {
 }
 
 async function loadMascot(gender: any) {
+  if (!renderer) return;
   const token = ++mascotLoadToken;
   const g = gender === "female" ? "female" : "male";
   let entry = mascotCache.get(g);
@@ -2537,13 +2555,15 @@ function interactMascot() {
 
 const raycaster = new THREE.Raycaster();
 const clickNdc = new THREE.Vector2();
-renderer.domElement.addEventListener("pointerdown", (e) => {
-  clickNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  clickNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(clickNdc, camera);
-  const hits = raycaster.intersectObjects(mascotPivot.children, true).filter((h) => h.object.visible);
-  if (hits.length > 0) interactMascot();
-});
+if (renderer) {
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    clickNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    clickNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(clickNdc, camera);
+    const hits = raycaster.intersectObjects(mascotPivot.children, true).filter((h) => h.object.visible);
+    if (hits.length > 0) interactMascot();
+  });
+}
 
 // --- Start Render Loop Immediately (First Frame Painted Before Network/GLB Await!) ---
 const clock = new THREE.Clock();
@@ -2731,9 +2751,9 @@ function animate() {
   camera.position.z += (camMetrics.baseZ + camPan.zoomCurrent - camera.position.z) * Math.min(1, dt * 5.0);
   camera.lookAt(CAM_TARGET.x + camPan.current * 0.90, CAM_TARGET.y + camPan.yOffsetCurrent, CAM_TARGET.z);
 
-  renderer.render(scene, camera);
+  renderer?.render(scene, camera);
 }
-animate();
+if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
@@ -2741,10 +2761,10 @@ window.addEventListener("resize", () => {
   camera.fov = camMetrics.fov;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer?.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.__x5Ready = () => Boolean(window.__x5RoomLoaded && activeRig && appState?.x5?.wardrobe);
+window.__x5Ready = () => Boolean((!renderer || (window.__x5RoomLoaded && activeRig)) && appState?.x5?.wardrobe);
 
 // --- Init Unified Shell & Non-Blocking Mascot Load ---
 const urlDrawer = new URLSearchParams(window.location.search).get("drawer");
@@ -2804,11 +2824,20 @@ const hhCard = byId("holiday-hero-card");
 const hhToggle = byId("btn-holiday-card-toggle");
 const hhPillTrigger = document.getElementById("hh-pill-trigger");
 
+const hhSessionNonce = Math.random().toString(36).slice(2, 8);
+let hhOpSeq = 0;
+let hhDonateBusy = false;
+let hhPendingOpId = `room_round_${hhSessionNonce}_${++hhOpSeq}_${Date.now()}`;
+function resetHhPendingOpId() {
+  hhPendingOpId = `room_round_${hhSessionNonce}_${++hhOpSeq}_${Date.now()}`;
+}
+
 function setHolidayPopoverOpen(open: boolean) {
   if (!hhCard || !hhToggle) return;
   hhCard.classList.toggle("collapsed", !open);
   hhToggle.textContent = open ? "Свернуть" : "Открыть";
   hhToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) resetHhPendingOpId();
 }
 
 if (hhCard && hhToggle) {
@@ -2839,9 +2868,11 @@ if (hhCard && hhToggle) {
       }
     });
   }
-  renderer.domElement.addEventListener("pointerdown", () => {
-    if (!hhCard.classList.contains("collapsed")) setHolidayPopoverOpen(false);
-  });
+  if (renderer) {
+    renderer.domElement.addEventListener("pointerdown", () => {
+      if (!hhCard.classList.contains("collapsed")) setHolidayPopoverOpen(false);
+    });
+  }
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !hhCard.classList.contains("collapsed")) {
       setHolidayPopoverOpen(false);
@@ -2853,6 +2884,7 @@ document.querySelectorAll<HTMLElement>("[data-hh-chain]").forEach((btn) => {
   btn.onclick = () => {
     hhChain = (btn.dataset.hhChain as "5ka" | "perekrestok" | "chizhik") || "5ka";
     document.querySelectorAll<HTMLElement>("[data-hh-chain]").forEach((b) => b.classList.toggle("active", b === btn));
+    resetHhPendingOpId();
     playSfx("click");
     syncHolidayTableUI();
   };
@@ -2862,12 +2894,16 @@ document.querySelectorAll<HTMLElement>("[data-hh-step]").forEach((btn) => {
     const val = Number(btn.dataset.hhStep || 10);
     hhStep = ([1, 10, 50, 100].includes(val) ? val : 10) as 1 | 10 | 50 | 100;
     document.querySelectorAll<HTMLElement>("[data-hh-step]").forEach((b) => b.classList.toggle("active", b === btn));
+    resetHhPendingOpId();
     playSfx("click");
     syncHolidayTableUI();
   };
 });
 const hhInp = byId<HTMLInputElement>("hh-check-input");
-if (hhInp) hhInp.oninput = () => syncHolidayTableUI();
+if (hhInp) hhInp.oninput = () => {
+  resetHhPendingOpId();
+  syncHolidayTableUI();
+};
 
 const hhDonateBtn = byId("btn-quick-round-donate");
 let hhMascotResetTimer: number | null = null;
@@ -2960,34 +2996,43 @@ bindHeroMascotInteractive(
 
 if (hhDonateBtn) {
   hhDonateBtn.onclick = async () => {
-    void ensureHolidayTableLoaded();
-    const rawTotal = Math.max(10, Number(hhInp?.value || 463));
-    const calc = calculateRounding(rawTotal, hhStep);
-    const opId = `room_round_${Date.now()}_${rawTotal}`;
-    const res = await apiClient.post<any>("/x5/event-donate", {
-      amountRub: calc.donationRub,
-      receiptTotal: rawTotal,
-      step: hhStep,
-      chain: hhChain,
-      source: `Округление чека ${rawTotal} ₽`,
-      operationId: opId,
-    });
-    if (res?.success) {
-      await shell.refreshState();
-      appState = shell.getState();
-      syncRoomUI();
-      playAnim("x5-celebrate");
-      mascotPivot.userData.jumpT = 0.01;
-      playSfx("success");
-      spawnParticles(["+"], 4);
-      setHeroMascotsPose("heart", `Спасибо! +${calc.donationRub} ₽ уже в фонде (${res.data?.receiptHash || "X5D"}).`);
-      if (hhMascotResetTimer) window.clearTimeout(hhMascotResetTimer);
-      hhMascotResetTimer = window.setTimeout(() => {
-        hhMascotResetTimer = null;
-        setHeroMascotsPose("neutral", "Поможем собрать корзину по ценам вашего региона и посчитать запас дней.");
-      }, 3600);
-      showSpeech(`Чек округлён (+${calc.donationRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
-      shell.maybeTriggerAutoMilestone(res);
+    if (hhDonateBusy) return;
+    hhDonateBusy = true;
+    (hhDonateBtn as HTMLButtonElement).disabled = true;
+    try {
+      void ensureHolidayTableLoaded();
+      const rawTotal = Math.max(10, Number(hhInp?.value || 463));
+      const calc = calculateRounding(rawTotal, hhStep);
+      const opId = hhPendingOpId;
+      const res = await apiClient.post<any>("/x5/event-donate", {
+        amountRub: calc.donationRub,
+        receiptTotal: rawTotal,
+        step: hhStep,
+        chain: hhChain,
+        source: `Округление чека ${rawTotal} ₽`,
+        operationId: opId,
+      });
+      if (res?.success) {
+        resetHhPendingOpId();
+        await shell.refreshState();
+        appState = shell.getState();
+        syncRoomUI();
+        playAnim("x5-celebrate");
+        mascotPivot.userData.jumpT = 0.01;
+        playSfx("success");
+        spawnParticles(["+"], 4);
+        setHeroMascotsPose("heart", `Спасибо! +${calc.donationRub} ₽ уже в фонде (${res.data?.receiptHash || "X5D"}).`);
+        if (hhMascotResetTimer) window.clearTimeout(hhMascotResetTimer);
+        hhMascotResetTimer = window.setTimeout(() => {
+          hhMascotResetTimer = null;
+          setHeroMascotsPose("neutral", "Поможем собрать корзину по ценам вашего региона и посчитать запас дней.");
+        }, 3600);
+        showSpeech(`Чек округлён (+${calc.donationRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
+        shell.maybeTriggerAutoMilestone(res);
+      }
+    } finally {
+      hhDonateBusy = false;
+      (hhDonateBtn as HTMLButtonElement).disabled = false;
     }
   };
 }
@@ -2995,4 +3040,4 @@ if (hhDonateBtn) {
 syncRoomUI();
 if (urlDrawer === "wardrobe" || urlDrawer === "decor") openDrawer(urlDrawer);
 if (new URLSearchParams(window.location.search).get("open") === "kitchen") byId("btn-open-kitchen")?.click();
-loadMascot(appState.gender).catch(console.error);
+if (renderer) loadMascot(appState.gender).catch(console.error);
