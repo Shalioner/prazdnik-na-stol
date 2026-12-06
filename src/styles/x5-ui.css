@@ -437,7 +437,9 @@ html, body {
   font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .btn-primary:hover { background: var(--x5-green-hover); }
-.btn-primary:disabled { background: #d6dcd4; color: #859187; cursor: not-allowed; }
+.btn-primary:disabled,
+.btn-primary.is-limit-disabled { background: #d6dcd4; color: #859187; cursor: not-allowed; }
+.btn-primary.is-limit-disabled:hover { background: #d6dcd4; }
 .btn-secondary {
   height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--x5-rule);
   background: #fff; color: var(--x5-ink); font-family: var(--x5-font);

@@ -1106,6 +1106,13 @@ function applyAllApartmentDecor(animate = false) {
 let hhChain: "5ka" | "perekrestok" | "chizhik" = "5ka";
 let hhStep: 1 | 10 | 50 | 100 = 10;
 
+function clampCheckTotal(raw: string | number | undefined): number {
+  if (raw === undefined || String(raw).trim() === "") return 463;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 463;
+  return Math.min(20000, Math.max(50, Math.round(n)));
+}
+
 function syncHolidayTableUI() {
   const x5 = appState?.x5 || {};
   const donationsRub = Number(x5.donationsRub || 0);
@@ -1128,7 +1135,7 @@ function syncHolidayTableUI() {
   const checkInp = byId<HTMLInputElement>("hh-check-input");
   const prevEl = byId("hh-round-preview");
   if (checkInp && prevEl) {
-    const rawTotal = Math.max(10, Number(checkInp.value || 463));
+    const rawTotal = clampCheckTotal(checkInp.value);
     const calc = calculateRounding(rawTotal, hhStep);
     const multTag = hhChain === "chizhik" ? " · ×1.1 ★" : "";
     prevEl.textContent = `+${calc.donationRub} ₽${multTag}`;
@@ -2504,10 +2511,16 @@ function renderCookModal() {
       quality,
       outcome,
     });
+    if (!res?.success) {
+      playSfx("error");
+      showSpeech(res?.error || "Не удалось сохранить блюдо — попробуйте ещё раз", 3200);
+      renderCookModal();
+      return;
+    }
     activeCooking.heatOutcome = heatOutcome;
     activeCooking.outcome = outcome;
     activeCooking.timingScore = timingScore;
-    activeCooking.ptsEarned = res?.data?.ptsEarned ?? (outcome === "ideal" ? 35 : 10);
+    activeCooking.ptsEarned = Number(res.data?.ptsEarned ?? 0);
     activeCooking.stage = "done";
     playAnim(outcome === "ideal" ? "x5-celebrate" : "x5-sad");
     if (outcome === "burnt") spawnParticles(["🔥", "💨", "😖"], 6);
@@ -3001,7 +3014,11 @@ if (hhDonateBtn) {
     (hhDonateBtn as HTMLButtonElement).disabled = true;
     try {
       void ensureHolidayTableLoaded();
-      const rawTotal = Math.max(10, Number(hhInp?.value || 463));
+      const rawTotal = clampCheckTotal(hhInp?.value);
+      if (hhInp && String(rawTotal) !== hhInp.value) {
+        hhInp.value = String(rawTotal);
+        syncHolidayTableUI();
+      }
       const calc = calculateRounding(rawTotal, hhStep);
       const opId = hhPendingOpId;
       const res = await apiClient.post<any>("/x5/event-donate", {
@@ -3031,7 +3048,7 @@ if (hhDonateBtn) {
         shell.maybeTriggerAutoMilestone(res);
       } else {
         playSfx("error");
-        showSpeech(res?.error || "Не удалось записать округление чека — попробуйте ещё раз.", 3200);
+        showSpeech(res?.error || "Не удалось учесть — проверьте сумму", 3200);
       }
     } finally {
       hhDonateBusy = false;

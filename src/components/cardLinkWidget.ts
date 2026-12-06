@@ -98,8 +98,8 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
         <div class="cl-form" data-cl-form>
           <div class="cl-field-lbl">Синтетический демо-идентификатор (без ввода реальных ПДн)</div>
           <div class="cl-input-row" style="flex-wrap:wrap;">
-            <button type="button" class="btn-primary" data-cl-preset="79000000012">Тестовая карта №1 (**** **12)</button>
-            <button type="button" class="btn-secondary" data-cl-preset="4276000000000048">Тестовая карта №2 (**** **48)</button>
+            <button type="button" class="btn-primary" data-cl-preset="79000000012">Тестовый телефон (…12)</button>
+            <button type="button" class="btn-secondary" data-cl-preset="4276000000000048">Тестовая карта (**** **48)</button>
           </div>
           <div class="x5-sub">Ввод реальных телефонов и карт отключён на статическом демо-домене (152-ФЗ и антифишинг). В продакшене привязка выполняется только через официальный <b>X5 ID OAuth</b> и серверную HMAC-токенизацию.</div>
         </div>
