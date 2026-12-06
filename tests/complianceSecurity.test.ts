@@ -566,4 +566,85 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(addedContributor.name).not.toContain("<img");
     expect(addedContributor.name).not.toContain("345-67-89");
   });
+
+  it("0-PII и XSS санитизация пользовательских строк в /x5/region, /x5/family/gift-food, /x5/family/pool/create, /x5/cook и /x5/profile", () => {
+    const s0 = createInitialRootState();
+    const dirtyLong = `<script>alert(1)</script>Привет +7 912 345-67-89 user@example.com ${"Я".repeat(160)}`;
+
+    const reg = dispatchX5Action(s0, "POST", "/x5/region", {
+      supportNote: dirtyLong,
+    });
+    expect(reg.status).toBe(200);
+    expect(reg.state.x5.supportNote).not.toContain("<script>");
+    expect(reg.state.x5.supportNote).not.toContain("345-67-89");
+    expect(reg.state.x5.supportNote).not.toContain("user@example.com");
+    expect((reg.state.x5.supportNote || "").length).toBeLessThanOrEqual(140);
+
+    const gift = dispatchX5Action(reg.state, "POST", "/x5/family/gift-food", {
+      memberId: "fam_mom",
+      amountRub: 1500,
+      note: dirtyLong,
+    });
+    expect(gift.status).toBe(200);
+    const giftNote = (gift.payload.data as any).gift.note as string;
+    expect(giftNote).not.toContain("<script>");
+    expect(giftNote).not.toContain("345-67-89");
+    expect(giftNote).not.toContain("user@example.com");
+    expect(giftNote.length).toBeLessThanOrEqual(120);
+
+    const pool = dispatchX5Action(gift.state, "POST", "/x5/family/pool/create", {
+      isSelf: false,
+      targetMemberId: "non_existent",
+      targetName: `<img src=x>Бабушка +7 999 111-22-33 ${"Б".repeat(60)}`,
+      slot: "tv",
+      itemId: "tv_modern",
+    });
+    expect(pool.status).toBe(200);
+    const createdPool = (pool.payload.data as any).pool;
+    expect(createdPool.targetName).not.toContain("<img");
+    expect(createdPool.targetName).not.toContain("111-22-33");
+    expect(createdPool.targetName.length).toBeLessThanOrEqual(32);
+
+    const cook = dispatchX5Action(pool.state, "POST", "/x5/cook", {
+      recipeId: "rec_test_pii",
+      title: `<b>Оливье</b> +7 911 222-33-44 test@почта.рф ${"В".repeat(120)}`,
+      outcome: "ideal",
+    });
+    expect(cook.status).toBe(200);
+    const cooked = cook.state.x5.cookedMasterpieces.find((r) => r.id === "rec_test_pii");
+    expect(cooked).toBeTruthy();
+    expect(cooked!.title).not.toContain("<b>");
+    expect(cooked!.title).not.toContain("222-33-44");
+    expect(cooked!.title).not.toContain("test@почта.рф");
+    expect(cooked!.title.length).toBeLessThanOrEqual(80);
+
+    const prof = dispatchX5Action(cook.state, "POST", "/x5/profile", {
+      username: `<i>Иван</i> +7 900 123-45-67 ${"Г".repeat(50)}`,
+    });
+    expect(prof.status).toBe(200);
+    expect(prof.state.profile.username).not.toContain("<i>");
+    expect(prof.state.profile.username).not.toContain("123-45-67");
+    expect(prof.state.profile.username.length).toBeLessThanOrEqual(32);
+  });
+
+  it("/x5/charity/brand-purchase при достижении порога пишет два разных receiptHash (суффикс _bonus)", () => {
+    const s0 = createInitialRootState(1796132000000);
+    const res = dispatchX5Action(
+      s0,
+      "POST",
+      "/x5/charity/brand-purchase",
+      {
+        brandId: "stanciya_molochnaya",
+        amountRub: 5000,
+        operationId: "op_brand_milestone_1",
+      },
+      1796132005000,
+    );
+    expect(res.status).toBe(200);
+    expect((res.payload.data as any).milestoneReached).toBe(true);
+    const [bonusEntry, purchaseEntry] = res.state.x5.charityLedger;
+    expect(bonusEntry.source).toContain("Бонус марки");
+    expect(purchaseEntry.source).toContain("от чека");
+    expect(bonusEntry.receiptHash).not.toBe(purchaseEntry.receiptHash);
+  });
 });

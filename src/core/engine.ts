@@ -1473,7 +1473,7 @@ export function dispatchX5Action(
       x5.supportedRegionId = String(body.supportedRegionId);
     }
     if (typeof body?.supportNote === "string") {
-      x5.supportNote = body.supportNote.slice(0, 140);
+      x5.supportNote = sanitizeShortLabel(body.supportNote, 140);
     }
     return {
       state,
@@ -1519,9 +1519,9 @@ export function dispatchX5Action(
         ...fail("Сумма сертификата должна быть конечным числом от 500 до 25 000 ₽"),
       };
     }
-    const note = String(
-      body?.note || "На продукты в Пятёрочке и Перекрёстке от семьи",
-    ).slice(0, 120);
+    const note =
+      sanitizeShortLabel(body?.note, 120) ||
+      "На продукты в Пятёрочке и Перекрёстке от семьи";
     const city = getCityById(member.cityId);
     const giftNum = 1000 + (fnv1aHash(`${member.id}:${nowMs}:${amountRub}`) % 9000);
     const gift = {
@@ -1577,7 +1577,7 @@ export function dispatchX5Action(
       : null;
     const targetName = isSelf
       ? "Твоя квартира"
-      : member?.name || String(body?.targetName || "Мама Елена");
+      : member?.name || sanitizeShortLabel(body?.targetName, 32) || "Мама Елена";
     const slot = String(body?.slot || "tv");
     const itemId = String(body?.itemId || "tv_modern");
     const item = findDecorItem(slot, itemId);
@@ -1941,7 +1941,7 @@ export function dispatchX5Action(
 
   if (pathname === "/x5/cook") {
     const recipeId = String(body?.recipeId || "");
-    const title = String(body?.title || "Кулинарный шедевр");
+    const title = sanitizeShortLabel(body?.title, 80) || "Кулинарный шедевр";
     const inspectionScore = parseFiniteInt(
       body?.inspectionScore === undefined ? 100 : body.inspectionScore,
       0,
@@ -2055,8 +2055,11 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/profile") {
-    if (typeof body?.username === "string" && body.username.trim()) {
-      state.profile.username = body.username.trim().slice(0, 32);
+    if (typeof body?.username === "string") {
+      const cleanUsername = sanitizeShortLabel(body.username, 32);
+      if (cleanUsername) {
+        state.profile.username = cleanUsername;
+      }
     }
     if (typeof body?.birthday === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.birthday)) {
       x5.birthday = body.birthday;
@@ -2223,7 +2226,7 @@ export function dispatchX5Action(
           amountRub: milestoneCharityRub,
           basketsEq: 1,
           nowMs,
-          operationId: opId,
+          operationId: opId ? `${opId}_bonus` : undefined,
         });
       }
     }

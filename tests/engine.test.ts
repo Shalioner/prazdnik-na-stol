@@ -138,7 +138,7 @@ describe("X5 Unified Core Engine (PR-3)", () => {
   it("enforces 0-PII allowlist in both JSON and RFC-4180 CSV ledger exports", () => {
     const dirtyEntry = sanitizeLedgerEntryForExport({
       receiptHash: "X5D-AB12-CD",
-      date: "Сегодня 12:00",
+      date: "05.12.2026 12:00",
       chain: "5ka",
       source: 'Округление "Пятёрочка"',
       amountRub: 150,
@@ -146,6 +146,7 @@ describe("X5 Unified Core Engine (PR-3)", () => {
       cityName: "Казань",
       ...({ phone: "+79991112233", email: "user@example.com", fio: "Иванов И.", card: "4276" } as object),
     });
+    expect(dirtyEntry.date).toBe("05.12.2026 12:00");
     expect(Object.keys(dirtyEntry)).toEqual([
       "receiptHash",
       "date",
