@@ -185,6 +185,34 @@ html, body {
 .mini-status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #7de042; }
 .mini-status-pill .dot.warn { background: #ff5a5f; }
 
+@media (max-width: 640px) {
+  .game-top {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+    gap: 6px;
+  }
+  .game-top-group {
+    gap: 5px;
+  }
+  .hud-ghost {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+  .mini-status-pill {
+    max-width: calc(100vw - 16px);
+    height: auto;
+    min-height: 28px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+}
+
 .x5-sl-dock.nav-demo { width: min(460px, 94vw); font-family: var(--x5-font); }
 .x5-sl-dock .nav-surface.dock-surface { padding: 0; background: transparent; border: none; box-shadow: none; overflow: visible; }
 .x5-sl-dock .dock-content {
