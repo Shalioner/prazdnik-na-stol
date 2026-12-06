@@ -653,6 +653,27 @@ async function main() {
       throw new Error(`holiday.html?embed=1 check failed: ${JSON.stringify(embedAudit)}`);
     }
 
+    // 3c. 500 000 RUB Меценат preset submit honesty: if ledger did not grow, no fake success toast may appear
+    const mecenatBefore = await readLedgerState();
+    await page.click('[data-budget="500000"]');
+    await page.waitForTimeout(150);
+    await page.click("#btn-donate-holiday-basket");
+    await page.waitForFunction(
+      () => !document.getElementById("btn-donate-holiday-basket")?.hasAttribute("disabled"),
+      { timeout: 5000 },
+    );
+    await page.waitForTimeout(250);
+    const mecenatAfter = await readLedgerState();
+    const mecenatToastText = await page.evaluate(
+      () => document.getElementById("ach-toast")?.textContent?.trim() || "",
+    );
+    const mecenatLedgerGrew = mecenatAfter.len > mecenatBefore.len || mecenatAfter.rub > mecenatBefore.rub;
+    if (!mecenatLedgerGrew && /записан[ао]?\s+в\s+демо-реестр/i.test(mecenatToastText)) {
+      throw new Error(
+        `Fake success toast on 500 000 RUB Меценат submit without ledger growth: toast="${mecenatToastText}"`,
+      );
+    }
+
     // 4. Desktop & Mobile games.html (clean header without mute/week-countdown, Grants terminology, zero "рулетк*", vote -> Weekly News Digest)
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/games.html`, { waitUntil: "networkidle" });
@@ -882,6 +903,7 @@ async function main() {
       fundCardLinkedMask: cardMaskAndStorage.masked,
       fundSimCredited: `${fundBeforeSim} -> ${fundAfterSim}`,
       embedAudit,
+      mecenatLedgerGrew,
       deedsReturnToAudit,
       learnStepCompleted,
       rouletteWinner: {
