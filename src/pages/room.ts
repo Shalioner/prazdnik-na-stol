@@ -2823,11 +2823,20 @@ const hhCard = byId("holiday-hero-card");
 const hhToggle = byId("btn-holiday-card-toggle");
 const hhPillTrigger = document.getElementById("hh-pill-trigger");
 
+const hhSessionNonce = Math.random().toString(36).slice(2, 8);
+let hhOpSeq = 0;
+let hhDonateBusy = false;
+let hhPendingOpId = `room_round_${hhSessionNonce}_${++hhOpSeq}_${Date.now()}`;
+function resetHhPendingOpId() {
+  hhPendingOpId = `room_round_${hhSessionNonce}_${++hhOpSeq}_${Date.now()}`;
+}
+
 function setHolidayPopoverOpen(open: boolean) {
   if (!hhCard || !hhToggle) return;
   hhCard.classList.toggle("collapsed", !open);
   hhToggle.textContent = open ? "Свернуть" : "Открыть";
   hhToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) resetHhPendingOpId();
 }
 
 if (hhCard && hhToggle) {
@@ -2874,6 +2883,7 @@ document.querySelectorAll<HTMLElement>("[data-hh-chain]").forEach((btn) => {
   btn.onclick = () => {
     hhChain = (btn.dataset.hhChain as "5ka" | "perekrestok" | "chizhik") || "5ka";
     document.querySelectorAll<HTMLElement>("[data-hh-chain]").forEach((b) => b.classList.toggle("active", b === btn));
+    resetHhPendingOpId();
     playSfx("click");
     syncHolidayTableUI();
   };
@@ -2883,12 +2893,16 @@ document.querySelectorAll<HTMLElement>("[data-hh-step]").forEach((btn) => {
     const val = Number(btn.dataset.hhStep || 10);
     hhStep = ([1, 10, 50, 100].includes(val) ? val : 10) as 1 | 10 | 50 | 100;
     document.querySelectorAll<HTMLElement>("[data-hh-step]").forEach((b) => b.classList.toggle("active", b === btn));
+    resetHhPendingOpId();
     playSfx("click");
     syncHolidayTableUI();
   };
 });
 const hhInp = byId<HTMLInputElement>("hh-check-input");
-if (hhInp) hhInp.oninput = () => syncHolidayTableUI();
+if (hhInp) hhInp.oninput = () => {
+  resetHhPendingOpId();
+  syncHolidayTableUI();
+};
 
 const hhDonateBtn = byId("btn-quick-round-donate");
 let hhMascotResetTimer: number | null = null;
@@ -2981,34 +2995,43 @@ bindHeroMascotInteractive(
 
 if (hhDonateBtn) {
   hhDonateBtn.onclick = async () => {
-    void ensureHolidayTableLoaded();
-    const rawTotal = Math.max(10, Number(hhInp?.value || 463));
-    const calc = calculateRounding(rawTotal, hhStep);
-    const opId = `room_round_${Date.now()}_${rawTotal}`;
-    const res = await apiClient.post<any>("/x5/event-donate", {
-      amountRub: calc.donationRub,
-      receiptTotal: rawTotal,
-      step: hhStep,
-      chain: hhChain,
-      source: `Округление чека ${rawTotal} ₽`,
-      operationId: opId,
-    });
-    if (res?.success) {
-      await shell.refreshState();
-      appState = shell.getState();
-      syncRoomUI();
-      playAnim("x5-celebrate");
-      mascotPivot.userData.jumpT = 0.01;
-      playSfx("success");
-      spawnParticles(["+"], 4);
-      setHeroMascotsPose("heart", `Спасибо! +${calc.donationRub} ₽ уже в фонде (${res.data?.receiptHash || "X5D"}).`);
-      if (hhMascotResetTimer) window.clearTimeout(hhMascotResetTimer);
-      hhMascotResetTimer = window.setTimeout(() => {
-        hhMascotResetTimer = null;
-        setHeroMascotsPose("neutral", "Поможем собрать корзину по ценам вашего региона и посчитать запас дней.");
-      }, 3600);
-      showSpeech(`Чек округлён (+${calc.donationRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
-      shell.maybeTriggerAutoMilestone(res);
+    if (hhDonateBusy) return;
+    hhDonateBusy = true;
+    (hhDonateBtn as HTMLButtonElement).disabled = true;
+    try {
+      void ensureHolidayTableLoaded();
+      const rawTotal = Math.max(10, Number(hhInp?.value || 463));
+      const calc = calculateRounding(rawTotal, hhStep);
+      const opId = hhPendingOpId;
+      const res = await apiClient.post<any>("/x5/event-donate", {
+        amountRub: calc.donationRub,
+        receiptTotal: rawTotal,
+        step: hhStep,
+        chain: hhChain,
+        source: `Округление чека ${rawTotal} ₽`,
+        operationId: opId,
+      });
+      if (res?.success) {
+        resetHhPendingOpId();
+        await shell.refreshState();
+        appState = shell.getState();
+        syncRoomUI();
+        playAnim("x5-celebrate");
+        mascotPivot.userData.jumpT = 0.01;
+        playSfx("success");
+        spawnParticles(["+"], 4);
+        setHeroMascotsPose("heart", `Спасибо! +${calc.donationRub} ₽ уже в фонде (${res.data?.receiptHash || "X5D"}).`);
+        if (hhMascotResetTimer) window.clearTimeout(hhMascotResetTimer);
+        hhMascotResetTimer = window.setTimeout(() => {
+          hhMascotResetTimer = null;
+          setHeroMascotsPose("neutral", "Поможем собрать корзину по ценам вашего региона и посчитать запас дней.");
+        }, 3600);
+        showSpeech(`Чек округлён (+${calc.donationRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
+        shell.maybeTriggerAutoMilestone(res);
+      }
+    } finally {
+      hhDonateBusy = false;
+      (hhDonateBtn as HTMLButtonElement).disabled = false;
     }
   };
 }

@@ -538,30 +538,60 @@ function renderEventsUI() {
   }).join("");
 }
 
+const deedsSessionNonce = Math.random().toString(36).slice(2, 8);
+let deedsOpSeq = 0;
+let roundBusy = false;
+const roundOpIds = new Map<string, string>();
+function resetRoundOpIds() {
+  roundOpIds.clear();
+}
+function getRoundOpId(key: string) {
+  let id = roundOpIds.get(key);
+  if (!id) {
+    id = `deeds_round_${deedsSessionNonce}_${++deedsOpSeq}_${Date.now()}`;
+    roundOpIds.set(key, id);
+  }
+  return id;
+}
+
 const chainPill = attachSlidingPill(byId("chain-switch"), "[data-chain]", "active");
 document.querySelectorAll<HTMLElement>("#chain-switch [data-chain]").forEach((btn) => {
   btn.onclick = () => {
     selectedChain = btn.dataset.chain || "5ka";
     document.querySelectorAll<HTMLElement>("#chain-switch [data-chain]").forEach((b) => b.classList.toggle("active", b === btn));
+    resetRoundOpIds();
     chainPill.update(true);
   };
 });
 
-document.querySelectorAll<HTMLElement>("[data-round]").forEach((btn) => {
+const roundBtns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-round]"));
+roundBtns.forEach((btn) => {
   btn.onclick = async () => {
-    const amt = Number(btn.dataset.round || 500);
-    const res = await shell.postAction("/x5/event-donate", { amountRub: amt, chain: selectedChain });
-    const autoEv = res?.data?.autoTriggerEvent || res?.data?.newlyUnlockedEvents?.slice(-1)?.[0];
-    if (autoEv?.id) {
-      startEventAnimation(autoEv.id);
-    } else {
-      setBanner(`Пополнение +${amt} ₽ учтено! Новая анимация запустится автоматически на следующем пороге.`);
+    if (roundBusy) return;
+    roundBusy = true;
+    roundBtns.forEach((b) => { b.disabled = true; });
+    try {
+      const amt = Number(btn.dataset.round || 500);
+      const opKey = `${selectedChain}:${amt}`;
+      const operationId = getRoundOpId(opKey);
+      const res = await shell.postAction("/x5/event-donate", { amountRub: amt, chain: selectedChain, operationId });
+      if (res?.success !== false) roundOpIds.delete(opKey);
+      const autoEv = res?.data?.autoTriggerEvent || res?.data?.newlyUnlockedEvents?.slice(-1)?.[0];
+      if (autoEv?.id) {
+        startEventAnimation(autoEv.id);
+      } else {
+        setBanner(`Пополнение +${amt} ₽ учтено! Новая анимация запустится автоматически на следующем пороге.`);
+      }
+    } finally {
+      roundBusy = false;
+      roundBtns.forEach((b) => { b.disabled = false; });
     }
   };
 });
 
 byId("btn-toggle-ev-drawer").onclick = (e: any) => {
   const open = eventsDrawer.classList.toggle("open");
+  if (open) resetRoundOpIds();
   (e.target as any).textContent = open ? "Свернуть" : "События и пополнение";
 };
 
