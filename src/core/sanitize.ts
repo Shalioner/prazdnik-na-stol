@@ -23,9 +23,9 @@ export function stripPiiFromText(raw: unknown): string {
   let text = String(raw ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").trim();
   if (!text) return "";
 
-  // Email addresses
+  // Email addresses (including Cyrillic / IDN domains)
   text = text.replace(
-    /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
+    /[^\s@<>()[\],;:!?"]+@[^\s@<>()[\],;:!?"]+\.[^\s@<>()[\],;:.!?"]{2,}/g,
     "[email-redacted]",
   );
 

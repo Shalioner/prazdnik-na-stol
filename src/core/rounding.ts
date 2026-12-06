@@ -179,15 +179,39 @@ export function createCharityReceipt(params: {
   };
 }
 
+const STRICT_MSK_DATE_RE = /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/;
+const STRICT_ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
+const STRICT_RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/;
+const VALID_EXPORT_CHAINS = new Set<string>(["5ka", "perekrestok", "chizhik"]);
+
+function sanitizeExportDate(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (STRICT_MSK_DATE_RE.test(s) || STRICT_ISO_DATE_RE.test(s)) {
+    return s;
+  }
+  return "";
+}
+
+function sanitizeExportReceiptHash(raw: unknown): string {
+  const s = String(raw ?? "").trim().toUpperCase();
+  return STRICT_RECEIPT_HASH_RE.test(s) ? s : "";
+}
+
+function sanitizeExportChain(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  return VALID_EXPORT_CHAINS.has(s) ? s : "5ka";
+}
+
 export function sanitizeLedgerEntryForExport(
   entry: CharityLedgerEntry,
 ): CharityLedgerEntry {
   const safeAmount = Number(entry.amountRub ?? 0);
   const safeBaskets = Number(entry.basketsEq ?? 0);
   return {
-    receiptHash: stripPiiFromText(entry.receiptHash || "").slice(0, 32),
-    date: stripPiiFromText(entry.date || "").slice(0, 32),
-    chain: stripPiiFromText(entry.chain || "5ka").slice(0, 24),
+    receiptHash: sanitizeExportReceiptHash(entry.receiptHash),
+    date: sanitizeExportDate(entry.date),
+    chain: sanitizeExportChain(entry.chain),
     source: stripPiiFromText(entry.source || "").slice(0, 120),
     amountRub: Number.isFinite(safeAmount) ? Math.max(0, safeAmount) : 0,
     basketsEq: Number.isFinite(safeBaskets) ? Math.max(0, safeBaskets) : 0,
@@ -201,20 +225,25 @@ export function ledgerToJsonExport(
   donationsRubTotal?: number,
 ): string {
   const safe = entries.map(sanitizeLedgerEntryForExport);
-  const entriesSum = Number(safe.reduce((sum, r) => sum + r.amountRub, 0).toFixed(2));
+  const ledgerSumRub = Number(safe.reduce((sum, r) => sum + r.amountRub, 0).toFixed(2));
   const totalRub =
     typeof donationsRubTotal === "number" && Number.isFinite(donationsRubTotal)
       ? Number(Math.max(0, donationsRubTotal).toFixed(2))
-      : entriesSum;
+      : ledgerSumRub;
+  const note =
+    totalRub > ledgerSumRub
+      ? `Выгружены последние ${safe.length} записей (ledgerSumRub = ${ledgerSumRub} ₽); общий итог donationsRubTotal (${totalRub} ₽) больше суммы выгруженных записей из-за лимита последних записей в реестре и демо-стартового баланса.`
+      : `Выгружены последние ${safe.length} записей (ledgerSumRub = ${ledgerSumRub} ₽); итог совпадает с суммой выгруженных записей.`;
   return JSON.stringify(
     {
       format: "x5-vyruchaem-public-ledger-v1",
       privacyPolicy: "0-PII (no phone, email, card, fio or coordinates)",
       exportedAt,
       totalEntries: safe.length,
-      totalDonatedRub: entriesSum,
+      ledgerSumRub,
+      totalDonatedRub: ledgerSumRub,
       donationsRubTotal: totalRub,
-      note: `последние ${safe.length} записей`,
+      note,
       entries: safe,
     },
     null,
