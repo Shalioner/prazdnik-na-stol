@@ -52,7 +52,7 @@
 | :--- | :--- | :--- |
 | Чистота IP и 0-PII | `npm run check:ip` | `IP_GATE_OK`, 0 нарушений (включая `x5-grechka-submission/`) |
 | Строгий TypeScript | `npx tsc --noEmit` | 0 ошибок |
-| Unit-тесты ядра | `npm test` (Vitest) | 162 / 162 пройдено (16 тестовых файлов) |
+| Unit-тесты ядра | `npm test` (Vitest) | 167 / 167 пройдено (17 тестовых файлов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.5 с (8 HTML-страниц; `holiday.html` — редирект 0.98 кБ) |
 | Живой E2E прогон | `npm run verify:e2e` (Chromium Headless) | `0` console/page/HTTP/API/внешних сетевых ошибок; все страницы без горизонтального перелива на `390x844`; `holiday.html?embed=1`; 0-PII JSON/CSV экспорт без демо-сидов |
 

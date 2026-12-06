@@ -657,6 +657,102 @@ export function computeFundRegionalImpact(fundBudgetRub = 1_000_000): FundRegion
   };
 }
 
+export interface RegionalTopUpPlan {
+  regionId: string;
+  regionName: string;
+  district: string;
+  hasX5: boolean;
+  certNominalRub: number;
+  familiesCount: number;
+  fundBudgetRub: number;
+  fullTableCostRub: number;
+  totalCatalogItems: number;
+  /** Доплата на 1 семью до равного 25-позиционного стола по Росстату (>= 0) */
+  topUpPerFamilyRub: number;
+  /** Запас сертификата на 1 семью, если стол дешевле номинала (>= 0) */
+  surplusPerFamilyRub: number;
+  /** Доплата для N семей */
+  totalTopUpForNFamiliesRub: number;
+  /** Итоговый бюджет на N семей с равным столом (с учётом доплаты или базового номинала) */
+  totalEqualTableBudgetForNFamiliesRub: number;
+  /** Базовый бюджет на N фиксированных сертификатов без доплаты */
+  totalFixedCertBudgetForNFamiliesRub: number;
+  /** Без доплаты: сколько фиксированных сертификатов закроет fundBudgetRub */
+  fixedCertsOnBudget: number;
+  /** Без доплаты: сколько позиций реально помещается в 1 сертификат в этом регионе */
+  itemsPerFixedCert: number;
+  /** Без доплаты: какая доля стоимости полного стола покрыта 1 сертификатом (%) */
+  coveragePctOnFixedCert: number;
+  /** С доплатой до равного стола: сколько полных столов (стоимость >= номинала) закроет fundBudgetRub */
+  equalTablesOnBudget: number;
+  /** Реальная цена 1 равного стола с учётом доплаты: max(certNominalRub, fullTableCostRub) */
+  costPerEqualFamilyRub: number;
+}
+
+/**
+ * Расчёт доплаты фонда БФ «Выручаем» до равного праздничного стола по выбранному субъекту РФ.
+ * Всегда использует чистые официальные цены Росстата (без демо-скидок и локальных CSV).
+ */
+export function computeRegionalTopUpPlan(
+  regionId: string,
+  familiesCount = 100,
+  fundBudgetRub = 1_000_000,
+  certNominalRub = 5000,
+): RegionalTopUpPlan {
+  const safeFamilies = Math.max(1, Math.min(100_000, Math.round(Number.isFinite(familiesCount) ? familiesCount : 100)));
+  const safeBudget = Math.max(5000, Math.round(Number.isFinite(fundBudgetRub) ? fundBudgetRub : 1_000_000));
+  const safeNominal = Math.max(500, Math.round(Number.isFinite(certNominalRub) ? certNominalRub : 5000));
+  const region =
+    REGIONS_DATASET.regions.find((r) => r.id === regionId) ||
+    REGIONS_DATASET.regions.find((r) => r.id === "sa") ||
+    REGIONS_DATASET.regions[0];
+
+  const fullTableCostRub = REGIONS_DATASET.products.reduce((sum, p) => {
+    return sum + calcItemPrice(p, region, "city", false, null).discountedPrice;
+  }, 0);
+  const fixedBasket = buildHolidayBasket({
+    regionId: region.id,
+    settlement: "city",
+    budget: safeNominal,
+    x5CharityDiscount: false,
+    diet: {
+      household: "family_kids",
+      noSugar: false,
+      gentleDiet: false,
+      noOven: false,
+    },
+    customPrices: null,
+  });
+
+  const topUpPerFamilyRub = Math.max(0, fullTableCostRub - safeNominal);
+  const surplusPerFamilyRub = Math.max(0, safeNominal - fullTableCostRub);
+  const costPerEqualFamilyRub = Math.max(safeNominal, fullTableCostRub);
+  const coveragePctOnFixedCert =
+    fullTableCostRub > 0 ? Math.min(100, Math.round((safeNominal / fullTableCostRub) * 100)) : 100;
+
+  return {
+    regionId: region.id,
+    regionName: region.name,
+    district: region.district,
+    hasX5: region.chains.length > 0,
+    certNominalRub: safeNominal,
+    familiesCount: safeFamilies,
+    fundBudgetRub: safeBudget,
+    fullTableCostRub,
+    totalCatalogItems: REGIONS_DATASET.products.length,
+    topUpPerFamilyRub,
+    surplusPerFamilyRub,
+    totalTopUpForNFamiliesRub: topUpPerFamilyRub * safeFamilies,
+    totalEqualTableBudgetForNFamiliesRub: costPerEqualFamilyRub * safeFamilies,
+    totalFixedCertBudgetForNFamiliesRub: safeNominal * safeFamilies,
+    fixedCertsOnBudget: Math.floor(safeBudget / safeNominal),
+    itemsPerFixedCert: fixedBasket.items.length,
+    coveragePctOnFixedCert,
+    equalTablesOnBudget: Math.floor(safeBudget / costPerEqualFamilyRub),
+    costPerEqualFamilyRub,
+  };
+}
+
 export interface ChecklistShareStateInput {
   regionId: string;
   settlement: SettlementType;

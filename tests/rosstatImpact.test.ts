@@ -5,6 +5,7 @@ import {
   buildHolidayBasket,
   compareAgainstCarbHeavyBaseline,
   computeFundRegionalImpact,
+  computeRegionalTopUpPlan,
   fundImpactToCsv,
   getPriorityOrder,
   parseCustomPricesCsv,
@@ -190,5 +191,67 @@ describe("Real Rosstat 10-2026 Dataset, Before/After Nutrition & 1M RUB Fund Imp
     expect(chukotka.hasX5).toBe(false);
     // Pure Rosstat prices without X5 -5% discount (full 25-item Chukotka basket = 11 302 RUB)
     expect(chukotka.fullTableCostRub).toBe(11302);
+  });
+
+  it("computes regional top-up plan for N families across cheap, expensive and X5-absent regions", () => {
+    const yakutia = computeRegionalTopUpPlan("sa", 100, 1_000_000, 5000);
+    expect(yakutia.fullTableCostRub).toBe(7357);
+    expect(yakutia.topUpPerFamilyRub).toBe(2357);
+    expect(yakutia.surplusPerFamilyRub).toBe(0);
+    expect(yakutia.totalTopUpForNFamiliesRub).toBe(235_700);
+    expect(yakutia.totalEqualTableBudgetForNFamiliesRub).toBe(735_700);
+    expect(yakutia.fixedCertsOnBudget).toBe(200);
+    expect(yakutia.equalTablesOnBudget).toBe(Math.floor(1_000_000 / 7357));
+    expect(yakutia.itemsPerFixedCert).toBeLessThan(yakutia.totalCatalogItems);
+
+    const chukotka = computeRegionalTopUpPlan("chu", 50, 1_000_000, 5000);
+    expect(chukotka.fullTableCostRub).toBe(11302);
+    expect(chukotka.topUpPerFamilyRub).toBe(6302);
+    expect(chukotka.totalTopUpForNFamiliesRub).toBe(315_100);
+    expect(chukotka.hasX5).toBe(false);
+
+    const mordovia = computeRegionalTopUpPlan("mo", 100, 1_000_000, 5000);
+    expect(mordovia.fullTableCostRub).toBe(3864);
+    expect(mordovia.topUpPerFamilyRub).toBe(0);
+    expect(mordovia.surplusPerFamilyRub).toBe(1136);
+    expect(mordovia.totalTopUpForNFamiliesRub).toBe(0);
+    expect(mordovia.equalTablesOnBudget).toBe(200);
+    expect(mordovia.coveragePctOnFixedCert).toBe(100);
+
+    // Edge cases: 0 / NaN / negative inputs & unknown region fallback
+    const edge = computeRegionalTopUpPlan("nonexistent", Number.NaN, -100, 0);
+    expect(edge.regionId).toBe("sa");
+    expect(edge.familiesCount).toBe(100);
+    expect(edge.fundBudgetRub).toBe(5000);
+    expect(edge.certNominalRub).toBe(500);
+    expect(Number.isFinite(edge.totalTopUpForNFamiliesRub)).toBe(true);
+    expect(edge.equalTablesOnBudget).toBeGreaterThanOrEqual(0);
+
+    // Isolation from active custom CSV store override
+    const storageMap = new Map<string, string>();
+    const prevStorageDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => { storageMap.set(k, v); },
+        removeItem: (k: string) => { storageMap.delete(k); },
+      },
+    });
+    try {
+      const parsed = parseCustomPricesCsv(buildDemoStorePriceCsv(), "demo-5ka.csv");
+      expect(parsed.ok).toBe(true);
+      saveCustomPriceOverride(parsed.override ?? null);
+      const yakutiaWithCsv = computeRegionalTopUpPlan("sa", 100, 1_000_000, 5000);
+      expect(yakutiaWithCsv.fullTableCostRub).toBe(7357);
+      expect(yakutiaWithCsv.topUpPerFamilyRub).toBe(2357);
+    } finally {
+      saveCustomPriceOverride(null);
+      if (prevStorageDesc) {
+        Object.defineProperty(globalThis, "localStorage", prevStorageDesc);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
   });
 });

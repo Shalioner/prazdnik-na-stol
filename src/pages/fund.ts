@@ -34,6 +34,7 @@ import {
   buildDemoStorePriceCsv,
   buildHolidayBasket,
   computeFundRegionalImpact,
+  computeRegionalTopUpPlan,
   fundImpactToCsv,
   loadCustomPriceOverride,
   parseCustomPricesCsv,
@@ -105,8 +106,67 @@ function renderFundRegionComparisons() {
 }
 renderFundRegionComparisons();
 
-// Section 5b: 1M RUB regional impact calculator across all 85 regions (real Rosstat 10-2026)
+// Section 5b: Regional top-up calculator & 85-region impact across all 85 regions (real Rosstat 10-2026)
 let activeFundBudget = 1_000_000;
+let activeTopUpRegionId = "sa";
+let activeTopUpFamilies = 100;
+
+function initTopUpRegionOptions() {
+  const sel = document.getElementById("fund-topup-region") as HTMLSelectElement | null;
+  if (!sel || sel.options.length > 0) return;
+  const sorted = [...REGIONS_DATASET.regions].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  sel.innerHTML = sorted
+    .map(
+      (r) =>
+        `<option value="${escapeHtml(r.id)}"${r.id === activeTopUpRegionId ? " selected" : ""}>${escapeHtml(r.name)} (${r.chains.length > 0 ? "X5" : "без X5"})</option>`,
+    )
+    .join("");
+}
+
+function renderRegionalTopUpCalculator() {
+  initTopUpRegionOptions();
+  const plan = computeRegionalTopUpPlan(activeTopUpRegionId, activeTopUpFamilies, activeFundBudget, 5000);
+  const withoutEl = document.getElementById("fund-topup-without");
+  const withEl = document.getElementById("fund-topup-with");
+  const fmt = (n: number) => n.toLocaleString("ru-RU");
+
+  if (withoutEl) {
+    const gapLine =
+      plan.topUpPerFamilyRub > 0
+        ? `<div style="color:#b91c1c;font-weight:800;">Дефицит на 1 семью: −${fmt(plan.topUpPerFamilyRub)}&nbsp;₽ (не хватает до полного стола)</div>`
+        : `<div style="color:#15803d;font-weight:800;">Дефицита нет: запас +${fmt(plan.surplusPerFamilyRub)}&nbsp;₽ на 1 семью</div>`;
+    withoutEl.innerHTML = `
+      <div style="font-size:18px;font-weight:900;color:var(--x5-ink);margin-bottom:4px;">${fmt(plan.fixedCertsOnBudget)} сертификатов на ${fmt(plan.fundBudgetRub)}&nbsp;₽</div>
+      <div>В регионе <b>${escapeHtml(plan.regionName)}</b> на 5&nbsp;000&nbsp;₽ семья купит <b>${plan.itemsPerFixedCert} из ${plan.totalCatalogItems} поз.</b> (~${plan.coveragePctOnFixedCert}% полного стола стоимостью ${fmt(plan.fullTableCostRub)}&nbsp;₽).</div>
+      ${gapLine}
+      <div class="x5-sub" style="margin-top:4px;">На ${fmt(plan.familiesCount)} семей без доплаты: ${fmt(plan.totalFixedCertBudgetForNFamiliesRub)}&nbsp;₽.</div>
+    `;
+  }
+
+  if (withEl) {
+    const byRealCost = plan.fullTableCostRub > 0 ? Math.floor(plan.fundBudgetRub / plan.fullTableCostRub) : 0;
+    const headlineLine =
+      plan.topUpPerFamilyRub > 0
+        ? `${fmt(plan.equalTablesOnBudget)} равных полных столов на ${fmt(plan.fundBudgetRub)}&nbsp;₽`
+        : `${fmt(plan.equalTablesOnBudget)} сертификатов по 5&nbsp;000&nbsp;₽ (по себест. стола — ${fmt(byRealCost)})`;
+    const formulaLine =
+      plan.topUpPerFamilyRub > 0
+        ? `<b>${fmt(plan.fullTableCostRub)} − 5&nbsp;000 = +${fmt(plan.topUpPerFamilyRub)}&nbsp;₽</b> доплаты на 1 семью`
+        : `<b>0&nbsp;₽ доплаты</b> (стол ${fmt(plan.fullTableCostRub)}&nbsp;₽ полностью покрыт сертификатом 5&nbsp;000&nbsp;₽)`;
+    withEl.innerHTML = `
+      <div style="font-size:18px;font-weight:900;color:#15803d;margin-bottom:4px;">${headlineLine}</div>
+      <div>${formulaLine}</div>
+      <div>Доплата фонда на <b>${fmt(plan.familiesCount)} семей</b>: <b>+${fmt(plan.totalTopUpForNFamiliesRub)}&nbsp;₽</b> (итого ${fmt(plan.totalEqualTableBudgetForNFamiliesRub)}&nbsp;₽ с базовым номиналом).</div>
+      <div class="x5-sub" style="margin-top:4px;">Присутствие сетей X5 в регионе: ${plan.hasX5 ? "есть («Пятёрочка» / «Перекрёсток»)" : "нет сетей X5 — ориентир для локальных партнёров БФ «Выручаем»"}.</div>
+    `;
+  }
+
+  document.querySelectorAll<HTMLButtonElement>("[data-topup-families]").forEach((btn) => {
+    const val = Number(btn.dataset.topupFamilies || 0);
+    btn.className = val === activeTopUpFamilies ? "btn-primary" : "btn-secondary";
+  });
+}
+
 function renderFundImpact(budgetRub: number) {
   activeFundBudget = budgetRub;
   const summary = computeFundRegionalImpact(budgetRub);
@@ -142,8 +202,45 @@ function renderFundImpact(budgetRub: number) {
     const val = Number(btn.dataset.fundBudget || 0);
     btn.className = val === budgetRub ? "btn-primary" : "btn-secondary";
   });
+  renderRegionalTopUpCalculator();
 }
 renderFundImpact(1_000_000);
+
+document.getElementById("fund-topup-region")?.addEventListener("change", (ev) => {
+  const val = (ev.target as HTMLSelectElement).value;
+  if (val) {
+    activeTopUpRegionId = val;
+    renderRegionalTopUpCalculator();
+    playSfx("click");
+  }
+});
+
+const familiesInp = document.getElementById("fund-topup-families") as HTMLInputElement | null;
+familiesInp?.addEventListener("input", () => {
+  const raw = Number(familiesInp.value);
+  if (Number.isFinite(raw) && raw >= 1) {
+    activeTopUpFamilies = Math.min(100_000, Math.round(raw));
+    renderRegionalTopUpCalculator();
+  }
+});
+familiesInp?.addEventListener("change", () => {
+  const raw = Number(familiesInp.value);
+  const clamped = Number.isFinite(raw) && raw >= 1 ? Math.min(100_000, Math.round(raw)) : activeTopUpFamilies;
+  activeTopUpFamilies = clamped;
+  familiesInp.value = String(clamped);
+  renderRegionalTopUpCalculator();
+});
+
+document.querySelectorAll<HTMLButtonElement>("[data-topup-families]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const val = Number(btn.dataset.topupFamilies || 100);
+    activeTopUpFamilies = val;
+    const inp = document.getElementById("fund-topup-families") as HTMLInputElement | null;
+    if (inp) inp.value = String(val);
+    renderRegionalTopUpCalculator();
+    playSfx("click");
+  });
+});
 
 document.querySelectorAll<HTMLButtonElement>("[data-fund-budget]").forEach((btn) => {
   btn.addEventListener("click", () => {

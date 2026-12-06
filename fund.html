@@ -1292,7 +1292,7 @@
           <div id="fund-impact-section" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--x5-rule);">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
               <div>
-                <h3 style="margin:0;font-size:15.5px;font-weight:900;">Сколько семей закроет бюджет фонда по регионам (только Росстат, октябрь 2026)</h3>
+                <h3 style="margin:0;font-size:15.5px;font-weight:900;">Доплата фонда до равного стола по региону (Росстат, октябрь 2026)</h3>
                 <div class="x5-sub" id="fund-impact-median-note">Медианная стоимость полной корзины (25 поз., чистый Росстат без демо-скидок) по 85 субъектам РФ без локальных правок CSV</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -1302,13 +1302,43 @@
                 <button type="button" class="btn-secondary" id="btn-export-fund-impact-csv" style="padding:5px 10px;font-size:12px;">Скачать CSV (85 рег.)</button>
               </div>
             </div>
-            <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+
+            <div id="fund-topup-calculator" style="padding:14px;border-radius:14px;background:#f8fbf8;border:1px solid #d5e6d3;margin-bottom:12px;">
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;">
+                <label style="flex:1 1 240px;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+                  Регион РФ (85 субъектов)
+                  <select id="fund-topup-region" style="width:100%;max-width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:13px;font-weight:700;color:var(--x5-ink);"></select>
+                </label>
+                <div style="display:flex;flex-direction:column;gap:4px;max-width:100%;">
+                  <span style="font-size:12px;font-weight:800;color:var(--x5-secondary);">Количество семей (N)</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <input id="fund-topup-families" type="number" min="1" max="100000" step="1" value="100" aria-label="Количество семей" style="width:84px;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:13px;font-weight:800;" />
+                    <button type="button" class="btn-secondary" data-topup-families="10" style="padding:5px 9px;font-size:12px;">10</button>
+                    <button type="button" class="btn-secondary" data-topup-families="50" style="padding:5px 9px;font-size:12px;">50</button>
+                    <button type="button" class="btn-primary" data-topup-families="100" style="padding:5px 9px;font-size:12px;">100</button>
+                    <button type="button" class="btn-secondary" data-topup-families="200" style="padding:5px 9px;font-size:12px;">200</button>
+                  </div>
+                </div>
+              </div>
+              <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));margin-top:0;">
+                <div class="fund-compare-card" style="background:#fffdf7;border-color:#f3d29c;">
+                  <b style="color:#9a5b08;">Без доплаты · фиксированный сертификат 5&nbsp;000&nbsp;₽</b>
+                  <div id="fund-topup-without" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+                </div>
+                <div class="fund-compare-card" style="background:#f4fbf3;border-color:#b7dfb4;">
+                  <b style="color:#15803d;">С региональной доплатой до равного стола (25 поз.)</b>
+                  <div id="fund-topup-with" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));">
               <div class="fund-compare-card">
-                <b style="color:#15803d;">Максимум семей на бюджет (Топ-5 доступных регионов)</b>
+                <b style="color:#15803d;">Доплата не нужна · Топ-5 доступных регионов (по себест. стола)</b>
                 <div id="fund-impact-affordable" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
               </div>
               <div class="fund-compare-card">
-                <b style="color:#b91c1c;">Нужна повышенная поддержка (Топ-5 самых дорогих регионов)</b>
+                <b style="color:#b91c1c;">Максимальная доплата до равного стола · Топ-5 регионов</b>
                 <div id="fund-impact-expensive" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
               </div>
             </div>

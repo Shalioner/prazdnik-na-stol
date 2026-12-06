@@ -817,6 +817,21 @@ async function main() {
     if (!/Росстат/i.test(csvResetStatus)) {
       throw new Error(`Expected Rosstat status after CSV reset, got: "${csvResetStatus}"`);
     }
+    // Verify Section 5b Regional Top-Up Calculator (default Yakutia +2 357 RUB -> switch to Chukotka +6 302 RUB)
+    const topUpYakutia = await page.locator("#fund-topup-with").innerText();
+    if (!/7[\s\u00a0]357.*2[\s\u00a0]357/s.test(topUpYakutia)) {
+      throw new Error(`Expected Yakutia top-up 7 357 - 5 000 = +2 357 RUB, got: "${topUpYakutia}"`);
+    }
+    await page.locator("#fund-topup-calculator").screenshot({ path: path.join(OUT_DIR, "qa-fund-topup.png") });
+    await page.selectOption("#fund-topup-region", "chu");
+    await page.click('[data-topup-families="50"]');
+    await page.waitForTimeout(100);
+    const topUpChukotka = await page.locator("#fund-topup-with").innerText();
+    if (!/11[\s\u00a0]302.*6[\s\u00a0]302.*315[\s\u00a0]100/s.test(topUpChukotka)) {
+      throw new Error(`Expected Chukotka 50-family top-up +315 100 RUB, got: "${topUpChukotka}"`);
+    }
+    await page.selectOption("#fund-topup-region", "sa");
+    await page.click('[data-topup-families="100"]');
     await page.click('#fund-card-link-mount [data-cl-preset="75555555555"]');
     await page.waitForSelector("#fund-card-link-mount [data-cl-state='linked']", { timeout: 5000 });
     const cardMaskAndStorage = await page.evaluate(() => ({
