@@ -887,7 +887,8 @@ function appendLedgerEntry(
 function creditRegionalScore(x5: X5State, points: number, targetCityId?: string) {
   const pts = Math.max(0, Math.round(points));
   if (!pts) return;
-  const cityId = targetCityId || x5.supportedRegionId || "c_kzn";
+  const rawCityId = targetCityId || x5.supportedRegionId || "c_kzn";
+  const cityId = CITY_COMMUNITIES.some((c) => c.id === rawCityId) ? rawCityId : "c_kzn";
   x5.cityContributions[cityId] = (x5.cityContributions[cityId] || 0) + pts;
 }
 
@@ -1196,7 +1197,8 @@ export function dispatchX5Action(
   );
   const x5 = state.x5;
 
-  const opId = typeof body?.operationId === "string" ? body.operationId.trim() : "";
+  const rawOpId = typeof body?.operationId === "string" ? body.operationId.trim() : "";
+  const opId = /^[\w:.-]{1,128}$/.test(rawOpId) ? rawOpId : "";
   if (isMutation && opId) {
     if (state.processedOpIds.includes(opId)) {
       return {
@@ -1857,16 +1859,29 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/city/project/vote") {
-    const projectId = String(body?.projectId || "");
-    const cityId = String(body?.cityId || x5.supportedRegionId || "c_kzn");
-    if (!projectId) return { state: prevState, ...fail("Не указан проект для голосования") };
+    const projectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
+    const cityId =
+      body?.cityId !== undefined && body?.cityId !== null && String(body.cityId).trim() !== ""
+        ? String(body.cityId).trim()
+        : x5.supportedRegionId || "c_kzn";
+    const city = CITY_COMMUNITIES.find((c) => c.id === cityId);
+    if (!city) {
+      return { state: prevState, ...fail("Город не найден") };
+    }
+    const cityProjects = [
+      ...(Array.isArray(city.projects) ? city.projects : []),
+      ...(Array.isArray(x5.cityProjects?.[city.id]) ? x5.cityProjects[city.id] : []),
+    ];
+    if (!projectId || !cityProjects.some((p) => p.id === projectId)) {
+      return { state: prevState, ...fail("Проект города не найден") };
+    }
     let bonus = 0;
     if (!x5.userVotedProjects.includes(projectId)) {
       x5.userVotedProjects.push(projectId);
       x5.projectVotes[projectId] = (x5.projectVotes[projectId] || 0) + 1;
       x5.x5Points = (x5.x5Points || 0) + 15;
       bonus = 15;
-      creditRegionalScore(x5, 15, cityId);
+      creditRegionalScore(x5, 15, city.id);
     }
     const league = String(body?.league || "all");
     return {
@@ -1940,7 +1955,15 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/cook") {
-    const recipeId = String(body?.recipeId || "");
+    const hasRecipeId =
+      body?.recipeId !== undefined && body?.recipeId !== null && body?.recipeId !== "";
+    const recipeId = typeof body?.recipeId === "string" ? body.recipeId.trim() : "";
+    if (hasRecipeId && !/^[a-z0-9_-]{1,64}$/.test(recipeId)) {
+      return {
+        state: prevState,
+        ...fail("Некорректный идентификатор рецепта"),
+      };
+    }
     const title = sanitizeShortLabel(body?.title, 80) || "Кулинарный шедевр";
     const inspectionScore = parseFiniteInt(
       body?.inspectionScore === undefined ? 100 : body.inspectionScore,
@@ -2559,8 +2582,22 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/promo/claim") {
-    const promoId = String(body?.promoId || "");
-    if (promoId && !x5.claimedPromos.find((p) => p.id === promoId)) {
+    const promoId = typeof body?.promoId === "string" ? body.promoId.trim() : "";
+    const availablePromos = computeX5Promos(x5, nowMs);
+    const targetPromo = availablePromos.find((p) => p.id === promoId);
+    if (!targetPromo) {
+      return {
+        state: prevState,
+        ...fail("Промокод не найден или ещё не доступен"),
+      };
+    }
+    if (!x5.claimedPromos.find((p) => p.id === promoId)) {
+      if (!targetPromo.ready) {
+        return {
+          state: prevState,
+          ...fail("Промокод временно недоступен"),
+        };
+      }
       const codeNum = 1000 + (fnv1aHash(`${promoId}:${nowMs}`) % 9000);
       const code =
         promoId === "charity-fresh-50" ? `X5DOBRO50-${codeNum}` : `X5BDAY15-${codeNum}`;
