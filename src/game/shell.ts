@@ -827,7 +827,39 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   byId<HTMLInputElement>("x5-home-region").onchange = (e) => updateRegion({ homeRegionId: (e.target as HTMLSelectElement).value });
   byId<HTMLInputElement>("x5-support-region").onchange = (e) => updateRegion({ supportedRegionId: (e.target as HTMLSelectElement).value });
 
-  byId("x5-prof-donate-500").onclick = () => postAction("/x5/event-donate", { amountRub: 500, chain: "5ka" });
+  const shellPendingOpIds = new Map<string, string>();
+  const getShellPendingOpId = (key: string, prefix: string): string => {
+    let id = shellPendingOpIds.get(key);
+    if (!id) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function"
+          ? Array.from(crypto.getRandomValues(new Uint8Array(4)))
+              .map((b) => b.toString(36).padStart(2, "0"))
+              .join("")
+              .slice(0, 8)
+          : Math.random().toString(36).slice(2, 10);
+      id = `${prefix}_${Date.now().toString(36)}_${rand}`;
+      shellPendingOpIds.set(key, id);
+    }
+    return id;
+  };
+
+  const profDonateBtn = byId<HTMLButtonElement>("x5-prof-donate-500");
+  let profDonateBusy = false;
+  profDonateBtn.onclick = async () => {
+    if (profDonateBusy) return;
+    const opKey = "prof_donate_500";
+    const operationId = getShellPendingOpId(opKey, "prof_donate");
+    profDonateBusy = true;
+    profDonateBtn.disabled = true;
+    try {
+      const res = await postAction("/x5/event-donate", { amountRub: 500, chain: "5ka", operationId });
+      if (res?.success) shellPendingOpIds.delete(opKey);
+    } finally {
+      profDonateBusy = false;
+      profDonateBtn.disabled = false;
+    }
+  };
   const dirtyBtn = document.getElementById("x5-prof-dirty");
   if (dirtyBtn) dirtyBtn.onclick = () => postAction("/x5/wash", { dirty: true });
   byId<HTMLInputElement>("x5-prof-birthday").onchange = (e) => postAction("/x5/profile", { birthday: (e.target as HTMLInputElement).value });
@@ -857,10 +889,28 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       syncGiftAmtButtons();
     };
   });
-  byId("x5-gift-send").onclick = async () => {
+  const giftSendBtn = byId<HTMLButtonElement>("x5-gift-send");
+  let giftSendBusy = false;
+  giftSendBtn.onclick = async () => {
+    if (giftSendBusy) return;
     const memberId = byId<any>("x5-gift-recipient").value;
     const note = byId<any>("x5-gift-note").value.trim();
-    await postAction("/x5/family/gift-food", { memberId, amountRub: selectedGiftAmt, note });
+    const opKey = `gift_food:${memberId}:${selectedGiftAmt}:${note}`;
+    const operationId = getShellPendingOpId(opKey, "gift_food");
+    giftSendBusy = true;
+    giftSendBtn.disabled = true;
+    try {
+      const res = await postAction("/x5/family/gift-food", {
+        memberId,
+        amountRub: selectedGiftAmt,
+        note,
+        operationId,
+      });
+      if (res?.success) shellPendingOpIds.delete(opKey);
+    } finally {
+      giftSendBusy = false;
+      giftSendBtn.disabled = false;
+    }
   };
 
   byId("x5-pool-toggle-new").onclick = () => {

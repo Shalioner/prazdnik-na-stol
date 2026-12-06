@@ -40,6 +40,24 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
   let lastHash = "";
   let statusMsg = "";
   let statusIsError = false;
+  let simBusy = false;
+  let pendingSim: {
+    partnerId: string;
+    masked: string;
+    receipt: SimulatedReceipt;
+    operationId: string;
+  } | null = null;
+
+  const makeAutoCheckOpId = (partnerId: string, checkTotalRub: number): string => {
+    const rand =
+      typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function"
+        ? Array.from(crypto.getRandomValues(new Uint8Array(4)))
+            .map((b) => b.toString(36).padStart(2, "0"))
+            .join("")
+            .slice(0, 8)
+        : Math.random().toString(36).slice(2, 10);
+    return `autocheck_${partnerId}_${checkTotalRub}_${Date.now().toString(36)}_${rand}`;
+  };
 
   const render = () => {
     const linked = loadLinkedCard();
@@ -168,6 +186,7 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
         btn.disabled = true;
         try {
           const rec = await linkCardDemo(selectedPartnerId, preset);
+          pendingSim = null;
           statusIsError = false;
           statusMsg = `Тестовая карта подключена в демо-режиме (${rec.masked}). Нажмите «Симулировать демо-чек».`;
           playSfx("success");
@@ -185,6 +204,7 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
     if (unlinkBtn) {
       unlinkBtn.onclick = () => {
         saveLinkedCard(null);
+        pendingSim = null;
         lastReceipt = null;
         lastHash = "";
         statusIsError = false;
@@ -197,10 +217,25 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
     const simBtn = container.querySelector<HTMLButtonElement>("[data-cl-simulate]");
     if (simBtn) {
       simBtn.onclick = async () => {
+        if (simBusy) return;
         const cur = loadLinkedCard();
         if (!cur) return;
         const partner = getPartnerById(cur.partnerId) || activePartners[0];
-        const receipt = generateSimulatedReceipt(partner);
+        if (
+          !pendingSim ||
+          pendingSim.partnerId !== cur.partnerId ||
+          pendingSim.masked !== cur.masked
+        ) {
+          const receipt = generateSimulatedReceipt(partner);
+          pendingSim = {
+            partnerId: cur.partnerId,
+            masked: cur.masked,
+            receipt,
+            operationId: makeAutoCheckOpId(cur.partnerId, receipt.checkTotalRub),
+          };
+        }
+        const { receipt, operationId } = pendingSim;
+        simBusy = true;
         simBtn.disabled = true;
         try {
           const res = await apiClient.post<any>("/x5/event-donate", {
@@ -209,8 +244,15 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
             step: 10,
             chain: partner.chainCode || "5ka",
             source: `Авточек (демо) · ${partner.shortName} · ${cur.masked}`,
-            operationId: `autocheck_${Date.now()}_${receipt.checkTotalRub}`,
+            operationId,
           });
+          if (!res?.success) {
+            statusIsError = true;
+            statusMsg = res?.error || "Не удалось учесть демо-покупку — попробуйте ещё раз.";
+            playSfx("error");
+            return;
+          }
+          pendingSim = null;
           const hash = res?.data?.receiptHash || "X5D-DEMO";
           const nextRec: LinkedCardRecord = {
             ...cur,
@@ -229,6 +271,7 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
           statusMsg = err?.message || "Ошибка симуляции покупки";
           playSfx("error");
         } finally {
+          simBusy = false;
           render();
         }
       };

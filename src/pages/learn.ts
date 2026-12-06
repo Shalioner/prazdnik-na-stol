@@ -773,12 +773,17 @@ function renderGame() {
       renderMascotPanel("single", who, pose);
       setSpeech(MASCOT_NAME[who], speech);
     },
-    onFinish: ({ score }) => {
+    onFinish: async ({ score, apiResponse }) => {
       progress = saveLearnProgress({
         ...progress,
         shelfGameBestScore: Math.max(progress.shelfGameBestScore, score),
         shelfGamePlays: progress.shelfGamePlays + 1,
       });
+      const shell = x5Shell || (await x5ShellReady);
+      if (shell) {
+        await shell.refreshState();
+        if (apiResponse) shell.maybeTriggerAutoMilestone(apiResponse);
+      }
     },
     onBackToMenu: () => {
       if (cleanupShelfGame) {
@@ -803,5 +808,11 @@ function render() {
   }
 }
 
-void initX5Shell({ activePage: "learn" }).catch(() => {});
+let x5Shell: Awaited<ReturnType<typeof initX5Shell>> | null = null;
+const x5ShellReady = initX5Shell({ activePage: "learn" })
+  .then((shell) => {
+    x5Shell = shell;
+    return shell;
+  })
+  .catch(() => null);
 render();
