@@ -29,6 +29,19 @@ export function stripPiiFromText(raw: unknown): string {
     "[email-redacted]",
   );
 
+  // Protect calendar dates (e.g. "12.12.2026 10:00", "06.12.2026") from phone/card redaction
+  const preservedDates: string[] = [];
+  text = text.replace(
+    /(?<!\d)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{2}|\d{4})(?:\s+(?:[01]?\d|2[0-3]):[0-5]\d)?(?!\d)/g,
+    (match) => {
+      const idx = preservedDates.push(match) - 1;
+      const tag = idx
+        .toString(16)
+        .replace(/[0-9]/g, (d) => String.fromCharCode(103 + Number(d)));
+      return `\uE000DATE_${tag}\uE001`;
+    },
+  );
+
   // Payment / loyalty card numbers (13-19 digits with optional spaces/dashes)
   text = text.replace(
     /(?<!\d)(?:\d[\s-]?){13,19}(?!\d)/g,
@@ -40,6 +53,14 @@ export function stripPiiFromText(raw: unknown): string {
     /(?<!\d)(?:\+?\d[\s().-]*){10,12}(?!\d)/g,
     "[phone-redacted]",
   );
+
+  if (preservedDates.length) {
+    text = text.replace(/\uE000DATE_([a-p]+)\uE001/g, (_, tag: string) => {
+      const hex = tag.replace(/[g-p]/g, (ch) => String(ch.charCodeAt(0) - 103));
+      const idx = parseInt(hex, 16);
+      return preservedDates[idx] ?? "";
+    });
+  }
 
   return text.replace(/\s+/g, " ").trim();
 }

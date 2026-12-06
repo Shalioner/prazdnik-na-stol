@@ -777,4 +777,31 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       expect(exported).not.toContain("ivan@mail.ru");
     }
   });
+
+  it("stripPiiFromText сохраняет даты формата «12.12.2026 10:00» в supportNote и projectTitle, продолжая маскировать телефоны", () => {
+    expect(stripPiiFromText("Встреча 12.12.2026 10:00, звонить +7 912 345-67-89")).toBe(
+      "Встреча 12.12.2026 10:00, звонить [phone-redacted]",
+    );
+    expect(stripPiiFromText("Сбор до 07.12.2026 и 8 (999) 111-22-33")).toBe(
+      "Сбор до 07.12.2026 и [phone-redacted]",
+    );
+
+    const s0 = createInitialRootState();
+    const reg = dispatchX5Action(s0, "POST", "/x5/region", {
+      supportNote: "Выдача корзин 12.12.2026 10:00 в клубе",
+    });
+    expect(reg.status).toBe(200);
+    expect(reg.state.x5.supportNote).toContain("12.12.2026 10:00");
+    expect(reg.state.x5.supportNote).not.toContain("[phone-redacted]");
+
+    const prop = dispatchX5Action(reg.state, "POST", "/x5/city/project/propose", {
+      cityId: "c_kzn",
+      title: "Ярмарка добра 12.12.2026 10:00",
+      summary: "Сбор продуктов до 20.12.2026 18:30 для семей района",
+    });
+    expect(prop.status).toBe(200);
+    expect((prop.payload.data as any).project.title).toContain("12.12.2026 10:00");
+    expect((prop.payload.data as any).project.title).not.toContain("[phone-redacted]");
+    expect((prop.payload.data as any).project.summary).toContain("20.12.2026 18:30");
+  });
 });
