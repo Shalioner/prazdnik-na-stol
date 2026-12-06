@@ -3038,13 +3038,17 @@ if (hhDonateBtn) {
         mascotPivot.userData.jumpT = 0.01;
         playSfx("success");
         spawnParticles(["+"], 4);
-        setHeroMascotsPose("heart", `Спасибо! +${calc.donationRub} ₽ уже в фонде (${res.data?.receiptHash || "X5D"}).`);
+        const creditedRub =
+          typeof res.data?.amountRub === "number" && Number.isFinite(res.data.amountRub)
+            ? res.data.amountRub
+            : calc.donationRub;
+        setHeroMascotsPose("heart", `Спасибо! +${creditedRub} ₽ уже в фонде (${res.data?.receiptHash || "X5D"}).`);
         if (hhMascotResetTimer) window.clearTimeout(hhMascotResetTimer);
         hhMascotResetTimer = window.setTimeout(() => {
           hhMascotResetTimer = null;
           setHeroMascotsPose("neutral", "Поможем собрать корзину по ценам вашего региона и посчитать запас дней.");
         }, 3600);
-        showSpeech(`Чек округлён (+${calc.donationRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
+        showSpeech(`Чек округлён (+${creditedRub} ₽ · ${res.data?.receiptHash || "X5D"}). Поровну в выбранные акции`, 3200);
         shell.maybeTriggerAutoMilestone(res);
       } else {
         playSfx("error");

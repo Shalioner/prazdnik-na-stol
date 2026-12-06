@@ -240,8 +240,6 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
         try {
           const res = await apiClient.post<any>("/x5/event-donate", {
             amountRub: receipt.charityRub,
-            receiptTotal: receipt.checkTotalRub,
-            step: 10,
             chain: partner.chainCode || "5ka",
             source: `Авточек (демо) · ${partner.shortName} · ${cur.masked}`,
             operationId,
@@ -253,19 +251,35 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
             return;
           }
           pendingSim = null;
-          const hash = res?.data?.receiptHash || "X5D-DEMO";
-          const nextRec: LinkedCardRecord = {
-            ...cur,
-            simulatedChecksCount: cur.simulatedChecksCount + 1,
-            totalSimulatedCharityRub: cur.totalSimulatedCharityRub + receipt.charityRub,
-          };
-          saveLinkedCard(nextRec);
-          lastReceipt = receipt;
-          lastHash = hash;
+          const isReplay = res?.data?.idempotentReplay === true;
+          const creditedRub =
+            typeof res?.data?.amountRub === "number" && Number.isFinite(res.data.amountRub)
+              ? res.data.amountRub
+              : receipt.charityRub;
+          const responseHash =
+            res?.data?.receiptHash ||
+            res?.data?.ledgerEntry?.receiptHash ||
+            res?.data?.entry?.receiptHash ||
+            "";
+          const hash = responseHash || (isReplay ? lastHash : "") || "X5D-DEMO";
+          const displayReceipt: SimulatedReceipt =
+            creditedRub === receipt.charityRub ? receipt : { ...receipt, charityRub: creditedRub };
+          if (!isReplay) {
+            const nextRec: LinkedCardRecord = {
+              ...cur,
+              simulatedChecksCount: cur.simulatedChecksCount + 1,
+              totalSimulatedCharityRub: cur.totalSimulatedCharityRub + creditedRub,
+            };
+            saveLinkedCard(nextRec);
+          }
+          lastReceipt = displayReceipt;
+          lastHash = responseHash || (isReplay ? lastHash : hash);
           statusIsError = false;
-          statusMsg = `Демо-покупка на ${receipt.checkTotalRub.toLocaleString("ru-RU")} ₽ обработана: +${receipt.charityRub} ₽ зачислено в фонд (${hash}).`;
+          statusMsg = isReplay
+            ? `Этот демо-чек уже учтён в реестре — повторная запись не создана${lastHash ? ` (${lastHash})` : ""}.`
+            : `Демо-покупка на ${displayReceipt.checkTotalRub.toLocaleString("ru-RU")} ₽ обработана: +${creditedRub} ₽ зачислено в фонд (${hash}).`;
           playSfx("success");
-          await onDonationCredited?.({ receipt, receiptHash: hash });
+          await onDonationCredited?.({ receipt: displayReceipt, receiptHash: lastHash || hash });
         } catch (err: any) {
           statusIsError = true;
           statusMsg = err?.message || "Ошибка симуляции покупки";

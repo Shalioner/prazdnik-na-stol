@@ -589,11 +589,15 @@ roundBtns.forEach((btn) => {
         return;
       }
       roundOpIds.delete(opKey);
+      const creditedRub =
+        typeof res?.data?.amountRub === "number" && Number.isFinite(res.data.amountRub)
+          ? res.data.amountRub
+          : amt;
       const autoEv = res?.data?.autoTriggerEvent || res?.data?.newlyUnlockedEvents?.slice(-1)?.[0];
       if (autoEv?.id) {
         startEventAnimation(autoEv.id);
       } else {
-        setBanner(`Пополнение +${amt} ₽ учтено! Новая анимация запустится автоматически на следующем пороге.`);
+        setBanner(`Пополнение +${creditedRub} ₽ учтено! Новая анимация запустится автоматически на следующем пороге.`);
       }
     } finally {
       roundBusy = false;
