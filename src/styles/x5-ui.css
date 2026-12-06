@@ -1038,6 +1038,13 @@ html, body {
   text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
 }
 .ch-action-pill:hover { background: var(--x5-green-hover); }
+.ch-action-pill:disabled,
+.ch-action-pill.ch-progress-pill:disabled {
+  background: var(--x5-capsule, #eef2ec);
+  color: var(--x5-secondary, #5b6d5e);
+  cursor: not-allowed;
+  opacity: 0.85;
+}
 .ch-done-pill {
   padding: 6px 12px; border-radius: 999px; background: #dcfce7; color: #15803d;
   font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px;

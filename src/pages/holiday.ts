@@ -682,13 +682,20 @@ function renderHubState() {
               ${deck.tasks.map((t: any) => {
                 const quizOpen = openQuizTasks.has(t.id);
                 const rewardCircleBg = t.rewardType === "charity" ? "#e30613" : "#008d30";
-                const rightHtml = t.done
-                  ? `<span class="ch-done-pill">✓ Выполнено</span>`
-                  : t.actionType === "link" && t.actionHref
-                    ? (t.actionHref.startsWith("#")
-                        ? `<button type="button" class="ch-action-pill ch-internal-jump" data-jump="${t.actionHref}">${t.actionLabel}</button>`
-                        : `<a class="ch-action-pill" href="${t.actionHref}">${t.actionLabel}</a>`)
-                    : `<button type="button" class="ch-action-pill ch-task-act-btn" data-task-id="${t.id}" data-act-type="${t.actionType}" data-brand="${t.brandId || ""}">${t.actionLabel}</button>`;
+                const rightHtml =
+                  t.actionType === "auto"
+                    ? t.claimed
+                      ? `<span class="ch-done-pill">✓ Получено</span>`
+                      : t.done
+                        ? `<button type="button" class="ch-action-pill ch-task-act-btn" data-task-id="${t.id}" data-act-type="${t.actionType}" data-brand="${t.brandId || ""}">${t.actionLabel || "Забрать"}</button>`
+                        : `<button type="button" class="ch-action-pill ch-progress-pill" disabled aria-disabled="true" title="Выполните условие (${t.currentCount}/${t.targetCount})">${t.currentCount}/${t.targetCount}</button>`
+                    : t.done
+                      ? `<span class="ch-done-pill">✓ Выполнено</span>`
+                      : t.actionType === "link" && t.actionHref
+                        ? (t.actionHref.startsWith("#")
+                            ? `<button type="button" class="ch-action-pill ch-internal-jump" data-jump="${t.actionHref}">${t.actionLabel}</button>`
+                            : `<a class="ch-action-pill" href="${t.actionHref}">${t.actionLabel}</a>`)
+                        : `<button type="button" class="ch-action-pill ch-task-act-btn" data-task-id="${t.id}" data-act-type="${t.actionType}" data-brand="${t.brandId || ""}">${t.actionLabel}</button>`;
                 return `
                   <div class="ch-task-row" data-task-row="${t.id}">
                     <div class="ch-task-top">
@@ -1041,17 +1048,24 @@ byId("btn-route-remainder").onclick = async () => {
   btn.disabled = true;
   try {
     const activeCids = getActiveCampaignIds();
+    const opKey = `route_remainder:${b.remaining}:${activeCids.join(",")}`;
+    const operationId = getPendingOpId(opKey, "rem");
     const res = await shell.postAction("/x5/charity/suspend", {
       productName: "Остаток сертификата",
       chain: "5ka",
       amountRub: 0,
       remainderRub: b.remaining,
       remainderCampaignIds: activeCids,
-      operationId: `rem_${Math.floor(Date.now() / 1500)}_${b.remaining}`,
+      operationId,
     });
     if (res?.success && res?.data) {
-      setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
-      showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash})`);
+      pendingOpIds.delete(opKey);
+      if (res.data.idempotentReplay) {
+        showToast("Этот перевод остатка уже учтён в реестре — повторная запись не создана");
+      } else {
+        setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
+        showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash || "X5D"})`);
+      }
     } else {
       showToast(res?.error || "Не удалось направить остаток в фонд — попробуйте ещё раз.");
     }
@@ -1084,18 +1098,25 @@ byId("btn-donate-holiday-basket").onclick = async () => {
   btn.disabled = true;
   try {
     const activeCids = getActiveCampaignIds();
+    const opKey = `donate_basket:${regionId}:${budget}:${amountRub}:${b.remaining}:${activeCids.join(",")}`;
+    const operationId = getPendingOpId(opKey, "basket");
     const res = await shell.postAction("/x5/charity/suspend", {
       productName: `Корзина «Праздник на стол» (${selectedLocation.name}${b.basketCount > 1 ? ` ×${b.basketCount}` : ""})`,
       chain: "5ka",
       amountRub,
       remainderRub: b.remaining,
       remainderCampaignIds: activeCids,
-      operationId: `basket_${Math.floor(Date.now() / 1500)}_${budget}_${regionId}`,
+      operationId,
     });
     if (res?.success && res?.data) {
-      const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
-      setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
-      showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+      pendingOpIds.delete(opKey);
+      if (res.data.idempotentReplay) {
+        showToast("Эта корзина уже учтена в реестре — повторная запись не создана");
+      } else {
+        const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
+        setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
+        showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+      }
     } else {
       showToast(res?.error || "Не удалось записать корзину в демо-реестр.");
     }
@@ -1116,15 +1137,24 @@ document.querySelectorAll<HTMLButtonElement>(".suspend-cash-btn").forEach((btn) 
     btn.disabled = true;
     try {
       const rub = Number(btn.dataset.rub || 150);
+      const chain = btn.dataset.chain || "5ka";
+      const productName = btn.dataset.name || "Набор на Полку добра";
+      const opKey = `suspend_cash:${chain}:${rub}:${productName}`;
+      const operationId = getPendingOpId(opKey, "shelf");
       const res = await shell.postAction("/x5/charity/suspend", {
-        productName: btn.dataset.name,
-        chain: btn.dataset.chain,
+        productName,
+        chain,
         amountRub: rub,
-        operationId: `shelf_${Math.floor(Date.now() / 1500)}_${btn.dataset.chain || "5ka"}_${rub}`,
+        operationId,
       });
       if (res?.success && res?.data) {
-        setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в демо-реестр (${res.data.entry?.receiptHash}).`, 4500);
-        showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash})`);
+        pendingOpIds.delete(opKey);
+        if (res.data.idempotentReplay) {
+          showToast("Этот товар уже учтён на Полке добра — повторная запись не создана");
+        } else {
+          setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
+          showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash || "X5D"})`);
+        }
       } else {
         showToast(res?.error || "Не удалось добавить товар на Полку добра.");
       }
