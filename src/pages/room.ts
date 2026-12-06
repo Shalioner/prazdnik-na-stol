@@ -2507,7 +2507,7 @@ function renderCookModal() {
     activeCooking.heatOutcome = heatOutcome;
     activeCooking.outcome = outcome;
     activeCooking.timingScore = timingScore;
-    activeCooking.ptsEarned = res?.ptsEarned ?? (outcome === "ideal" ? 35 : 10);
+    activeCooking.ptsEarned = res?.data?.ptsEarned ?? (outcome === "ideal" ? 35 : 10);
     activeCooking.stage = "done";
     playAnim(outcome === "ideal" ? "x5-celebrate" : "x5-sad");
     if (outcome === "burnt") spawnParticles(["🔥", "💨", "😖"], 6);

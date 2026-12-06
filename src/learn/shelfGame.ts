@@ -14,7 +14,8 @@ export interface ShelfGameCallbacks {
     ratingGain: number;
     pointsEarned: number;
     cityName: string;
-  }) => void;
+    apiResponse?: unknown;
+  }) => void | Promise<void>;
   onBackToMenu: () => void;
 }
 
@@ -66,6 +67,7 @@ export function mountShelfInspectorGame(
     let pointsEarned = Math.max(10, Math.round(score / 4));
     let donatedAdded = 0;
     let cityName = "";
+    let apiResponse: unknown = null;
 
     try {
       const res = await apiClient.post<Record<string, unknown>>("/x5/game-finish", {
@@ -73,6 +75,7 @@ export function mountShelfInspectorGame(
         score,
         won,
       });
+      apiResponse = res;
       const data = res?.data as
         | {
             reward?: { ratingGain?: number; pointsEarned?: number; donatedAdded?: number };
@@ -94,7 +97,7 @@ export function mountShelfInspectorGame(
         : `Раунд завершён (${reason === "timeout" ? "время вышло" : "все этикетки проверены"}). Попробуй ещё раз — нормы уже знакомы.`,
     );
 
-    callbacks.onFinish({
+    await callbacks.onFinish({
       score,
       correctCount,
       totalCount: cases.length,
@@ -102,6 +105,7 @@ export function mountShelfInspectorGame(
       ratingGain,
       pointsEarned,
       cityName,
+      apiResponse,
     });
 
     container.innerHTML = `
