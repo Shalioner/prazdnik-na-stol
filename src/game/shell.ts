@@ -10,6 +10,7 @@ import { mountCardLinkWidget } from "../components/cardLinkWidget";
 import { escapeHtml } from "../core/sanitize";
 import { isSoundOn, playSfx, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
 import { apiClient } from "../core/transport";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -119,20 +120,20 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   if (!veil) {
     veil = document.createElement("div");
     veil.className = "x5-page-veil";
-    if (sessionStorage.getItem("x5_nav_fade") === "1") veil?.classList.add("active");
+    if (safeStorageGet("x5_nav_fade", "session") === "1") veil?.classList.add("active");
     document.body.appendChild(veil);
   }
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       veil?.classList.remove("active");
-      sessionStorage.removeItem("x5_nav_fade");
+      safeStorageRemove("x5_nav_fade", "session");
     });
   });
 
   function navigateSeamless(url: string, targetDockIdx: number | null = null) {
     const curDockIdx = DOCK_INDEX_BY_PAGE[activePage] ?? 0;
-    sessionStorage.setItem("x5_prev_dock", String(curDockIdx));
-    sessionStorage.setItem("x5_nav_fade", "1");
+    safeStorageSet("x5_prev_dock", String(curDockIdx), "session");
+    safeStorageSet("x5_nav_fade", "1", "session");
     if (targetDockIdx !== null) {
       const dock = document.querySelector(".x5-sl-dock .bottom-dock") as HTMLElement | null;
       const btns = (dock ? [...dock.querySelectorAll("[data-dock]")] : []) as HTMLElement[];
@@ -231,9 +232,9 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     const dockRoot = dockWrap.querySelector(".nav-demo");
     if (dockRoot && window.MatteNavigation) {
       window.SLNavigationInstance = window.MatteNavigation.mount(dockRoot as HTMLElement);
-      const prevIdx = Number(sessionStorage.getItem("x5_prev_dock"));
+      const prevIdx = Number(safeStorageGet("x5_prev_dock", "session"));
       if (Number.isInteger(prevIdx) && prevIdx >= 0 && prevIdx !== activeIdx) {
-        sessionStorage.removeItem("x5_prev_dock");
+        safeStorageRemove("x5_prev_dock", "session");
         const dockEl = dockRoot.querySelector(".bottom-dock") as HTMLElement | null;
         const btns = (dockEl ? [...dockEl.querySelectorAll("[data-dock]")] : []) as HTMLElement[];
         if (dockEl && btns[prevIdx] && btns[activeIdx]) {

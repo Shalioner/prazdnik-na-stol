@@ -26,6 +26,7 @@ import {
 } from "../data/settlements";
 import type { AllergenKey, CampaignId, CertificateTypeId, DietProfile, SettlementType } from "../core/types";
 import { attachSlidingPill, initX5Shell } from "../game/shell";
+import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -73,7 +74,7 @@ let budget = 5000;
 let x5CharityDiscount = true;
 let fontScaleIdx = Math.max(
   0,
-  FONT_STEPS.indexOf((Number(localStorage.getItem("x5_holiday_font_scale") || "1") as (typeof FONT_STEPS)[number]) || 1),
+  FONT_STEPS.indexOf((Number(safeStorageGet("x5_holiday_font_scale") || "1") as (typeof FONT_STEPS)[number]) || 1),
 );
 if (!FONT_STEPS[fontScaleIdx]) fontScaleIdx = 1;
 let excludedIds: string[] = [];
@@ -152,12 +153,12 @@ function initMascotGuideToggle() {
   const card = document.getElementById("mascot-guide-card");
   const btn = document.getElementById("btn-toggle-mascot-guide");
   if (!card || !btn) return;
-  const savedCollapsed = localStorage.getItem("x5_mascot_guide_collapsed") === "1";
+  const savedCollapsed = safeStorageGet("x5_mascot_guide_collapsed") === "1";
   const applyCollapsed = (collapsed: boolean) => {
     card.classList.toggle("collapsed", collapsed);
     btn.textContent = collapsed ? "Показать" : "Свернуть";
     btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    localStorage.setItem("x5_mascot_guide_collapsed", collapsed ? "1" : "0");
+    safeStorageSet("x5_mascot_guide_collapsed", collapsed ? "1" : "0");
   };
   applyCollapsed(savedCollapsed);
   btn.onclick = () => {
@@ -218,7 +219,7 @@ function formatDaysRu(days: number): string {
 
 function applyFontScale() {
   const scale = FONT_STEPS[fontScaleIdx] ?? 1.0;
-  localStorage.setItem("x5_holiday_font_scale", String(scale));
+  safeStorageSet("x5_holiday_font_scale", String(scale));
   const shellEl = byId("holiday-main-shell");
   shellEl.style.setProperty("--x5-scale", String(scale));
   const isLarge = scale >= 1.25;
