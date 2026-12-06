@@ -110,10 +110,38 @@ async function checkMobileNoOverflow(page, label) {
         });
       }
     }
+    const fixedSelectors = [".mini-status-pill", "#x5-unified-top", "#holiday-hero-card"];
+    const seenFixed = new Set();
+    const fixedElements = [];
+    for (const sel of fixedSelectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (seenFixed.has(el)) continue;
+        seenFixed.add(el);
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        if (
+          style.position !== "fixed" ||
+          style.display === "none" ||
+          style.visibility === "hidden" ||
+          Number(style.opacity || "1") === 0 ||
+          rect.width <= 0 ||
+          rect.height <= 0
+        ) {
+          continue;
+        }
+        fixedElements.push({
+          selector: sel,
+          id: el.id || undefined,
+          right: Number(rect.right.toFixed(2)),
+          width: Number(rect.width.toFixed(2)),
+        });
+      }
+    }
     return {
       scrollWidth: Math.ceil(document.documentElement.scrollWidth),
       innerWidth: window.innerWidth,
       containers,
+      fixedElements,
     };
   });
   if (dims.scrollWidth > dims.innerWidth + 1) {
@@ -123,6 +151,13 @@ async function checkMobileNoOverflow(page, label) {
     if (c.clientWidth > 0 && c.scrollWidth > c.clientWidth + 1) {
       throw new Error(
         `Container horizontal overflow on mobile ${label} (${c.selector}${c.id ? `#${c.id}` : ""}): scrollWidth=${c.scrollWidth} > clientWidth=${c.clientWidth}`,
+      );
+    }
+  }
+  for (const f of dims.fixedElements) {
+    if (f.right > dims.innerWidth + 1) {
+      throw new Error(
+        `Fixed element horizontal overflow on mobile ${label} (${f.selector}${f.id ? `#${f.id}` : ""}): right=${f.right} > innerWidth=${dims.innerWidth}`,
       );
     }
   }
@@ -673,6 +708,11 @@ async function main() {
         `Fake success toast on 500 000 RUB Меценат submit without ledger growth: toast="${mecenatToastText}"`,
       );
     }
+    if (!mecenatLedgerGrew && !/100[\s\u00a0]?000/.test(mecenatToastText)) {
+      throw new Error(
+        `Expected honest 100 000 RUB limit toast on 500 000 RUB Меценат submit without ledger growth: toast="${mecenatToastText}"`,
+      );
+    }
 
     // 4. Desktop & Mobile games.html (clean header without mute/week-countdown, Grants terminology, zero "рулетк*", vote -> Weekly News Digest)
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -724,16 +764,28 @@ async function main() {
     await page.waitForTimeout(200);
     const deedsMobileOverflow = await checkMobileNoOverflow(page, "deeds.html");
 
-    // 5b. Verify deeds.html?returnTo=javascript:alert(1) sanitizes back button to ./index.html and has no inline scripts
+    // 5b. Verify deeds.html?returnTo=javascript:alert(1) sanitizes back button to ./index.html (visible after JS) and has no inline scripts
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/deeds.html?returnTo=javascript:alert(1)`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#btn-deeds-back", { state: "attached", timeout: 5000 });
+    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 5000 });
     const deedsReturnToAudit = await page.evaluate(() => ({
       href: document.getElementById("btn-deeds-back")?.getAttribute("href") || "",
       inlineScripts: document.querySelectorAll("script:not([src])").length,
     }));
     if (deedsReturnToAudit.href !== "./index.html" || deedsReturnToAudit.inlineScripts !== 0) {
       throw new Error(`deeds.html returnTo/inline-script security check failed: ${JSON.stringify(deedsReturnToAudit)}`);
+    }
+
+    // 5c. Verify valid deeds.html?returnTo=%2Fholiday.html preserves allowlisted ./holiday.html link
+    await page.goto(`${BASE_URL}/deeds.html?returnTo=%2Fholiday.html`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 5000 });
+    const deedsValidReturnHref = await page.evaluate(
+      () => document.getElementById("btn-deeds-back")?.getAttribute("href") || "",
+    );
+    if (deedsValidReturnHref !== "./holiday.html") {
+      throw new Error(
+        `deeds.html valid returnTo check failed: expected "./holiday.html", got "${deedsValidReturnHref}"`,
+      );
     }
 
     // 6. Desktop & Mobile bathroom.html -> Verify teeth-brushing geometry + close-up + 3D-projected emojis in shower!

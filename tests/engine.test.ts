@@ -551,5 +551,89 @@ describe("X5 Unified Core Engine (PR-3)", () => {
     expect(goodQuiz.payload.success).toBe(true);
     expect(goodQuiz.state.x5.completedChallengeTasks).toContain("ch_quiz_holiday");
     expect(goodQuiz.state.x5.x5Points).toBe(susp.state.x5.x5Points + 120);
+
+    // Повторный клейм уже выполненного quiz-задания не начисляет повторную награду
+    const repeatQuiz = dispatchX5Action(goodQuiz.state, "POST", "/x5/challenges/complete", {
+      taskId: "ch_quiz_holiday",
+      answer: "5",
+      operationId: "op_quiz_repeat",
+    });
+    expect(repeatQuiz.status).toBe(200);
+    expect(repeatQuiz.payload.success).toBe(true);
+    expect((repeatQuiz.payload.data as any).alreadyClaimed).toBe(true);
+    expect((repeatQuiz.payload.data as any).rewardValue).toBe(0);
+    expect(repeatQuiz.state.x5.x5Points).toBe(goodQuiz.state.x5.x5Points);
+  });
+
+  it("не-quiz задания челленджа требуют выполнения условия и защищены от повторного клейма", () => {
+    const s0 = createInitialRootState();
+    const pointsBefore = s0.x5.x5Points;
+    const donationsBefore = s0.x5.donationsRub;
+    const ledgerLenBefore = s0.x5.charityLedger.length;
+
+    // Невыполненное задание с наградой в баллах (ch_xp_5000 требует 5000 ★)
+    const unfulfilledPts = dispatchX5Action(s0, "POST", "/x5/challenges/complete", {
+      taskId: "ch_xp_5000",
+      operationId: "op_unfulfilled_xp_5000",
+    });
+    expect(unfulfilledPts.status).toBe(400);
+    expect(unfulfilledPts.payload.success).toBe(false);
+    expect(unfulfilledPts.payload.error).toContain("Сначала выполните условие задания");
+    expect(unfulfilledPts.state.x5.x5Points).toBe(pointsBefore);
+    expect(unfulfilledPts.state.x5.completedChallengeTasks).not.toContain("ch_xp_5000");
+
+    // Невыполненное задание с наградой в рублях в реестр (ch_build_basket требует корзину)
+    const unfulfilledRub = dispatchX5Action(s0, "POST", "/x5/challenges/complete", {
+      taskId: "ch_build_basket",
+      operationId: "op_unfulfilled_basket",
+    });
+    expect(unfulfilledRub.status).toBe(400);
+    expect(unfulfilledRub.payload.success).toBe(false);
+    expect(unfulfilledRub.payload.error).toContain("Сначала выполните условие задания");
+    expect(unfulfilledRub.state.x5.donationsRub).toBe(donationsBefore);
+    expect(unfulfilledRub.state.x5.charityLedger.length).toBe(ledgerLenBefore);
+    expect(unfulfilledRub.state.x5.completedChallengeTasks).not.toContain("ch_build_basket");
+
+    // Выполняем условие ch_build_basket через отправку корзины «Праздник на стол»
+    const basketRes = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+      productName: "Корзина «Праздник на стол» (г. Москва)",
+      chain: "5ka",
+      amountRub: 5000,
+      operationId: "op_basket_for_challenge",
+    });
+    expect(basketRes.status).toBe(200);
+    const pointsAfterBasket = basketRes.state.x5.x5Points;
+    const donationsAfterBasket = basketRes.state.x5.donationsRub;
+    const ledgerAfterBasket = basketRes.state.x5.charityLedger.length;
+
+    const claimed = dispatchX5Action(basketRes.state, "POST", "/x5/challenges/complete", {
+      taskId: "ch_build_basket",
+      operationId: "op_claim_basket_task_1",
+    });
+    expect(claimed.status).toBe(200);
+    expect(claimed.payload.success).toBe(true);
+    expect(claimed.state.x5.completedChallengeTasks).toContain("ch_build_basket");
+    expect(
+      claimed.state.x5.x5Points > pointsAfterBasket ||
+        claimed.state.x5.donationsRub > donationsAfterBasket,
+    ).toBe(true);
+
+    const pointsAfterClaim = claimed.state.x5.x5Points;
+    const donationsAfterClaim = claimed.state.x5.donationsRub;
+    const ledgerAfterClaim = claimed.state.x5.charityLedger.length;
+
+    // Повторный клейм той же задачи с новым operationId — idempotent no-op без повторной награды
+    const repeatClaim = dispatchX5Action(claimed.state, "POST", "/x5/challenges/complete", {
+      taskId: "ch_build_basket",
+      operationId: "op_claim_basket_task_2",
+    });
+    expect(repeatClaim.status).toBe(200);
+    expect(repeatClaim.payload.success).toBe(true);
+    expect((repeatClaim.payload.data as any).alreadyClaimed).toBe(true);
+    expect((repeatClaim.payload.data as any).rewardValue).toBe(0);
+    expect(repeatClaim.state.x5.x5Points).toBe(pointsAfterClaim);
+    expect(repeatClaim.state.x5.donationsRub).toBe(donationsAfterClaim);
+    expect(repeatClaim.state.x5.charityLedger.length).toBe(ledgerAfterClaim);
+    expect(ledgerAfterClaim).toBeGreaterThanOrEqual(ledgerAfterBasket);
   });
 });

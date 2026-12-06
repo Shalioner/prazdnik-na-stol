@@ -185,7 +185,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(csv).not.toContain("345-67-89");
   });
 
-  it("XSS-пейлоад в названии проекта города санитизируется, а relation родственника экранируется", () => {
+  it("XSS-пейлоад в названии проекта города и в полях родственника санитизируется при сохранении", () => {
     const xss = "<img src=x onerror=alert(1)>";
     const s0 = createInitialRootState();
     const propPureTag = dispatchX5Action(s0, "POST", "/x5/city/project/propose", {
@@ -204,15 +204,39 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect((propMixed.payload.data as any).project.title).toBe("Тёплая пекарня");
     expect((propMixed.payload.data as any).project.summary).not.toContain("<img");
 
+    const famPureTagName = dispatchX5Action(s0, "POST", "/x5/family/add", {
+      name: xss,
+      relation: xss,
+      cityId: "c_kzn",
+    });
+    expect(famPureTagName.status).toBe(400);
+
     const famRes = dispatchX5Action(s0, "POST", "/x5/family/add", {
-      name: "Тест",
+      name: `${xss}Тётя Ольга`,
       relation: xss,
       cityId: "c_kzn",
     });
     expect(famRes.status).toBe(200);
-    const escapedRelation = escapeHtml((famRes.payload.data as any).member.relation);
-    expect(escapedRelation).not.toContain("<img");
-    expect(escapedRelation).toContain("&lt;img");
+    const savedMember = (famRes.payload.data as any).member;
+    expect(savedMember.name).toBe("Тётя Ольга");
+    expect(savedMember.name).not.toContain("<img");
+    expect(savedMember.relation).toBe("Семья");
+    expect(savedMember.relation).not.toContain("<img");
+
+    const giftRes = dispatchX5Action(famRes.state, "POST", "/x5/family/gift-food", {
+      memberId: savedMember.id,
+      amountRub: 5000,
+    });
+    expect(giftRes.status).toBe(200);
+    expect((giftRes.payload.data as any).gift.memberName).toBe("Тётя Ольга");
+
+    const poolRes = dispatchX5Action(famRes.state, "POST", "/x5/family/pool/create", {
+      targetMemberId: savedMember.id,
+      slot: "tv",
+      itemId: "tv_modern",
+    });
+    expect(poolRes.status).toBe(200);
+    expect((poolRes.payload.data as any).pool.targetName).toBe("Тётя Ольга");
   });
 
   it("конструктор исключает мандарины из списка блюд при аллергии на цитрусовые и ограничивает бюджет", () => {

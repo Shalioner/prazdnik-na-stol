@@ -1486,8 +1486,8 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/family/add") {
-    const name = stripPiiFromText(body?.name || "").slice(0, 24).trim();
-    const relation = stripPiiFromText(body?.relation || "Семья").slice(0, 24).trim() || "Семья";
+    const name = sanitizeShortLabel(body?.name, 24);
+    const relation = sanitizeShortLabel(body?.relation || "Семья", 24) || "Семья";
     const cityId = CITY_COMMUNITIES.some((c) => c.id === body?.cityId)
       ? String(body.cityId)
       : "c_kzn";
@@ -2457,6 +2457,20 @@ export function dispatchX5Action(
 
     const foundTask = CHALLENGE_DECKS.flatMap((d) => d.tasks).find((t) => t.id === taskId);
     if (!foundTask) return { state: prevState, ...fail("Задание не найдено") };
+    if (x5.completedChallengeTasks.includes(foundTask.id)) {
+      return {
+        state: prevState,
+        ...ok({
+          taskId: foundTask.id,
+          alreadyClaimed: true,
+          rewardValue: 0,
+          rewardType: foundTask.rewardType,
+          autoTriggerEvent: null,
+          x5: decorateX5State(x5),
+          promos: computeX5Promos(x5, nowMs),
+        }),
+      };
+    }
     if (foundTask.actionType === "quiz") {
       const rawAns = String(body?.answer ?? "")
         .trim()
@@ -2465,25 +2479,30 @@ export function dispatchX5Action(
       if (rawAns.toLowerCase() !== String(foundTask.quizAnswer || "").toLowerCase()) {
         return { state: prevState, ...fail(foundTask.quizHint || "Ответ не совпал — проверь подсказку") };
       }
+    } else {
+      const studioCompletion = computeApartmentCompletion(x5.apartments?.studio);
+      const doneTaskSet = new Set(x5.completedChallengeTasks);
+      const taskStatus = getChallengeTaskStatus(foundTask, x5, studioCompletion.doneCount, doneTaskSet);
+      if (!taskStatus.done || taskStatus.currentCount < foundTask.targetCount) {
+        return { state: prevState, ...fail("Сначала выполните условие задания") };
+      }
     }
     let taskAutoEvent: CharityEventDef | null = null;
-    if (!x5.completedChallengeTasks.includes(foundTask.id)) {
-      x5.completedChallengeTasks.push(foundTask.id);
-      if (foundTask.rewardType === "points") {
-        x5.x5Points = (x5.x5Points || 0) + foundTask.rewardValue;
-        creditRegionalScore(x5, foundTask.rewardValue);
-      } else {
-        taskAutoEvent = applyDonationAndCheckMilestones(x5, foundTask.rewardValue).autoTriggerEvent;
-        appendSplitCampaignLedger(x5, {
-          prefix: `Задание «${foundTask.title}»`,
-          chain: "5ka",
-          totalRub: foundTask.rewardValue,
-          campaignIds: x5.selectedCampaignIds,
-          basketsEqTotal: 1,
-          nowMs,
-          operationId: opId,
-        });
-      }
+    x5.completedChallengeTasks.push(foundTask.id);
+    if (foundTask.rewardType === "points") {
+      x5.x5Points = (x5.x5Points || 0) + foundTask.rewardValue;
+      creditRegionalScore(x5, foundTask.rewardValue);
+    } else {
+      taskAutoEvent = applyDonationAndCheckMilestones(x5, foundTask.rewardValue).autoTriggerEvent;
+      appendSplitCampaignLedger(x5, {
+        prefix: `Задание «${foundTask.title}»`,
+        chain: "5ka",
+        totalRub: foundTask.rewardValue,
+        campaignIds: x5.selectedCampaignIds,
+        basketsEqTotal: 1,
+        nowMs,
+        operationId: opId,
+      });
     }
     return {
       state,
