@@ -584,7 +584,11 @@ roundBtns.forEach((btn) => {
       const opKey = `${selectedChain}:${amt}`;
       const operationId = getRoundOpId(opKey);
       const res = await shell.postAction("/x5/event-donate", { amountRub: amt, chain: selectedChain, operationId });
-      if (res?.success !== false) roundOpIds.delete(opKey);
+      if (!res?.success) {
+        setBanner(res?.error || "Не удалось учесть пополнение — попробуйте ещё раз.");
+        return;
+      }
+      roundOpIds.delete(opKey);
       const autoEv = res?.data?.autoTriggerEvent || res?.data?.newlyUnlockedEvents?.slice(-1)?.[0];
       if (autoEv?.id) {
         startEventAnimation(autoEv.id);

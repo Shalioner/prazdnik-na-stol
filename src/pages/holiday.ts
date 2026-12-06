@@ -756,7 +756,7 @@ function renderHubState() {
     };
   });
 
-  decksWrap.querySelectorAll<HTMLElement>(".ch-task-act-btn").forEach((btn) => {
+  decksWrap.querySelectorAll<HTMLButtonElement>(".ch-task-act-btn").forEach((btn) => {
     btn.onclick = async () => {
       const taskId = btn.dataset.taskId || "";
       const actType = btn.dataset.actType || "";
@@ -767,32 +767,52 @@ function renderHubState() {
         byId(`quiz-box-${taskId}`)?.classList.toggle("open", nowOpen);
         return;
       }
-      if (actType === "brand") {
-        const res = await shell.postAction("/x5/charity/brand-purchase", {
-          brandId: btn.dataset.brand || "stanciya_molochnaya",
-          amountRub: 650,
-        });
-        if (res?.data) {
-          const d = res.data as { charityAdded: number; pointsAdded: number };
-          showToast(`Чек СТМ учтён: +${d.charityAdded} ₽ фонду, +${d.pointsAdded} ★!`);
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        if (actType === "brand") {
+          const opKey = `ch_brand:${taskId}:${btn.dataset.brand || "stanciya_molochnaya"}`;
+          const operationId = getPendingOpId(opKey, "ch_brand");
+          const res = await shell.postAction("/x5/charity/brand-purchase", {
+            brandId: btn.dataset.brand || "stanciya_molochnaya",
+            amountRub: 650,
+            operationId,
+          });
+          if (res?.success && res?.data) {
+            pendingOpIds.delete(opKey);
+            const d = res.data as { charityAdded: number; pointsAdded: number };
+            showToast(`Чек СТМ учтён: +${d.charityAdded} ₽ фонду, +${d.pointsAdded} ★!`);
+          } else {
+            showToast(res?.error || "Не удалось учесть чек СТМ — попробуйте ещё раз.");
+          }
+          return;
         }
-        return;
-      }
-      if (actType === "suspend") {
-        const res = await shell.postAction("/x5/charity/suspend", {
-          productName: "Набор свежих овощей (Челлендж)",
-          chain: "5ka",
-          amountRub: 150,
+        if (actType === "suspend") {
+          const opKey = `ch_suspend:${taskId}`;
+          const operationId = getPendingOpId(opKey, "ch_suspend");
+          const res = await shell.postAction("/x5/charity/suspend", {
+            productName: "Набор свежих овощей (Челлендж)",
+            chain: "5ka",
+            amountRub: 150,
+            operationId,
+          });
+          if (res?.success && res?.data) {
+            pendingOpIds.delete(opKey);
+            showToast(`🥫 Товар добавлен на Полку Добра (+150 ₽ · ${res.data.entry?.receiptHash})!`);
+          } else {
+            showToast(res?.error || "Не удалось добавить товар на Полку добра.");
+          }
+          return;
+        }
+        const res = await shell.postAction("/x5/challenges/complete", {
+          taskId,
+          operationId: `ch_task_${taskId}_${Date.now()}`,
         });
-        if (res?.data) showToast(`🥫 Товар добавлен на Полку Добра (+150 ₽ · ${res.data.entry?.receiptHash})!`);
-        return;
+        if (res?.success) showToast(`🎉 Задание засчитано!`);
+        else if (res?.error) showToast(`💡 ${res.error}`);
+      } finally {
+        btn.disabled = false;
       }
-      const res = await shell.postAction("/x5/challenges/complete", {
-        taskId,
-        operationId: `ch_task_${taskId}_${Date.now()}`,
-      });
-      if (res?.success) showToast(`🎉 Задание засчитано!`);
-      else if (res?.error) showToast(`💡 ${res.error}`);
     };
   });
 
@@ -856,9 +876,11 @@ function renderHubState() {
   achGrid.querySelectorAll<HTMLElement>(".ach-gift-btn.ready").forEach((b) => {
     b.onclick = async () => {
       const res = await shell.postAction("/x5/achievements/claim", { id: b.dataset.ach });
-      if (res?.data?.claimed) {
+      if (res?.success && res?.data?.claimed) {
         const c = res.data.claimed as { bonusPoints: number; charityMatchRub: number };
         showToast(`Награда получена: +${c.bonusPoints} ★${c.charityMatchRub ? ` и +${c.charityMatchRub} ₽ в фонд` : ""}!`);
+      } else if (res?.error) {
+        showToast(res.error);
       }
     };
   });
@@ -937,7 +959,7 @@ document.querySelectorAll<HTMLElement>("[data-quick-location]").forEach((b) => {
     const opt = RUSSIAN_SETTLEMENTS.find((s) => s.id === b.dataset.quickLocation);
     if (opt) {
       applySelectedLocation(opt);
-      setMascotGuide("jump", "Регион обновлён", `Пересчитали корзину для «${opt.name}» по индексу цен Росстата.`, 3500);
+      setMascotGuide("jump", "Регион обновлён", `Пересчитали корзину для «${opt.name}» по ориентировочной индексной модели (методика Росстата).`, 3500);
     }
   };
 });
@@ -993,12 +1015,27 @@ document.querySelectorAll<HTMLElement>("[data-diet-flag]").forEach((btn) => {
 
 byId("btn-open-prof-campaigns").onclick = () => shell?.openProfile();
 
+const MAX_DEMO_SINGLE_DONATION_RUB = 100_000;
+const pendingOpIds = new Map<string, string>();
+function getPendingOpId(key: string, prefix: string): string {
+  let id = pendingOpIds.get(key);
+  if (!id) {
+    id = `${prefix}_${makeLedgerOpNonce()}`;
+    pendingOpIds.set(key, id);
+  }
+  return id;
+}
+
 let donateBusy = false;
 byId("btn-route-remainder").onclick = async () => {
   if (donateBusy) return;
   const btn = byId<HTMLButtonElement>("btn-route-remainder");
   const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
   if (b.remaining <= 0) return;
+  if (b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
+    showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет или отправьте частями.");
+    return;
+  }
   donateBusy = true;
   btn.disabled = true;
   try {
@@ -1011,9 +1048,11 @@ byId("btn-route-remainder").onclick = async () => {
       remainderCampaignIds: activeCids,
       operationId: `rem_${Math.floor(Date.now() / 1500)}_${b.remaining}`,
     });
-    if (res?.data) {
+    if (res?.success && res?.data) {
       setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
       showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash})`);
+    } else {
+      showToast(res?.error || "Не удалось направить остаток в фонд — попробуйте ещё раз.");
     }
   } finally {
     donateBusy = false;
@@ -1035,6 +1074,11 @@ byId("btn-donate-holiday-basket").onclick = async () => {
   if (donateBusy) return;
   const btn = byId<HTMLButtonElement>("btn-donate-holiday-basket");
   const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
+  const amountRub = b.totalFinal || b.totalEdlp || 980;
+  if (amountRub > MAX_DEMO_SINGLE_DONATION_RUB || b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
+    showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет или отправьте частями.");
+    return;
+  }
   donateBusy = true;
   btn.disabled = true;
   try {
@@ -1042,15 +1086,17 @@ byId("btn-donate-holiday-basket").onclick = async () => {
     const res = await shell.postAction("/x5/charity/suspend", {
       productName: `Корзина «Праздник на стол» (${selectedLocation.name}${b.basketCount > 1 ? ` ×${b.basketCount}` : ""})`,
       chain: "5ka",
-      amountRub: b.totalFinal || b.totalEdlp || 980,
+      amountRub,
       remainderRub: b.remaining,
       remainderCampaignIds: activeCids,
       operationId: `basket_${Math.floor(Date.now() / 1500)}_${budget}_${regionId}`,
     });
-    if (res?.data) {
+    if (res?.success && res?.data) {
       const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
       setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
       showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+    } else {
+      showToast(res?.error || "Не удалось записать корзину в демо-реестр.");
     }
   } finally {
     donateBusy = false;
@@ -1075,9 +1121,11 @@ document.querySelectorAll<HTMLButtonElement>(".suspend-cash-btn").forEach((btn) 
         amountRub: rub,
         operationId: `shelf_${Math.floor(Date.now() / 1500)}_${btn.dataset.chain || "5ka"}_${rub}`,
       });
-      if (res?.data) {
+      if (res?.success && res?.data) {
         setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в демо-реестр (${res.data.entry?.receiptHash}).`, 4500);
         showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash})`);
+      } else {
+        showToast(res?.error || "Не удалось добавить товар на Полку добра.");
       }
     } finally {
       donateBusy = false;
@@ -1087,16 +1135,31 @@ document.querySelectorAll<HTMLButtonElement>(".suspend-cash-btn").forEach((btn) 
 });
 
 byId("btn-suspend-points").onclick = async () => {
-  const res = await shell.postAction("/x5/charity/suspend", {
-    productName: "Набор за баллы X5 Клуба",
-    chain: "5ka",
-    usePoints: true,
-    pointsCost: 100,
-  });
-  if (res?.data?.entry) {
-    setMascotGuide("heart", "Баллы превратились в помощь", `100 ★ X5 Клуба конвертированы в +${res.data.amountRub} ₽ на Полку добра.`, 4500);
-    showToast(`Конвертировано 100 ★ → +${res.data.amountRub} ₽ в фонд`);
-  } else if (res?.error) showToast(res.error);
+  if (donateBusy) return;
+  const btn = byId<HTMLButtonElement>("btn-suspend-points");
+  const opKey = "suspend_points:100";
+  const operationId = getPendingOpId(opKey, "pts_suspend");
+  donateBusy = true;
+  btn.disabled = true;
+  try {
+    const res = await shell.postAction("/x5/charity/suspend", {
+      productName: "Набор за баллы X5 Клуба",
+      chain: "5ka",
+      usePoints: true,
+      pointsCost: 100,
+      operationId,
+    });
+    if (res?.success && res?.data?.entry) {
+      pendingOpIds.delete(opKey);
+      setMascotGuide("heart", "Баллы превратились в помощь", `100 ★ X5 Клуба конвертированы в +${res.data.amountRub} ₽ на Полку добра.`, 4500);
+      showToast(`Конвертировано 100 ★ → +${res.data.amountRub} ₽ в фонд`);
+    } else {
+      showToast(res?.error || "Не удалось конвертировать баллы.");
+    }
+  } finally {
+    donateBusy = false;
+    btn.disabled = false;
+  }
 };
 
 function makeLedgerOpNonce(): string {
