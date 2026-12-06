@@ -51,7 +51,7 @@ if (urlParams.get("tab") === "fund") {
 }
 const isEmbedMode = urlParams.get("embed") === "1";
 if (isEmbedMode) {
-  document.body.classList.add("x5-embed");
+  document.documentElement.classList.add("x5-embed");
 }
 
 const tabsNav = byId("ach-tabs-nav");
@@ -871,6 +871,14 @@ function renderHubState() {
   byId("rounding-status-txt").textContent = `Активен шаг округления: до ${step} ₽`;
 
   const ledger = x5.charityLedger || [];
+  const shownCount = Math.min(ledger.length, 14);
+  const shownNoteEl = byId("ledger-shown-note");
+  if (shownNoteEl) {
+    shownNoteEl.textContent =
+      ledger.length > shownCount
+        ? `0-PII (152-ФЗ) · показаны последние ${shownCount} из ${ledger.length} записей`
+        : `0-PII (152-ФЗ) · показаны последние ${shownCount} записей`;
+  }
   byId("ledger-tbody").innerHTML = ledger.slice(0, 14).map((e: any) => {
     const safeChain = e.chain === "chizhik" || e.chain === "perekrestok" ? e.chain : "5ka";
     const chainLabel = safeChain === "chizhik" ? "Чижик" : safeChain === "perekrestok" ? "Перекрёсток" : "Пятёрочка";
@@ -1091,19 +1099,30 @@ byId("btn-suspend-points").onclick = async () => {
   } else if (res?.error) showToast(res.error);
 };
 
-let ledgerCalcId = 1;
+function makeLedgerOpNonce(): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function"
+      ? Array.from(crypto.getRandomValues(new Uint8Array(4)))
+          .map((b) => b.toString(36).padStart(2, "0"))
+          .join("")
+          .slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `${Date.now().toString(36)}_${rand}`;
+}
+
+let ledgerOpNonce = makeLedgerOpNonce();
 let ledgerDonateBusy = false;
 byId<HTMLInputElement>("ledger-check-amt").addEventListener("input", () => {
-  ledgerCalcId += 1;
+  ledgerOpNonce = makeLedgerOpNonce();
 });
 byId<HTMLSelectElement>("ledger-chain").addEventListener("change", () => {
-  ledgerCalcId += 1;
+  ledgerOpNonce = makeLedgerOpNonce();
 });
 
 byId("rounding-step-pills").addEventListener("click", async (e) => {
   const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>(".round-pill-btn");
   if (!btn) return;
-  ledgerCalcId += 1;
+  ledgerOpNonce = makeLedgerOpNonce();
   const step = Number(btn.dataset.step || 10);
   await shell.postAction("/x5/profile", { roundingStep: step });
   showToast(`Шаг округления чеков установлен: до ${step} ₽`);
@@ -1116,7 +1135,7 @@ byId("btn-ledger-donate").onclick = async () => {
   const chain = byId<HTMLSelectElement>("ledger-chain").value || "5ka";
   const step = ([1, 10, 50, 100].includes(Number(appState.x5?.roundingStep)) ? appState.x5.roundingStep : 10) as 1 | 10 | 50 | 100;
   const calc = calculateRounding(checkAmt, step);
-  const opId = `hub_ledger_${ledgerCalcId}_${chain}_${step}_${checkAmt}_${calc.donationRub}`;
+  const opId = `hub_ledger_${ledgerOpNonce}_${chain}_${step}_${checkAmt}_${calc.donationRub}`;
   ledgerDonateBusy = true;
   btn.disabled = true;
   try {
@@ -1160,7 +1179,11 @@ function downloadTextFile(filename: string, mime: string, text: string) {
 
 byId("btn-dl-json").onclick = () => {
   const entries = appState.x5?.charityLedger || [];
-  downloadTextFile("x5-vyruchaem-ledger.json", "application/json;charset=utf-8", ledgerToJsonExport(entries));
+  downloadTextFile(
+    "x5-vyruchaem-ledger.json",
+    "application/json;charset=utf-8",
+    ledgerToJsonExport(entries, new Date().toISOString(), appState.x5?.donationsRub),
+  );
   showToast("Реестр выгружен в JSON");
 };
 

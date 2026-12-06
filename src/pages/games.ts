@@ -264,7 +264,7 @@ function renderCityProjectsModal() {
         <b style="font-size:12.5px;color:var(--x5-ink);">Голосов: ${p.votes}</b>
         <div style="display:flex;align-items:center;gap:6px;">
           ${p.userVoted ? `<span class="chip-pill" style="font-size:11px;background:#dcfce7;color:#15803d;">🔔 Сводки каждую неделю</span>` : ""}
-          <button type="button" class="${p.userVoted ? "btn-secondary" : "btn-primary"}" data-vote-proj="${p.id}" ${p.userVoted ? "disabled" : ""}>
+          <button type="button" class="${p.userVoted ? "btn-secondary" : "btn-primary"}" data-vote-proj="${escapeHtml(p.id)}" ${p.userVoted ? "disabled" : ""}>
             ${p.userVoted ? "✓ Голос учтён" : "👍 Голосовать · +15 ★"}
           </button>
         </div>
@@ -540,7 +540,7 @@ async function onGameFinish(gameId: any, score: any, won: any, extras: Record<st
     <div class="result-box">
       <div class="result-art">${X5Sprites.svg(won ? "gift" : "badgeFund")}</div>
       <div class="result-big">+${rw.ratingGain} очков городу!</div>
-      <div class="x5-sub">${extras.summary || `${mascotName()} зачислил(а) очки в личный и командный рейтинг!`}</div>
+      <div class="x5-sub">${escapeHtml(extras.summary || `${mascotName()} зачислил(а) очки в личный и командный рейтинг!`)}</div>
       <div class="result-rewards">
         <span class="reward-pill">★ +${rw.pointsEarned} баллов X5</span>
         <span class="reward-pill">Место #${leaderboard?.userRank || "—"}</span>

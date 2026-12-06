@@ -38,6 +38,7 @@ import { applyWardrobeToRig, applyEatArmPose, applyDisgustPose, resetHeadPose, p
 import { apiClient } from "../core/transport";
 import { calculateRounding } from "../core/rounding";
 import { computeHolidayTableMilestones } from "../core/engine";
+import { escapeHtml } from "../core/sanitize";
 import { playSfx } from "../core/sound";
 
 const wrap = byId("scene-wrap");
@@ -2184,7 +2185,7 @@ function hasAllIngredients(r: any) { const s = ownedPantrySet(); return r.ingred
 function renderCookModal() {
   stopHeatSlider();
   const products = appState.x5?.purchasedProducts || [];
-  pantryChipsEl.innerHTML = products.map((p: any) => `<span class="pantry-chip">🛒 ${p.name}</span>`).join("");
+  pantryChipsEl.innerHTML = products.map((p: any) => `<span class="pantry-chip">🛒 ${escapeHtml(p.name)}</span>`).join("");
   if (!activeCooking) {
     const owned = ownedPantrySet();
     cookBodyEl.innerHTML = `<div class="recipe-grid">${RECIPES.map((r) => {

@@ -407,7 +407,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
           <button type="button" class="btn-secondary" id="x5-fam-toggle-add">+ Добавить</button>
         </div>
         <div id="x5-fam-add-form" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input class="x5-input" id="x5-new-fam-name" placeholder="Имя" style="flex:1;min-width:160px;" />
+          <input class="x5-input" id="x5-new-fam-name" maxlength="24" placeholder="как вы зовёте близкого (без фамилии)" style="flex:1;min-width:160px;" />
           <input class="x5-input" id="x5-new-fam-rel" placeholder="Кто (например, сестра)" style="width:140px;" />
           <select class="x5-select" id="x5-new-fam-city" style="width:170px;"></select>
           <button type="button" class="btn-primary" id="x5-new-fam-save">Добавить</button>
@@ -741,8 +741,11 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
 
   let autoRedirectScheduled = false;
   function maybeTriggerAutoMilestone(res: any) {
+    const isEmbed =
+      document.documentElement.classList.contains("x5-embed") ||
+      new URLSearchParams(window.location.search).get("embed") === "1";
     const ev = res?.data?.autoTriggerEvent;
-    if (!ev?.id || activePage === "deeds" || autoRedirectScheduled) return;
+    if (isEmbed || !ev?.id || activePage === "deeds" || autoRedirectScheduled) return;
     autoRedirectScheduled = true;
     const existing = document.getElementById("x5-auto-deed-banner");
     if (existing) existing.remove();
