@@ -264,19 +264,31 @@ paths:
                 - $ref: "#/components/schemas/MutationMeta"
                 - type: object
                   properties:
+                    productId:
+                      type: string
                     productName:
                       type: string
                     chain:
                       $ref: "#/components/schemas/ChainId"
                     amountRub:
                       type: number
+                      minimum: 0
+                      maximum: 100000
+                    remainderRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
                     usePoints:
                       type: boolean
                     pointsCost:
                       type: integer
+                      minimum: 40
+                      maximum: 50000
       responses:
         "200":
           description: Suspended basket recorded in ledger
+        "400":
+          description: Invalid amountRub/remainderRub/pointsCost or unsupported chain (state unchanged)
   /x5/charity/brand-purchase:
     post:
       tags: [Holiday]
@@ -626,7 +638,7 @@ paths:
                       type: number
                       exclusiveMinimum: 0
                       maximum: 100000
-                      description: Positive donation amount capped at 100000 RUB (aligned with /x5/profile)
+                      description: Finite positive donation amount (0 < x <= 100000); values > 100000 or non-numeric types return 400 without mutation
                     receiptTotal:
                       type: number
                       exclusiveMinimum: 0
@@ -975,16 +987,28 @@ paths:
                 - $ref: "#/components/schemas/MutationMeta"
                 - type: object
                   properties:
+                    productId:
+                      type: string
                     productName:
                       type: string
                     chain:
                       $ref: "#/components/schemas/ChainId"
                     amountRub:
                       type: number
+                      minimum: 0
+                      maximum: 100000
+                    remainderRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
                     usePoints:
                       type: boolean
                     pointsCost:
                       type: integer
+                      minimum: 40
+                      maximum: 50000
       responses:
         "200":
           description: Suspended basket recorded in ledger
+        "400":
+          description: Invalid amountRub/remainderRub/pointsCost or unsupported chain (state unchanged)

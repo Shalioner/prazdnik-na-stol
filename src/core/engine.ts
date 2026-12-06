@@ -642,6 +642,45 @@ export function computeX5Promos(x5: X5State, nowMs = Date.now()): ComputedPromo[
 
 const MAX_DONATION_RUB = 100_000;
 const VALID_CHAINS = new Set(["5ka", "perekrestok", "chizhik"]);
+const CHAIN_LABELS: Record<string, string> = {
+  "5ka": "Пятёрочка",
+  perekrestok: "Перекрёсток",
+  chizhik: "Чижик",
+};
+
+const SUSPENDED_PRODUCT_BY_ID = new Map<string, string>([
+  ["veg_soup", "Набор свежих овощей к супу"],
+  ["veg_challenge", "Набор свежих овощей (Челлендж)"],
+  ["dairy_breakfast", "Молочный завтрак детям"],
+  ["holiday_basket", "Корзина «Праздник на стол»"],
+  ["points_pack", "Набор за баллы X5 Клуба"],
+  ["cert_remainder", "Остаток сертификата"],
+  ...REGIONS_DATASET.products.map((p): [string, string] => [p.id, p.name]),
+]);
+
+const ALLOWED_SUSPENDED_PRODUCT_NAMES = new Map<string, string>(
+  Array.from(SUSPENDED_PRODUCT_BY_ID.values()).map((name) => [name.toLowerCase(), name]),
+);
+
+function resolveSuspendedProductLabel(
+  body: Record<string, any> | undefined,
+  usePoints: boolean,
+): string {
+  const byId =
+    typeof body?.productId === "string"
+      ? SUSPENDED_PRODUCT_BY_ID.get(body.productId.trim())
+      : undefined;
+  if (byId) return byId;
+  if (typeof body?.productName === "string") {
+    const trimmed = body.productName.trim();
+    const exact = ALLOWED_SUSPENDED_PRODUCT_NAMES.get(trimmed.toLowerCase());
+    if (exact) return exact;
+    if (trimmed.startsWith("Корзина «Праздник на стол»")) {
+      return "Корзина «Праздник на стол»";
+    }
+  }
+  return usePoints ? "Набор за баллы X5 Клуба" : "Подвешенная продуктовая корзина";
+}
 const ALLOWED_FAMILY_RELATIONS = new Map<string, string>([
   ["мама", "Мама"],
   ["папа", "Папа"],
@@ -1593,9 +1632,10 @@ export function dispatchX5Action(
     const familyFallback =
       x5.family.members[fnv1aHash(`${poolId}:${nowMs}`) % Math.max(1, x5.family.members.length)]?.name ||
       "Семья";
-    const contributorName = String(
-      body?.contributorName || (isFamilyChipIn ? familyFallback : "Ты"),
-    );
+    const fallbackContributor =
+      sanitizeShortLabel(isFamilyChipIn ? familyFallback : "Ты", 24) || "Ты";
+    const contributorName =
+      sanitizeShortLabel(body?.contributorName, 24) || fallbackContributor;
     pool.collected += amount;
     pool.contributors.push({ name: contributorName, amount, at: formatMskDateTime(nowMs) });
     creditRegionalScore(x5, Math.round(amount / 2));
@@ -1623,31 +1663,64 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/event-donate") {
-    const rawAmountNum = Number(body?.amountRub);
-    let amountRub =
-      Number.isFinite(rawAmountNum) && rawAmountNum > 0
-        ? Math.min(MAX_DONATION_RUB, Math.round(rawAmountNum))
-        : 0;
-    const rawReceiptTotal = Number(body?.receiptTotal);
-    if (!amountRub && Number.isFinite(rawReceiptTotal) && rawReceiptTotal > 0) {
-      const stepNum = Number(body?.step || x5.roundingStep || 10);
-      const validStep = (VALID_ROUNDING_STEPS as readonly number[]).includes(stepNum)
-        ? (stepNum as 1 | 10 | 50 | 100)
-        : 10;
-      amountRub = Math.min(
-        MAX_DONATION_RUB,
-        Math.max(1, Math.round(calculateRounding(rawReceiptTotal, validStep).donationRub)),
-      );
+    let validReceiptTotal: number | null = null;
+    if (body?.receiptTotal !== undefined && body?.receiptTotal !== null) {
+      if (
+        typeof body.receiptTotal !== "number" ||
+        !Number.isFinite(body.receiptTotal) ||
+        body.receiptTotal <= 0 ||
+        body.receiptTotal > MAX_DONATION_RUB * 10
+      ) {
+        return {
+          state: prevState,
+          ...fail("Сумма чека должна быть конечным положительным числом"),
+        };
+      }
+      validReceiptTotal = body.receiptTotal;
     }
-    if (!amountRub) {
+
+    let amountRub: number | null = null;
+    if (body?.amountRub !== undefined && body?.amountRub !== null) {
+      if (
+        typeof body.amountRub !== "number" ||
+        !Number.isFinite(body.amountRub) ||
+        body.amountRub <= 0 ||
+        body.amountRub > MAX_DONATION_RUB
+      ) {
+        return {
+          state: prevState,
+          ...fail(`Сумма взноса должна быть конечным числом от 1 до ${MAX_DONATION_RUB} ₽`),
+        };
+      }
+      amountRub = Math.max(1, Math.round(body.amountRub));
+    } else if (validReceiptTotal !== null) {
+      const stepNum = body?.step === undefined ? (x5.roundingStep || 10) : body.step;
+      const validStep =
+        typeof stepNum === "number" && (VALID_ROUNDING_STEPS as readonly number[]).includes(stepNum)
+          ? (stepNum as 1 | 10 | 50 | 100)
+          : 10;
+      const roundedDonation = Math.max(
+        1,
+        Math.round(calculateRounding(validReceiptTotal, validStep).donationRub),
+      );
+      if (roundedDonation > MAX_DONATION_RUB) {
+        return {
+          state: prevState,
+          ...fail(`Сумма взноса не может превышать ${MAX_DONATION_RUB} ₽`),
+        };
+      }
+      amountRub = roundedDonation;
+    }
+
+    if (amountRub === null) {
       return {
         state: prevState,
         ...fail("Укажите корректную положительную сумму взноса или чека"),
       };
     }
 
-    const rawChain = body?.chain === undefined ? "5ka" : String(body.chain);
-    if (!VALID_CHAINS.has(rawChain)) {
+    const rawChain = body?.chain === undefined ? "5ka" : body.chain;
+    if (typeof rawChain !== "string" || !VALID_CHAINS.has(rawChain)) {
       return {
         state: prevState,
         ...fail("Недопустимая торговая сеть (допустимы: 5ka, perekrestok, chizhik)"),
@@ -1666,9 +1739,13 @@ export function dispatchX5Action(
     const ratingEarned = Math.max(4, Math.round((amountRub / 8) * mult));
     x5.x5Points = (x5.x5Points || 0) + ptsEarned;
     creditRegionalScore(x5, ratingEarned);
-    const cleanSource =
-      typeof body?.source === "string" ? stripPiiFromText(body.source).slice(0, 48) : "";
-    const prefix = cleanSource || "Округление / взнос";
+    const isAutoCheck =
+      typeof body?.source === "string" && body.source.trim().startsWith("Авточек (демо)");
+    const prefix = isAutoCheck
+      ? `Авточек (демо) · ${CHAIN_LABELS[chain] || "X5"}`
+      : validReceiptTotal !== null
+        ? `Округление чека ${Math.round(validReceiptTotal)} ₽`
+        : `Округление / взнос · ${CHAIN_LABELS[chain] || "X5"}`;
     const entries = appendSplitCampaignLedger(x5, {
       prefix,
       chain,
@@ -1742,12 +1819,11 @@ export function dispatchX5Action(
     const cityId = CITY_COMMUNITIES.some((c) => c.id === body?.cityId)
       ? String(body.cityId)
       : x5.supportedRegionId || "c_kzn";
-    const title = String(body?.title || "").trim().slice(0, 110);
-    const category = String(body?.category || "Инициатива жителей").trim().slice(0, 40);
-    const summary = String(body?.summary || "").trim().slice(0, 260);
-    const author = String(body?.author || state.profile.username || "Житель города")
-      .trim()
-      .slice(0, 48);
+    const title = sanitizeShortLabel(body?.title, 120);
+    const category = sanitizeShortLabel(body?.category, 40) || "Инициатива жителей";
+    const summary = sanitizeShortLabel(body?.summary, 120);
+    const author =
+      sanitizeShortLabel(body?.author || state.profile.username, 24) || "Житель города";
     if (title.length < 6 || summary.length < 10) {
       return {
         state: prevState,
@@ -2202,24 +2278,67 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/charity/suspend" || pathname === "/x5/charity/suspend-item") {
-    const productName =
-      stripPiiFromText(body?.productName || "").slice(0, 80) ||
-      "Подвешенная продуктовая корзина";
-    const chain = String(body?.chain || "5ka");
+    const rawChain = body?.chain === undefined ? "5ka" : body.chain;
+    if (typeof rawChain !== "string" || !VALID_CHAINS.has(rawChain)) {
+      return {
+        state: prevState,
+        ...fail("Недопустимая торговая сеть (допустимы: 5ka, perekrestok, chizhik)"),
+      };
+    }
+    const chain = rawChain;
     const usePoints = Boolean(body?.usePoints);
-    const rawPtsCost = Number(body?.pointsCost ?? 100);
-    const pointsCost = Number.isFinite(rawPtsCost)
-      ? Math.min(50_000, Math.max(40, Math.round(rawPtsCost)))
-      : 100;
-    const rawAmt = Number(body?.amountRub ?? 150);
-    let amountRub = Number.isFinite(rawAmt)
-      ? Math.min(500_000, Math.max(0, Math.round(rawAmt)))
-      : 150;
-    const rawRem = Number(body?.remainderRub ?? 0);
-    const remainderRub = Number.isFinite(rawRem)
-      ? Math.min(500_000, Math.max(0, Math.round(rawRem)))
-      : 0;
-    if (amountRub === 0 && !remainderRub) amountRub = 150;
+    const productName = resolveSuspendedProductLabel(body, usePoints);
+
+    let pointsCost = 100;
+    if (usePoints) {
+      const parsedPts =
+        body?.pointsCost === undefined
+          ? 100
+          : parseFinitePositiveInt(body.pointsCost, 40, 50_000);
+      if (parsedPts === null) {
+        return {
+          state: prevState,
+          ...fail("Количество баллов должно быть конечным числом от 40 до 50 000 ★"),
+        };
+      }
+      pointsCost = parsedPts;
+    }
+
+    const parsedRem =
+      body?.remainderRub === undefined
+        ? 0
+        : parseFiniteInt(body.remainderRub, 0, MAX_DONATION_RUB);
+    if (parsedRem === null) {
+      return {
+        state: prevState,
+        ...fail(`Остаток сертификата должен быть конечным числом от 0 до ${MAX_DONATION_RUB} ₽`),
+      };
+    }
+    const remainderRub = parsedRem;
+
+    let amountRub = 0;
+    if (!usePoints) {
+      if (body?.amountRub === undefined) {
+        amountRub = remainderRub > 0 ? 0 : 150;
+      } else if (body.amountRub === 0 && remainderRub > 0) {
+        amountRub = 0;
+      } else {
+        const parsedAmt = parseFinitePositiveInt(body.amountRub, 1, MAX_DONATION_RUB);
+        if (parsedAmt === null) {
+          return {
+            state: prevState,
+            ...fail(`Сумма подвешенного товара должна быть конечным числом от 1 до ${MAX_DONATION_RUB} ₽`),
+          };
+        }
+        amountRub = parsedAmt;
+      }
+      if (amountRub === 0 && remainderRub === 0) {
+        return {
+          state: prevState,
+          ...fail(`Укажите корректную сумму от 1 до ${MAX_DONATION_RUB} ₽`),
+        };
+      }
+    }
     const targetCampaignIds = Array.isArray(body?.remainderCampaignIds) && body.remainderCampaignIds.length
       ? normalizeCampaignIds(body.remainderCampaignIds)
       : body?.remainderCampaignId
