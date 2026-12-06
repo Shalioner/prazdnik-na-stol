@@ -176,6 +176,7 @@ async function main() {
   );
 
   let browser;
+  let noWebglBrowser;
   const consoleErrors = [];
   const pageErrors = [];
   const badResponses = [];
@@ -935,6 +936,67 @@ async function main() {
       learnMobileOverflow = await checkMobileNoOverflow(page, "learn.html");
     }
 
+    // 9. No-WebGL fallback verification (index.html, bathroom.html, deeds.html)
+    noWebglBrowser = await chromium.launch({
+      executablePath,
+      args: ["--disable-3d-apis", "--disable-webgl", "--disable-webgl2"],
+    });
+    const noWebglCtx = await noWebglBrowser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
+    const noWebglPage = await noWebglCtx.newPage();
+    const noWebglPageErrors = [];
+    noWebglPage.on("pageerror", (err) => noWebglPageErrors.push(`${noWebglPage.url()}: ${err}`));
+
+    const noWebglPages = ["index.html", "bathroom.html", "deeds.html"];
+    const noWebglFallback = {};
+    for (const rel of noWebglPages) {
+      await noWebglPage.goto(`${BASE_URL}/${rel}`, { waitUntil: "load" });
+      await noWebglPage.waitForFunction(
+        () => typeof window.__x5Ready === "function" && window.__x5Ready(),
+        { timeout: 15000 },
+      );
+      await noWebglPage.waitForTimeout(250);
+      const check = await noWebglPage.evaluate(() => {
+        const fb = document.querySelector(".x5-webgl-fallback");
+        const fbRect = fb ? fb.getBoundingClientRect() : null;
+        const fbStyle = fb ? getComputedStyle(fb) : null;
+        const fallbackVisible = Boolean(
+          fb &&
+            fbStyle &&
+            fbStyle.display !== "none" &&
+            fbStyle.visibility !== "hidden" &&
+            fbRect &&
+            fbRect.width > 0 &&
+            fbRect.height > 0,
+        );
+        const dock = document.querySelector("#x5-unified-dock-wrap nav.bottom-dock");
+        const dockRect = dock ? dock.getBoundingClientRect() : null;
+        const dockButtons = dock ? dock.querySelectorAll("button[data-dock]").length : 0;
+        const dockVisible = Boolean(dock && dockRect && dockRect.width > 0 && dockRect.height > 0 && dockButtons >= 4);
+        const ready = typeof window.__x5Ready === "function" && Boolean(window.__x5Ready());
+        return { fallbackVisible, dockVisible, dockButtons, ready };
+      });
+      if (!check.fallbackVisible || !check.dockVisible || !check.ready) {
+        throw new Error(`No-WebGL fallback check failed on ${rel}: ${JSON.stringify(check)}`);
+      }
+      noWebglFallback[rel] = check;
+    }
+
+    // Verify bottom dock navigation works without WebGL (deeds.html -> index.html via #x5-dock-home)
+    await noWebglPage.click("#x5-dock-home");
+    await noWebglPage.waitForURL(/\/(index\.html)?(\?.*)?$/, { timeout: 10000 });
+    await noWebglPage.waitForFunction(
+      () => typeof window.__x5Ready === "function" && window.__x5Ready(),
+      { timeout: 15000 },
+    );
+    noWebglFallback.dockNavWorked = true;
+    noWebglFallback.pageErrors = noWebglPageErrors.length;
+    if (noWebglPageErrors.length) {
+      throw new Error(`No-WebGL pageerror detected: ${JSON.stringify(noWebglPageErrors)}`);
+    }
+    await noWebglCtx.close();
+
     const report = {
       icoSha256: icoSha.slice(0, 12),
       foucState,
@@ -973,6 +1035,7 @@ async function main() {
         bathroom: bathroomMobileOverflow,
         ...(learnMobileOverflow ? { learn: learnMobileOverflow } : {}),
       },
+      noWebglFallback,
       consoleErrors: consoleErrors.length,
       pageErrors: pageErrors.length,
       badResponses: badResponses.length,
@@ -985,6 +1048,7 @@ async function main() {
       throw new Error(`Runtime errors detected: ${JSON.stringify({ consoleErrors, pageErrors, badResponses, apiCalls })}`);
     }
   } finally {
+    if (noWebglBrowser) await noWebglBrowser.close();
     if (browser) await browser.close();
     previewProc.kill("SIGTERM");
   }

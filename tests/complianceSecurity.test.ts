@@ -401,10 +401,21 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     const expectedSum = Number(
       exported.entries.reduce((acc: number, e: { amountRub: number }) => acc + e.amountRub, 0).toFixed(2),
     );
+    expect(exported.ledgerScope).toBe("last60");
     expect(exported.ledgerSumRub).toBe(expectedSum);
+    expect(exported.totalDonatedRub).toBe(expectedSum);
     expect(exported.donationsRubTotal).toBe(spin.state.x5.donationsRub);
     expect(exported.note).toContain(`последние ${exported.entries.length} записей`);
     expect(exported.note).toContain("демо-стартового баланса");
+
+    const csvLines = String((ledgerRes.payload.data as any).csv)
+      .replace(/^\uFEFF/, "")
+      .split("\r\n");
+    expect(csvLines[0]).toBe(
+      `# последние ${exported.entries.length} записей; общий итог: ${spin.state.x5.donationsRub} ₽`,
+    );
+    expect(csvLines[1]).toBe("receiptHash,date,chain,source,amountRub,basketsEq,cityName");
+    expect(csvLines.length).toBe(2 + exported.entries.length);
   });
 
   it("computeReceiptHash равномерно распределяет первый символ (<10%) и минимизирует коллизии на 50 000 входах", () => {
@@ -670,5 +681,138 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(bonusEntry.source).toContain("Бонус марки");
     expect(purchaseEntry.source).toContain("от чека");
     expect(bonusEntry.receiptHash).not.toBe(purchaseEntry.receiptHash);
+  });
+
+  it("валидирует projectId/cityId в /x5/city/project/vote, recipeId в /x5/cook, promoId в /x5/promo/claim и operationId", () => {
+    const s0 = createInitialRootState();
+
+    // /x5/city/project/vote: unknown cityId or projectId -> 400, state unchanged
+    const badCityVote = dispatchX5Action(s0, "POST", "/x5/city/project/vote", {
+      cityId: "fake_city +7 912 345-67-89",
+      projectId: "p_msk_1",
+    });
+    expect(badCityVote.status).toBe(400);
+    expect(badCityVote.state).toEqual(s0);
+
+    const badProjVote = dispatchX5Action(s0, "POST", "/x5/city/project/vote", {
+      cityId: "c_msk",
+      projectId: "fake_proj ivan@mail.ru",
+    });
+    expect(badProjVote.status).toBe(400);
+    expect(badProjVote.state).toEqual(s0);
+
+    // /x5/cook: invalid recipeId -> 400
+    for (const badRecipeId of ["+7 912 345-67-89", "Bad Upper", "a".repeat(65), "rec@mail.ru"]) {
+      const badCook = dispatchX5Action(s0, "POST", "/x5/cook", {
+        recipeId: badRecipeId,
+        outcome: "ideal",
+      });
+      expect(badCook.status).toBe(400);
+      expect(badCook.state).toEqual(s0);
+    }
+
+    // /x5/promo/claim: unknown promoId -> 400 and no promo code generated
+    const badPromo = dispatchX5Action(s0, "POST", "/x5/promo/claim", {
+      promoId: "fake-promo +7 912 345-67-89",
+    });
+    expect(badPromo.status).toBe(400);
+    expect(badPromo.state.x5.claimedPromos).toEqual(s0.x5.claimedPromos);
+
+    // operationId: invalid ignored, valid stored
+    const badOpRes = dispatchX5Action(s0, "POST", "/x5/wash", {
+      operationId: "+7 912 345-67-89 ivan@mail.ru",
+    });
+    expect(badOpRes.status).toBe(200);
+    expect(badOpRes.state.processedOpIds).not.toContain("+7 912 345-67-89 ivan@mail.ru");
+
+    const goodOpRes = dispatchX5Action(s0, "POST", "/x5/wash", {
+      operationId: "op:wash-2026.12.06_1",
+    });
+    expect(goodOpRes.status).toBe(200);
+    expect(goodOpRes.state.processedOpIds).toContain("op:wash-2026.12.06_1");
+  });
+
+  it("0-PII тест-цикл: маркер «+7 912 345-67-89 ivan@mail.ru» во всех строковых полях мутирующих маршрутов не попадает в state и экспорты", () => {
+    const pii = "+7 912 345-67-89 ivan@mail.ru";
+    const poolId = createInitialRootState().x5.family.pools[0]?.id || "pool_1";
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ["/x5/mascot", { gender: pii, operationId: pii }],
+      ["/x5/wardrobe/buy", { category: pii, itemId: pii, operationId: pii }],
+      ["/x5/wardrobe/equip", { category: pii, itemId: pii, operationId: pii }],
+      ["/x5/decor/buy", { slot: pii, itemId: pii, operationId: pii }],
+      ["/x5/decor/equip", { slot: pii, itemId: pii, operationId: pii }],
+      ["/x5/decor/color", { slot: pii, modelId: pii, colorId: pii, operationId: pii }],
+      ["/x5/apartment/buy", { apartmentId: pii, operationId: pii }],
+      ["/x5/apartment/switch", { apartmentId: pii, operationId: pii }],
+      ["/x5/region", { homeRegionId: pii, supportedRegionId: pii, supportNote: `Заметка ${pii}`, operationId: pii }],
+      ["/x5/family/add", { name: `Имя ${pii}`, relation: `Брат ${pii}`, cityId: pii, operationId: pii }],
+      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: 1000, note: `Подарок ${pii}`, operationId: pii }],
+      ["/x5/family/pool/create", { targetMemberId: pii, targetName: `Цель ${pii}`, slot: "tv", itemId: "tv_modern", operationId: pii }],
+      ["/x5/family/pool/contribute", { poolId, amount: 50, contributorName: `Гость ${pii}`, operationId: pii }],
+      ["/x5/event-donate", { amountRub: 50, chain: "5ka", source: `Чек ${pii}`, operationId: pii }],
+      ["/x5/event-complete", { eventId: pii, operationId: pii }],
+      ["/x5/city/project/propose", { cityId: "c_kzn", title: `Проект ${pii}`, summary: `Описание ${pii}`, category: pii, author: `Автор ${pii}`, operationId: pii }],
+      ["/x5/city/project/vote", { cityId: pii, projectId: pii, league: pii, operationId: pii }],
+      ["/x5/roulette/spin", { league: pii, candidateIds: [pii], operationId: pii }],
+      ["/x5/wash", { operationId: pii }],
+      ["/x5/cook", { recipeId: pii, title: `Блюдо ${pii}`, outcome: "ideal", operationId: pii }],
+      ["/x5/cook", { recipeId: "olivier", title: `Оливье ${pii}`, outcome: "ideal", operationId: pii }],
+      ["/x5/receipt", { items: [{ id: `id_${pii}`, name: `Товар ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}`, qty: 1 }], operationId: pii }],
+      ["/x5/profile", { username: `Ник ${pii}`, birthday: pii, selectedCampaignIds: [pii], operationId: pii }],
+      ["/x5/visit", { section: pii, operationId: pii }],
+      ["/x5/achievements/claim", { id: pii, operationId: pii }],
+      ["/x5/charity/brand-purchase", { brandId: pii, amountRub: 100, operationId: pii }],
+      ["/x5/brand/claim", { brandId: pii, operationId: pii }],
+      ["/x5/charity/suspend", { chain: "5ka", amountRub: 100, productName: `Продукт ${pii}`, remainderCampaignId: pii, operationId: pii }],
+      ["/x5/challenges/complete", { taskId: pii, deckId: pii, operationId: pii }],
+      ["/x5/promo/claim", { promoId: pii, operationId: pii }],
+      ["/x5/leaderboard/reset", { operationId: pii }],
+      ["/x5/game-finish", { gameId: pii, score: 150, won: true, pantryDrop: { id: `drop ${pii}`, name: `Приз ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}` }, operationId: pii }],
+    ];
+
+    let state = createInitialRootState();
+    for (const [route, body] of cases) {
+      const res = dispatchX5Action(state, "POST", route, body);
+      state = res.state;
+      const serialized = JSON.stringify(state);
+      expect(serialized, `PII phone leaked on ${route}`).not.toContain("345-67-89");
+      expect(serialized, `PII phone digits leaked on ${route}`).not.toContain("912");
+      expect(serialized, `PII email leaked on ${route}`).not.toContain("ivan@mail.ru");
+    }
+
+    const jsonExport = ledgerToJsonExport(state.x5.charityLedger, "2026-12-06T00:00:00.000Z", state.x5.donationsRub);
+    const csvExport = ledgerToCsvExport(state.x5.charityLedger);
+    for (const exported of [jsonExport, csvExport]) {
+      expect(exported).not.toContain("345-67-89");
+      expect(exported).not.toContain("912");
+      expect(exported).not.toContain("ivan@mail.ru");
+    }
+  });
+
+  it("stripPiiFromText сохраняет даты формата «12.12.2026 10:00» в supportNote и projectTitle, продолжая маскировать телефоны", () => {
+    expect(stripPiiFromText("Встреча 12.12.2026 10:00, звонить +7 912 345-67-89")).toBe(
+      "Встреча 12.12.2026 10:00, звонить [phone-redacted]",
+    );
+    expect(stripPiiFromText("Сбор до 07.12.2026 и 8 (999) 111-22-33")).toBe(
+      "Сбор до 07.12.2026 и [phone-redacted]",
+    );
+
+    const s0 = createInitialRootState();
+    const reg = dispatchX5Action(s0, "POST", "/x5/region", {
+      supportNote: "Выдача корзин 12.12.2026 10:00 в клубе",
+    });
+    expect(reg.status).toBe(200);
+    expect(reg.state.x5.supportNote).toContain("12.12.2026 10:00");
+    expect(reg.state.x5.supportNote).not.toContain("[phone-redacted]");
+
+    const prop = dispatchX5Action(reg.state, "POST", "/x5/city/project/propose", {
+      cityId: "c_kzn",
+      title: "Ярмарка добра 12.12.2026 10:00",
+      summary: "Сбор продуктов до 20.12.2026 18:30 для семей района",
+    });
+    expect(prop.status).toBe(200);
+    expect((prop.payload.data as any).project.title).toContain("12.12.2026 10:00");
+    expect((prop.payload.data as any).project.title).not.toContain("[phone-redacted]");
+    expect((prop.payload.data as any).project.summary).toContain("20.12.2026 18:30");
   });
 });
