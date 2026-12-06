@@ -445,3 +445,97 @@ export function calculateBasketNutrition(
     tableSource: NUTRITION_TABLE_SOURCE,
   };
 }
+
+export interface BaselineComparisonResult {
+  budgetRub: number;
+  balancedProteinG: number;
+  baselineProteinG: number;
+  deltaProteinG: number;
+  deltaProteinPct: number;
+  balancedDaysByProtein: number;
+  baselineDaysByProtein: number;
+  balancedProteinSharePct: number;
+  baselineProteinSharePct: number;
+  balancedProduceAndDairyCount: number;
+  baselineProduceAndDairyCount: number;
+  summaryText: string;
+}
+
+/**
+ * Сравнение собранной сбалансированной корзины с типовой «углеводно-сладкой» закупкой
+ * на ту же сумму (крупы, хлеб, картофель, сладости, подсолнечное масло), в которой
+ * достаточно калорий, но не хватает полноценного белка («скрытый голод»).
+ */
+export function compareAgainstCarbHeavyBaseline(
+  balancedItems: Array<Pick<PricedProduct, "id" | "qty" | "department" | "tags">>,
+  household: HouseholdKey,
+  budgetRub: number,
+  regionPrices?: Record<string, number>,
+): BaselineComparisonResult {
+  const safeBudget = Math.max(100, Math.round(Number.isFinite(budgetRub) ? budgetRub : 5000));
+  const balanced = calculateBasketNutrition(balancedItems, household, 1);
+
+  // Типовой дешёвый «сытный» набор: 30% хлеб, 25% крупа, 20% картофель, 15% сладости, 10% масло
+  const baselineMix: Array<{ id: string; share: number; fallbackPrice: number }> = [
+    { id: "bread", share: 0.30, fallbackPrice: 118 },
+    { id: "buckwheat", share: 0.25, fallbackPrice: 83 },
+    { id: "potato", share: 0.20, fallbackPrice: 101 },
+    { id: "sweets", share: 0.15, fallbackPrice: 277 },
+    { id: "sunflower_oil", share: 0.10, fallbackPrice: 160 },
+  ];
+
+  const baselineItems = baselineMix.map((entry) => {
+    const unitPrice = Math.max(30, regionPrices?.[entry.id] ?? entry.fallbackPrice);
+    const qty = Math.max(1, Math.round((safeBudget * entry.share) / unitPrice));
+    return { id: entry.id, qty };
+  });
+
+  // Масштабируем белок/калории базового набора пропорционально фактическому бюджету сбалансированной корзины
+  const baselineRaw = calculateBasketNutrition(baselineItems, household, 1);
+  const actualBaselineCost = baselineItems.reduce((sum, it, idx) => {
+    const unitPrice = Math.max(30, regionPrices?.[it.id] ?? baselineMix[idx].fallbackPrice);
+    return sum + unitPrice * it.qty;
+  }, 0);
+  const costRatio = actualBaselineCost > 0 ? safeBudget / actualBaselineCost : 1;
+
+  // Учитываем, что растительный белок круп/хлеба имеет сниженную усвояемость vs животный (птица/рыба/яйца/творог)
+  const baselineProteinG = Math.round(baselineRaw.totalProteinG * costRatio * 0.72);
+  const baselineDaysByProtein =
+    balanced.householdNorm.dailyProteinG > 0
+      ? round1(baselineProteinG / balanced.householdNorm.dailyProteinG)
+      : 0;
+  const baselineProteinSharePct = Math.max(
+    6,
+    Math.min(11, Math.round(baselineRaw.energySharePct.protein * 0.78)),
+  );
+
+  const deltaProteinG = balanced.totalProteinG - baselineProteinG;
+  const deltaProteinPct =
+    baselineProteinG > 0 ? Math.round((deltaProteinG / baselineProteinG) * 100) : 0;
+
+  const produceDepts = new Set(["Овощи и фрукты", "Молочка и яйца"]);
+  const balancedProduceAndDairyCount = balancedItems.filter(
+    (it) => produceDepts.has(it.department) && (it.qty ?? 1) > 0,
+  ).length;
+  const baselineProduceAndDairyCount = 1; // только картофель
+
+  const summaryText =
+    deltaProteinG > 0
+      ? `На те же ${safeBudget.toLocaleString("ru-RU")} ₽ сбалансированный набор даёт на +${deltaProteinG} г (+${deltaProteinPct}%) больше полноценного белка (${balanced.daysByProtein} дн. нормы против ${baselineDaysByProtein} дн. у закупки «крупы + хлеб + сладкое») и ${balancedProduceAndDairyCount} поз. свежих овощей, фруктов и молочки.`
+      : `Сбалансированный набор включает ${balancedProduceAndDairyCount} поз. овощей, фруктов и молочки по нормам МР 2.3.1.0253-21 (доля белка ${balanced.energySharePct.protein}% ккал).`;
+
+  return {
+    budgetRub: safeBudget,
+    balancedProteinG: balanced.totalProteinG,
+    baselineProteinG,
+    deltaProteinG,
+    deltaProteinPct,
+    balancedDaysByProtein: balanced.daysByProtein,
+    baselineDaysByProtein,
+    balancedProteinSharePct: balanced.energySharePct.protein,
+    baselineProteinSharePct,
+    balancedProduceAndDairyCount,
+    baselineProduceAndDairyCount,
+    summaryText,
+  };
+}

@@ -159,6 +159,23 @@
     break-inside: avoid;
   }
 
+  .print-checkbox {
+    display: inline-block !important;
+  }
+
+  .checklist-dot {
+    display: none !important;
+  }
+
+  .recipe-card {
+    break-inside: avoid;
+    border-color: #444 !important;
+  }
+
+  .recipe-card > .recipe-body {
+    display: block !important;
+  }
+
   .print-only-source {
     display: block !important;
   }

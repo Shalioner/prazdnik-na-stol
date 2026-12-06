@@ -19,7 +19,70 @@
 from __future__ import annotations
 
 import json
+import re
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
+
+# Официальное соответствие товаров корзины столбцам Росстата (sred_potreb_cen_MM-YYYY.xlsx)
+# Формат: product_id -> (точное название столбца Росстата или список для среднего, коэффициент фасовки, priceSource)
+ROSSTAT_COLUMN_MAP: dict[str, tuple[list[str], float, str]] = {
+    "chicken": (["Куры охлажденные и мороженые, кг"], 1.6, "rosstat_direct"),
+    "turkey_fillet": (["Мясо индейки, кг"], 1.0, "rosstat_direct"),
+    "potato": (["Картофель, кг"], 2.0, "rosstat_direct"),
+    "carrot": (["Морковь, кг"], 1.0, "rosstat_direct"),
+    "beetroot": (["Свёкла столовая, кг", "Свекла столовая, кг"], 1.0, "rosstat_direct"),
+    "onion": (["Лук репчатый, кг"], 1.0, "rosstat_direct"),
+    "tangerines": (["Апельсины, кг"], 1.5, "rosstat_indexed"),  # официальный цитрусовый индикатор Росстата
+    "apples": (["Яблоки, кг"], 1.5, "rosstat_direct"),
+    "eggs": (["Яйца куриные, 10 шт."], 1.0, "rosstat_direct"),
+    "milk": (["Молоко питьевое цельное пастеризованное 2,5-3,2% жирности, л"], 1.0, "rosstat_direct"),
+    "cottage_cheese": (["Творог, кг"], 0.4, "rosstat_direct"),
+    "cheese": (["Сыры твердые, полутвердые и мягкие, кг"], 0.3, "rosstat_direct"),
+    "sour_cream": (["Сметана, кг"], 0.3, "rosstat_direct"),
+    "peas": (["Горошек зеленый консервированный, кг"], 0.4, "rosstat_direct"),
+    "pickles": (["Овощи натуральные консервированные, маринованные, кг", "Огурцы свежие, кг"], 0.5, "rosstat_direct"),
+    "sausage": (["Колбаса вареная, кг"], 0.4, "rosstat_direct"),
+    "herring": (["Сельдь соленая, кг"], 0.4, "rosstat_direct"),
+    "buckwheat": (["Крупа гречневая-ядрица, кг"], 0.9, "rosstat_direct"),
+    "sunflower_oil": (["Масло подсолнечное, л"], 1.0, "rosstat_direct"),
+    "tea": (["Чай черный байховый, кг"], 0.1, "rosstat_direct"),
+    "sweets": (["Конфеты мягкие, глазированные шоколадом, кг"], 0.5, "rosstat_direct"),
+    "zephyr_nosugar": (["Зефир, пастила, кг"], 0.25, "rosstat_direct"),
+    "juice": (["Соки фруктовые, л"], 2.0, "rosstat_direct"),
+    "bread": (
+        [
+            "Хлеб из ржаной муки и из смеси муки ржаной и пшеничной, кг",
+            "Хлеб и булочные изделия из пшеничной муки различных сортов, кг",
+        ],
+        1.0,
+        "rosstat_direct",
+    ),
+    "baked_fish": (["Филе рыбное, кг"], 0.8, "rosstat_direct"),
+}
+
+# Соответствие наших ID субъектов РФ фрагментам наименований территорий в таблице Росстата
+REGION_NAME_ALIASES: dict[str, list[str]] = {
+    "mow": ["город москва"],
+    "spe": ["город санкт-петербург"],
+    "sev": ["севастополь"],
+    "ta": ["республика татарстан"],
+    "ba": ["республика башкортостан"],
+    "sa": ["республика саха"],
+    "chu": ["чукотский автономный округ"],
+    "yev": ["еврейская автономная область"],
+    "nen": ["ненецкий автономный округ"],
+    "yan": ["ямало-ненецкий автономный округ"],
+    "khm": ["ханты-мансийский автономный округ"],
+    "kem": ["кемеровская область"],
+    "ad": ["республика адыгея"],
+    "ud": ["удмуртская республика"],
+    "cu": ["чувашская республика"],
+    "se": ["северная осетия"],
+    "ark": ["архангельская область (кроме", "архангельская область"],
+    "tyu": ["тюменская область (кроме", "тюменская область"],
+}
 
 # Базовые средние цены по РФ (руб., ориентир Росстат, осенне-зимний срез 2025/2026)
 BASE_PRODUCTS = [
@@ -372,34 +435,234 @@ SETTLEMENT_MULTIPLIERS = {
 }
 
 
-def build_dataset(existing_products_by_id: dict[str, dict] | None = None) -> dict:
+def _normalize_territory(raw: str) -> str:
+    s = raw.lower().replace("ё", "е").replace("—", "-").replace("–", "-")
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _col_idx(ref: str) -> int:
+    m = re.match(r"([A-Z]+)", ref)
+    if not m:
+        return 0
+    n = 0
+    for ch in m.group(1):
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def _parse_float(val: object) -> float | None:
+    if val is None:
+        return None
+    s = str(val).strip().replace(",", ".")
+    if not s or s in ("...", "-", "–"):
+        return None
+    try:
+        v = float(s)
+        return v if v > 0 else None
+    except ValueError:
+        return None
+
+
+def parse_rosstat_xlsx(xlsx_path: Path) -> tuple[str, dict[str, float], dict[str, dict[str, float]]]:
+    """Читает последний месячный лист sred_potreb_cen_*.xlsx через stdlib zipfile+xml."""
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(xlsx_path) as zf:
+        wb = ET.fromstring(zf.read("xl/workbook.xml"))
+        sheets = [
+            (
+                s.attrib["name"],
+                s.attrib["{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"],
+            )
+            for s in wb.findall(".//m:sheet", ns)
+        ]
+        rels = ET.fromstring(zf.read("xl/_rels/workbook.xml.rels"))
+        rel_map = {r.attrib["Id"]: r.attrib["Target"] for r in rels}
+        last_name, last_rid = sheets[-1]
+        target = "xl/" + rel_map[last_rid].lstrip("/")
+        if target.startswith("xl/xl/"):
+            target = target[3:]
+
+        ss = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+        strings = ["".join(si.itertext()) for si in ss.findall(".//m:si", ns)]
+        sh = ET.fromstring(zf.read(target))
+
+        def row_dict(row: ET.Element) -> dict[int, str]:
+            out: dict[int, str] = {}
+            for c in row.findall("m:c", ns):
+                t = c.attrib.get("t")
+                v = c.find("m:v", ns)
+                if v is None or v.text is None:
+                    continue
+                out[_col_idx(c.attrib["r"])] = strings[int(v.text)] if t == "s" else v.text
+            return out
+
+        rows = sh.findall(".//m:sheetData/m:row", ns)
+        headers = row_dict(rows[4])
+        norm_headers = {_normalize_territory(v): idx for idx, v in headers.items()}
+
+        product_cols: dict[str, tuple[list[int], float]] = {}
+        for pid, (col_names, mult, _src) in ROSSTAT_COLUMN_MAP.items():
+            cols: list[int] = []
+            for cname in col_names:
+                cidx = norm_headers.get(_normalize_territory(cname))
+                if cidx is not None:
+                    cols.append(cidx)
+            if cols:
+                product_cols[pid] = (cols, mult)
+
+        def extract_prices(d: dict[int, str]) -> dict[str, float]:
+            prices: dict[str, float] = {}
+            for pid, (cols, mult) in product_cols.items():
+                vals = [v for c in cols if (v := _parse_float(d.get(c))) is not None]
+                if vals:
+                    avg_unit_price = sum(vals) / len(vals)
+                    prices[pid] = round(avg_unit_price * mult)
+            return prices
+
+        rf_prices = extract_prices(row_dict(rows[5]))
+
+        # Собираем все строки субъектов РФ (исключаем обследуемые города по коду территории)
+        subject_rows: list[tuple[str, str, dict[int, str]]] = []
+        for r in rows[6:]:
+            d = row_dict(r)
+            code = str(d.get(0, "")).strip()
+            name = str(d.get(1, "")).strip()
+            if not name or not code:
+                continue
+            # Субъекты РФ имеют код, оканчивающийся на 000000000, либо являются АО/отдельными частями областей
+            is_subject = (
+                code.endswith("000000000")
+                or code in ("11100000000", "11001000000", "71100000000", "71140000000", "71001000000")
+            )
+            if is_subject:
+                subject_rows.append((code, _normalize_territory(name), d))
+
+        region_prices: dict[str, dict[str, float]] = {}
+        for rid, rname, _dist, _idx, _chains in REGIONS_RAW:
+            aliases = REGION_NAME_ALIASES.get(rid, [_normalize_territory(rname)])
+            matched_row: dict[int, str] | None = None
+            for alias in aliases:
+                # 1) точное совпадение
+                for _code, sname, d in subject_rows:
+                    if sname == alias:
+                        matched_row = d
+                        break
+                if matched_row is not None:
+                    break
+                # 2) префикс / подстрока
+                for _code, sname, d in subject_rows:
+                    if sname.startswith(alias) or alias in sname:
+                        matched_row = d
+                        break
+                if matched_row is not None:
+                    break
+            if matched_row is not None:
+                region_prices[rid] = extract_prices(matched_row)
+
+        return last_name, rf_prices, region_prices
+
+
+def build_dataset(
+    existing_products_by_id: dict[str, dict] | None = None,
+    xlsx_path: Path | None = None,
+) -> dict:
     existing_map = existing_products_by_id or {}
+    period_label = "октябрь 2026"
+    rf_prices: dict[str, float] = {}
+    region_prices: dict[str, dict[str, float]] = {}
+
+    if xlsx_path is not None and xlsx_path.exists():
+        sheet_name, rf_prices, region_prices = parse_rosstat_xlsx(xlsx_path)
+        m = re.match(r"(\d{2})\((\d{4})\)", sheet_name)
+        if m:
+            months = {
+                "01": "январь", "02": "февраль", "03": "март", "04": "апрель",
+                "05": "май", "06": "июнь", "07": "июль", "08": "август",
+                "09": "сентябрь", "10": "октябрь", "11": "ноябрь", "12": "декабрь",
+            }
+            period_label = f"{months.get(m.group(1), m.group(1))} {m.group(2)}"
+
     merged_products = []
+    direct_matched_products = 0
     for base in BASE_PRODUCTS:
         item = dict(base)
         prev = existing_map.get(item["id"], {})
         item["allergens"] = list(prev.get("allergens", item.get("allergens", [])))
         if "nutrition" in prev:
             item["nutrition"] = prev["nutrition"]
+        if item["id"] in rf_prices:
+            item["basePrice"] = int(rf_prices[item["id"]])
+            src_kind = ROSSTAT_COLUMN_MAP.get(item["id"], ([], 1.0, "rosstat_indexed"))[2]
+            item["priceSource"] = src_kind
+            if src_kind == "rosstat_direct":
+                direct_matched_products += 1
         merged_products.append(item)
 
-    regions = [
-        {
-            "id": rid,
-            "name": name,
-            "district": district,
-            "priceIndex": index,
-            "chains": chains,
-        }
-        for rid, name, district, index, chains in REGIONS_RAW
-    ]
+    rf_basket_total = sum(p["basePrice"] for p in merged_products) or 1
+    regions = []
+    regions_with_direct_data = 0
+    for rid, name, district, fallback_index, chains in REGIONS_RAW:
+        rprices = region_prices.get(rid)
+        if rprices and len(rprices) >= 15:
+            regions_with_direct_data += 1
+            # Вычисляем реальный индекс стоимости корзины субъекта к РФ=1.00 по общим позициям
+            common_ids = [p["id"] for p in merged_products if p["id"] in rprices]
+            reg_sum = sum(rprices[pid] for pid in common_ids)
+            rf_sum = sum(
+                next(p["basePrice"] for p in merged_products if p["id"] == pid)
+                for pid in common_ids
+            )
+            real_index = round(reg_sum / rf_sum, 3) if rf_sum > 0 else fallback_index
+            # Заполняем редкие пустые ячейки региона по его же реальному индексу Росстата
+            complete_prices: dict[str, int] = {}
+            for p in merged_products:
+                pid = p["id"]
+                if pid in rprices:
+                    complete_prices[pid] = int(rprices[pid])
+                else:
+                    complete_prices[pid] = int(round(p["basePrice"] * real_index))
+            regions.append(
+                {
+                    "id": rid,
+                    "name": name,
+                    "district": district,
+                    "priceIndex": real_index,
+                    "chains": chains,
+                    "prices": complete_prices,
+                }
+            )
+        else:
+            regions.append(
+                {
+                    "id": rid,
+                    "name": name,
+                    "district": district,
+                    "priceIndex": fallback_index,
+                    "chains": chains,
+                }
+            )
+
+    has_real = regions_with_direct_data > 0
     return {
         "meta": {
-            "source": "Индексная модель по методологии Росстата (ориентировочный срез 2025/2026, 85 субъектов РФ)",
-            "updatedAt": "2026-12-05",
+            "source": (
+                f"Росстат · Средние потребительские цены по субъектам РФ ({period_label}, sred_potreb_cen_10-2026.xlsx)"
+                if has_real
+                else "Индексная модель по методологии Росстата (ориентировочный срез 2025/2026, 85 субъектов РФ)"
+            ),
+            "sourceUrl": "https://rosstat.gov.ru/statistics/price",
+            "dataPeriod": period_label,
+            "updatedAt": "2026-12-06",
             "regionsCount": len(regions),
             "productsCount": len(merged_products),
-            "note": "Демонстрационная индексная модель (не live-прайс X5): фонд или X5 может заменить цены выгрузкой ЕМИСС или прайсом сетей без правки кода.",
+            "directMatchedProducts": direct_matched_products,
+            "regionsWithDirectData": regions_with_direct_data,
+            "note": (
+                f"Официальные средние потребительские цены Росстата ({period_label}) по {regions_with_direct_data} из {len(regions)} субъектов РФ и {direct_matched_products} прямым товарным позициям (мандарины привязаны к официальной строке «Апельсины»; скидка формата дискаунтера «Чижик» −14% — оценочный ориентир). Не live-прайс X5."
+                if has_real
+                else "Демонстрационная индексная модель (не live-прайс X5): передайте файл sred_potreb_cen_*.xlsx первым аргументом для загрузки реальных цен Росстата."
+            ),
         },
         "settlementMultipliers": SETTLEMENT_MULTIPLIERS,
         "products": merged_products,
@@ -410,6 +673,11 @@ def build_dataset(existing_products_by_id: dict[str, dict] | None = None) -> dic
 def main() -> None:
     out_path = Path(__file__).resolve().parent.parent / "src" / "data" / "regions.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    xlsx_arg = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    if xlsx_arg is None:
+        if out_path.exists():
+            print(f"No .xlsx path provided; keeping existing {out_path}. Usage: python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx")
+            return
     existing_by_id: dict[str, dict] = {}
     if out_path.exists():
         try:
@@ -419,9 +687,13 @@ def main() -> None:
                     existing_by_id[p["id"]] = p
         except Exception:
             existing_by_id = {}
-    data = build_dataset(existing_by_id)
+    data = build_dataset(existing_by_id, xlsx_arg)
     out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {out_path} ({data['meta']['regionsCount']} regions, {data['meta']['productsCount']} products)")
+    print(
+        f"Wrote {out_path} ({data['meta']['regionsCount']} regions, "
+        f"{data['meta']['regionsWithDirectData']} with direct Rosstat prices, "
+        f"{data['meta']['directMatchedProducts']}/{data['meta']['productsCount']} direct products)"
+    )
 
 
 if __name__ == "__main__":

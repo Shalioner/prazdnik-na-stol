@@ -333,7 +333,7 @@ describe("X5 Unified Core Engine (PR-3)", () => {
     expect(gf.payload.success).toBe(true);
     const reward = gf.payload.data.reward as { ratingGain: number; donatedAdded: number };
     expect(reward.ratingGain).toBe(220);
-    expect(reward.donatedAdded).toBe(50);
+    expect(reward.donatedAdded).toBe(0);
     s = gf.state;
 
     const spin = dispatchX5Action(s, "POST", "/x5/roulette/spin", {

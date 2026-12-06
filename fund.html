@@ -316,13 +316,13 @@
           </div>
         </section>
 
-        <!-- 5. Условия акции, ориентировочные цены (индексная модель по методике Росстата, 85 субъектов РФ) и сравнение «Чижик» EDLP -->
+        <!-- 5. Условия акции, официальные цены Росстата (октябрь 2026, 85 субъектов РФ) и планировщик бюджета фонда -->
         <section class="card-panel" id="fund-rosstat">
-          <h2>5. Условия акции, ориентировочные цены (индексная модель по методике Росстата, 85 субъектов РФ) и сравнение с «Чижиком» (EDLP)</h2>
+          <h2>5. Официальные цены Росстата (октябрь 2026, 85 субъектов РФ) и отдача бюджета фонда</h2>
           <ul class="fund-list">
             <li><b>Акция «Праздник на стол» (из <code>src/data/campaigns.ts</code>):</b> проводится БФ X5 «Выручаем» в рамках всероссийской акции <b>«Ёлка желаний»</b> («Движение Первых»). Семьи подают заявку на <b>елкажеланий.рф</b> и получают продуктовый сертификат <b>5 000 ₽</b> для покупок в <b>«Пятёрочке»</b> и <b>«Перекрёстке»</b>; доноры участвуют на <b>праздникнастол.рф</b>. Тумблер скидки −5% в конструкторе — настраиваемая демо-опция расчёта, не является публичной офертой.</li>
-            <li><b>Источник цен:</b> <span id="fund-rosstat-meta">Индексная модель по методологии Росстата (ориентировочный срез)</span>. Поле <code>priceIndex</code> моделирует разброс цен между 85 субъектами РФ, поле <code>chains</code> отражает регионы присутствия X5, а <code>settlementMultipliers</code> (мегаполис ×1,03, средний город ×1,00, малый город ×1,02, село ×1,06) корректирует локальную логистику.</li>
-            <li><b>Ориентир «Чижик EDLP»:</b> рассчитывается в <code>src/core/pricing.ts</code> коэффициентом <code>EDLP_FACTOR = 0.86</code> (условный оценочный параметр прототипа ~−14% для сравнения; сертификаты акции действуют в «Пятёрочке» и «Перекрёстке»).</li>
+            <li><b>Реальный источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены по субъектам РФ (октябрь 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>). Из официального файла <code>sred_potreb_cen_10-2026.xlsx</code> напрямую загружены цены по всем <b>85 субъектам РФ</b> и <b>24 прямым позициям</b> (мандарины привязаны к официальной строке «Апельсины»); индекс <code>priceIndex</code> рассчитан по фактической корзине субъекта к РФ=1,00.</li>
+            <li><b>Ориентир формата дискаунтера «Чижик» (оценочно):</b> рассчитывается в <code>src/core/pricing.ts</code> коэффициентом <code>EDLP_FACTOR = 0.86</code> (условный оценочный ориентир −14% для сравнения; сертификаты акции действуют в «Пятёрочке» и «Перекрёстке»).</li>
           </ul>
           <div class="fund-compare-grid" id="fund-rosstat-compare">
             <div class="fund-compare-card">
@@ -339,6 +339,49 @@
               <b>Москва · мегаполис (5 000 ₽)</b>
               <div class="fund-compare-val" id="fund-cmp-mow">—</div>
               <div class="fund-compare-sub" id="fund-cmp-mow-edlp">—</div>
+            </div>
+          </div>
+
+          <div id="fund-impact-section" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--x5-rule);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;font-size:15.5px;font-weight:900;">Сколько семей закроет бюджет фонда по регионам (Росстат, октябрь 2026)</h3>
+                <div class="x5-sub" id="fund-impact-median-note">Медианная стоимость полной корзины (25 поз., −5%) по 85 субъектам РФ</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn-secondary" data-fund-budget="500000" style="padding:5px 10px;font-size:12px;">500 тыс. ₽</button>
+                <button type="button" class="btn-primary" data-fund-budget="1000000" style="padding:5px 10px;font-size:12px;">1 млн ₽</button>
+                <button type="button" class="btn-secondary" data-fund-budget="5000000" style="padding:5px 10px;font-size:12px;">5 млн ₽</button>
+                <button type="button" class="btn-secondary" id="btn-export-fund-impact-csv" style="padding:5px 10px;font-size:12px;">Скачать CSV (85 рег.)</button>
+              </div>
+            </div>
+            <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
+              <div class="fund-compare-card">
+                <b style="color:#15803d;">Максимум семей на бюджет (Топ-5 доступных регионов)</b>
+                <div id="fund-impact-affordable" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+              </div>
+              <div class="fund-compare-card">
+                <b style="color:#b91c1c;">Нужна повышенная поддержка (Топ-5 самых дорогих регионов)</b>
+                <div id="fund-impact-expensive" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="fund-custom-csv-box" style="margin-top:16px;padding:12px 14px;border-radius:12px;background:#f4faf3;border:1px solid #cde4cb;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <h3 style="margin:0;font-size:14.5px;font-weight:900;">Проверить на своём прайсе магазина (CSV, локально в браузере)</h3>
+                <div class="x5-sub" id="fund-csv-status">Сейчас активны официальные цены Росстата (октябрь 2026). Файл не отправляется на сервер.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn-primary" id="btn-load-demo-csv" style="padding:5px 11px;font-size:12px;">Загрузить демо-прайс (−12%) в 1 клик</button>
+                <label class="btn-secondary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить CSV
+                  <input type="file" id="fund-csv-file" accept=".csv,text/csv" style="display:none;" />
+                </label>
+                <button type="button" class="btn-secondary" id="btn-dl-csv-template" style="padding:5px 10px;font-size:12px;">Скачать шаблон CSV</button>
+                <button type="button" class="btn-secondary" id="btn-reset-custom-csv" style="padding:5px 10px;font-size:12px;display:none;">Сбросить к Росстату</button>
+              </div>
             </div>
           </div>
         </section>

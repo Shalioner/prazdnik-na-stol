@@ -9,6 +9,7 @@ export default defineConfig({
       input: {
         index: resolve(__dirname, "index.html"),
         holiday: resolve(__dirname, "holiday.html"),
+        room: resolve(__dirname, "room.html"),
         fund: resolve(__dirname, "fund.html"),
         learn: resolve(__dirname, "learn.html"),
         games: resolve(__dirname, "games.html"),

@@ -1,14 +1,28 @@
 import regionsData from "../data/regions.json";
+import { loadCustomPriceOverride } from "./priceOverride";
+import { matchRecipesForBasket, type MatchedRecipe } from "./recipes";
 export {
   HOUSEHOLD_DAILY_NORMS,
   MR_231_0253_21_SOURCE,
   NUTRITION_TABLE_SOURCE,
   PRODUCT_NUTRITION_BY_ID,
   calculateBasketNutrition,
+  compareAgainstCarbHeavyBaseline,
+  type BaselineComparisonResult,
   type BasketNutritionSummary,
   type HouseholdDailyNorm,
   type HouseholdKey,
 } from "./nutrition";
+export { matchRecipesForBasket, type MatchedRecipe } from "./recipes";
+export {
+  buildCustomPriceTemplateCsv,
+  buildDemoStorePriceCsv,
+  loadCustomPriceOverride,
+  parseCustomPricesCsv,
+  saveCustomPriceOverride,
+  type CsvParseResult,
+  type CustomPriceOverride,
+} from "./priceOverride";
 import type {
   AllergenKey,
   BasketResult,
@@ -65,11 +79,22 @@ export function calcItemPrice(
   region: RegionInfo,
   settlement: SettlementType,
   x5CharityDiscount: boolean,
+  customPrices?: Record<string, number> | null,
 ): { regionalPrice: number; discountedPrice: number; edlpPrice: number } {
+  const effectiveCustom = customPrices === undefined ? loadCustomPriceOverride()?.prices : customPrices;
+  const overridePrice = effectiveCustom?.[product.id];
   const settlementFactor = REGIONS_DATASET.settlementMultipliers[settlement].factor;
-  const regionalPrice = Math.round(
-    product.basePrice * region.priceIndex * settlementFactor,
-  );
+  let regionalPrice: number;
+  if (typeof overridePrice === "number" && Number.isFinite(overridePrice) && overridePrice > 0) {
+    regionalPrice = Math.round(overridePrice);
+  } else {
+    const directPrice = region.prices?.[product.id];
+    const baseRegional =
+      typeof directPrice === "number" && Number.isFinite(directPrice) && directPrice > 0
+        ? directPrice
+        : product.basePrice * region.priceIndex;
+    regionalPrice = Math.round(baseRegional * settlementFactor);
+  }
   const discountedPrice = x5CharityDiscount
     ? Math.round(regionalPrice * 0.95)
     : regionalPrice;
@@ -173,15 +198,26 @@ export function buildHolidayBasket(params: {
   x5CharityDiscount: boolean;
   diet: DietProfile;
   excludedIds?: string[];
-}): BasketResult {
+  pinnedIds?: string[];
+  qtyOverrides?: Record<string, number>;
+  customPrices?: Record<string, number> | null;
+}): BasketResult & { matchedRecipes: MatchedRecipe[] } {
   const region = getRegionById(params.regionId);
+  const effectiveCustom = params.customPrices === undefined ? loadCustomPriceOverride()?.prices ?? null : params.customPrices;
   const excluded = new Set(params.excludedIds ?? []);
+  const pinned = params.pinnedIds ?? [];
+  const qtyOverrides = params.qtyOverrides ?? {};
   const eligible = filterProductsByDiet(REGIONS_DATASET.products, params.diet).filter(
     (p) => !excluded.has(p.id),
   );
 
   const priority = getPriorityOrder(params.diet);
   const sorted = [...eligible].sort((a, b) => {
+    const pa = pinned.indexOf(a.id);
+    const pb = pinned.indexOf(b.id);
+    if (pa !== -1 || pb !== -1) {
+      return (pa === -1 ? 999 : pa) - (pb === -1 ? 999 : pb);
+    }
     const ia = priority.indexOf(a.id);
     const ib = priority.indexOf(b.id);
     return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
@@ -198,24 +234,37 @@ export function buildHolidayBasket(params: {
       region,
       params.settlement,
       params.x5CharityDiscount,
+      effectiveCustom,
     );
-    if (spentFinal + discountedPrice <= params.budget) {
+    const desiredQty =
+      typeof qtyOverrides[item.id] === "number" && Number.isFinite(qtyOverrides[item.id])
+        ? Math.max(1, Math.min(5, Math.round(qtyOverrides[item.id])))
+        : 1;
+    let fittedQty = 0;
+    for (let q = desiredQty; q >= 1; q -= 1) {
+      if (spentFinal + discountedPrice * q <= params.budget) {
+        fittedQty = q;
+        break;
+      }
+    }
+    if (fittedQty > 0) {
       selected.push({
         ...item,
         regionalPrice,
         discountedPrice,
         edlpPrice,
-        qty: 1,
+        qty: fittedQty,
       });
-      spentFinal += discountedPrice;
-      spentRaw += regionalPrice;
-      spentEdlp += edlpPrice;
+      spentFinal += discountedPrice * fittedQty;
+      spentRaw += regionalPrice * fittedQty;
+      spentEdlp += edlpPrice * fittedQty;
     }
   }
 
   if (params.budget >= 4000 && params.diet.household === "family_kids") {
     const boostIds = ["tangerines", "chicken", "eggs", "milk", "juice"];
     for (const id of boostIds) {
+      if (qtyOverrides[id] !== undefined) continue;
       const target = selected.find((s) => s.id === id);
       if (target && spentFinal + target.discountedPrice <= params.budget) {
         target.qty += 1;
@@ -283,6 +332,8 @@ export function buildHolidayBasket(params: {
   const totalRaw = singleBasketRaw * basketCount;
   const totalEdlp = singleBasketEdlp * basketCount;
 
+  const matchedRecipes = matchRecipesForBasket(selected, params.diet);
+
   return {
     region,
     settlement: params.settlement,
@@ -297,11 +348,118 @@ export function buildHolidayBasket(params: {
       totalRaw > 0 ? Math.round(((totalRaw - totalEdlp) / totalRaw) * 100) : 14,
     remaining: Math.max(0, params.budget - totalFinal),
     dishes,
+    matchedRecipes,
     basketCount,
     singleBasketFinal,
     singleBasketRaw,
     singleBasketEdlp,
+    customPriceApplied: Boolean(effectiveCustom && Object.keys(effectiveCustom).length > 0),
   };
+}
+
+export interface ReplacementOption {
+  id: string;
+  name: string;
+  unit: string;
+  department: string;
+  discountedPrice: number;
+  priceDeltaRub: number;
+  fitsBudget: boolean;
+}
+
+/**
+ * Подбирает до 3 подходящих по диете и аллергиям замен для выбранного товара корзины
+ * с точной разницей в рублях (дешевле / дороже) и проверкой бюджета.
+ */
+export function suggestReplacements(
+  itemId: string,
+  basket: BasketResult,
+  diet: DietProfile,
+  excludedIds: string[] = [],
+  customPrices?: Record<string, number> | null,
+): ReplacementOption[] {
+  const current = basket.items.find((it) => it.id === itemId);
+  if (!current) return [];
+  const inBasketIds = new Set(basket.items.map((it) => it.id));
+  const excluded = new Set(excludedIds);
+  const currentTotalCost = current.discountedPrice * current.qty;
+  const availableBudget = basket.remaining + currentTotalCost;
+
+  const candidates = filterProductsByDiet(REGIONS_DATASET.products, diet)
+    .filter((p) => p.id !== itemId && !inBasketIds.has(p.id) && !excluded.has(p.id))
+    .map((p) => {
+      const priced = calcItemPrice(
+        p,
+        basket.region,
+        basket.settlement,
+        basket.x5CharityDiscount,
+        customPrices,
+      );
+      const priceDeltaRub = priced.discountedPrice - current.discountedPrice;
+      return {
+        id: p.id,
+        name: p.name,
+        unit: p.unit,
+        department: p.department,
+        discountedPrice: priced.discountedPrice,
+        priceDeltaRub,
+        fitsBudget: priced.discountedPrice <= availableBudget,
+        sameDept: p.department === current.department,
+        hasProtein: p.tags.includes("protein"),
+      };
+    })
+    .sort((a, b) => {
+      if (a.fitsBudget !== b.fitsBudget) return a.fitsBudget ? -1 : 1;
+      if (a.sameDept !== b.sameDept) return a.sameDept ? -1 : 1;
+      if (a.hasProtein !== b.hasProtein) return a.hasProtein ? -1 : 1;
+      return Math.abs(a.priceDeltaRub) - Math.abs(b.priceDeltaRub);
+    });
+
+  return candidates.slice(0, 3).map(({ sameDept: _s, hasProtein: _p, ...rest }) => rest);
+}
+
+/**
+ * Формирует готовое 0-PII сообщение для отправки семье в WhatsApp или Telegram.
+ */
+export function formatFamilyMessengerText(
+  basket: BasketResult,
+  locationLabel: string,
+  recipes: MatchedRecipe[],
+  checklistUrl: string,
+): string {
+  const grouped = groupItemsByDepartment(basket.items);
+  const deptLines = Object.entries(grouped)
+    .map(([dept, items]) => {
+      const rows = items
+        .map(
+          (it) =>
+            `  - ${it.name}${it.qty > 1 ? ` x${it.qty}` : ""} (${it.unit}) ~ ${(it.discountedPrice * it.qty).toLocaleString("ru-RU")} руб.`,
+        )
+        .join("\n");
+      return `${dept}:\n${rows}`;
+    })
+    .join("\n\n");
+
+  const recipeLines = recipes.length
+    ? `\n\nЧто получится приготовить:\n${recipes
+        .slice(0, 4)
+        .map((r) => `- ${r.title} (${r.minutes} мин, ${r.cookwareLabel})`)
+        .join("\n")}`
+    : "";
+
+  const chainNote = basket.region.chains.some((c) => c === "5ka" || c === "perekrestok")
+    ? "Сертификат действует в магазинах «Пятёрочка» и «Перекрёсток»."
+    : "В этом регионе пока нет магазинов X5, расчёт по Росстату подойдёт для локальных закупок НКО.";
+
+  return [
+    `Список продуктов «Праздник на стол» (${locationLabel})`,
+    `Бюджет: ${basket.budget.toLocaleString("ru-RU")} руб. | Позиций: ${basket.items.length} | Итого ~${basket.singleBasketFinal.toLocaleString("ru-RU")} руб. (остаток ~${basket.remaining.toLocaleString("ru-RU")} руб.)`,
+    chainNote,
+    "",
+    deptLines + recipeLines,
+    "",
+    `Открыть офлайн чек-лист на телефоне: ${checklistUrl}`,
+  ].join("\n");
 }
 
 export function buildHolidayApiResponse(req: HolidayBasketRequest): HolidayBasketResponse {
@@ -370,4 +528,99 @@ export function groupItemsByDepartment<T extends { department: string }>(
     acc[item.department].push(item);
     return acc;
   }, {});
+}
+
+export interface FundRegionalImpactRow {
+  regionId: string;
+  regionName: string;
+  district: string;
+  priceIndex: number;
+  hasX5: boolean;
+  fullTableCostRub: number;
+  familiesCoveredByRealCost: number;
+  itemsPer5000Cert: number;
+}
+
+export interface FundRegionalImpactSummary {
+  fundBudgetRub: number;
+  dataSource: string;
+  dataPeriod: string;
+  medianTableCostRub: number;
+  familiesAtMedian: number;
+  mostAffordable: FundRegionalImpactRow[];
+  mostExpensive: FundRegionalImpactRow[];
+  allRegions: FundRegionalImpactRow[];
+}
+
+/**
+ * Аналитический расчёт для БФ «Выручаем»: сколько полных праздничных столов
+ * закрывает заданный бюджет (например, 1 000 000 ₽) по реальным ценам Росстата в 85 субъектах РФ.
+ */
+export function computeFundRegionalImpact(fundBudgetRub = 1_000_000): FundRegionalImpactSummary {
+  const safeFundBudget = Math.max(50_000, Math.round(Number.isFinite(fundBudgetRub) ? fundBudgetRub : 1_000_000));
+  const standardDiet: DietProfile = {
+    household: "family_kids",
+    noSugar: false,
+    gentleDiet: false,
+    noOven: false,
+  };
+
+  const allRegions: FundRegionalImpactRow[] = REGIONS_DATASET.regions.map((region) => {
+    const fullTableCostRub = REGIONS_DATASET.products.reduce((sum, p) => {
+      return sum + calcItemPrice(p, region, "city", true).discountedPrice;
+    }, 0);
+    const cert5000 = buildHolidayBasket({
+      regionId: region.id,
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: standardDiet,
+    });
+    const familiesCoveredByRealCost =
+      fullTableCostRub > 0 ? Math.floor(safeFundBudget / fullTableCostRub) : 0;
+
+    return {
+      regionId: region.id,
+      regionName: region.name,
+      district: region.district,
+      priceIndex: region.priceIndex,
+      hasX5: region.chains.length > 0,
+      fullTableCostRub,
+      familiesCoveredByRealCost,
+      itemsPer5000Cert: cert5000.items.length,
+    };
+  });
+
+  const sortedByCost = [...allRegions].sort((a, b) => a.fullTableCostRub - b.fullTableCostRub);
+  const mid = Math.floor(sortedByCost.length / 2);
+  const medianTableCostRub = sortedByCost[mid]?.fullTableCostRub ?? 5000;
+  const familiesAtMedian = medianTableCostRub > 0 ? Math.floor(safeFundBudget / medianTableCostRub) : 0;
+
+  return {
+    fundBudgetRub: safeFundBudget,
+    dataSource: REGIONS_DATASET.meta.source,
+    dataPeriod: REGIONS_DATASET.meta.dataPeriod ?? REGIONS_DATASET.meta.updatedAt,
+    medianTableCostRub,
+    familiesAtMedian,
+    mostAffordable: sortedByCost.slice(0, 5),
+    mostExpensive: sortedByCost.slice(-5).reverse(),
+    allRegions: sortedByCost,
+  };
+}
+
+export function fundImpactToCsv(summary: FundRegionalImpactSummary): string {
+  const header = "regionId,regionName,district,priceIndex,hasX5,fullTableCostRub,familiesPerBudget,itemsPer5000Cert";
+  const rows = summary.allRegions.map((r) =>
+    [
+      r.regionId,
+      `"${r.regionName.replace(/"/g, '""')}"`,
+      r.district,
+      r.priceIndex.toFixed(3),
+      r.hasX5 ? "yes" : "no",
+      r.fullTableCostRub,
+      r.familiesCoveredByRealCost,
+      r.itemsPer5000Cert,
+    ].join(","),
+  );
+  return `\uFEFF# Бюджет фонда: ${summary.fundBudgetRub} RUB; источник: ${summary.dataSource}\r\n${header}\r\n${rows.join("\r\n")}`;
 }

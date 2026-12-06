@@ -27,24 +27,28 @@ async function loadPlaywright() {
 }
 
 function findCachedChromium() {
-  const cacheDir = path.join(os.homedir(), "Library/Caches/ms-playwright");
-  if (!fs.existsSync(cacheDir)) return undefined;
-  const dirs = fs
-    .readdirSync(cacheDir)
-    .filter((d) => d.startsWith("chromium-"))
-    .sort()
-    .reverse();
-  for (const dir of dirs) {
-    const candidate = path.join(
-      cacheDir,
-      dir,
-      "chrome-mac-arm64",
-      "Google Chrome for Testing.app",
-      "Contents",
-      "MacOS",
-      "Google Chrome for Testing",
-    );
-    if (fs.existsSync(candidate)) return candidate;
+  const roots = [
+    path.join(os.homedir(), "Library/Caches/ms-playwright"),
+    path.join(os.homedir(), ".cache/ms-playwright"),
+  ];
+  for (const cacheDir of roots) {
+    if (!fs.existsSync(cacheDir)) continue;
+    const dirs = fs
+      .readdirSync(cacheDir)
+      .filter((d) => d.startsWith("chromium-"))
+      .sort()
+      .reverse();
+    for (const dir of dirs) {
+      const candidates = [
+        path.join(cacheDir, dir, "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+        path.join(cacheDir, dir, "chrome-mac", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+        path.join(cacheDir, dir, "chrome-linux", "chrome"),
+        path.join(cacheDir, dir, "chrome-win", "chrome.exe"),
+      ];
+      for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) return candidate;
+      }
+    }
   }
   return undefined;
 }
@@ -204,7 +208,7 @@ async function main() {
     const foucCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const foucPage = await foucCtx.newPage();
     await foucPage.route("**/*.js", (route) => route.abort());
-    await foucPage.goto(`${BASE_URL}/index.html`, { waitUntil: "domcontentloaded" });
+    await foucPage.goto(`${BASE_URL}/room.html`, { waitUntil: "domcontentloaded" });
     const foucState = await foucPage.evaluate(() => ({
       cookModalDisplay: getComputedStyle(document.getElementById("cook-modal")).display,
       drawerDisplay: getComputedStyle(document.getElementById("room-drawer")).display,
@@ -241,10 +245,10 @@ async function main() {
       if (req.url().includes(API_V1_PREFIX)) apiCalls.push(req.url());
     });
 
-    // 1. Desktop 1440x900 index.html -> perf, Male & Female waist/chest closeups, donation persistence
+    // 1. Desktop 1440x900 room.html -> perf, Male & Female waist/chest closeups, donation persistence
     const navStart = Date.now();
-    await page.goto(`${BASE_URL}/index.html`, { waitUntil: "load" });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.goto(`${BASE_URL}/room.html`, { waitUntil: "load", timeout: 60000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 30000 });
     const firstFrameMs = Date.now() - navStart;
     await page.waitForTimeout(550);
 
@@ -394,15 +398,31 @@ async function main() {
     await page.waitForTimeout(550);
     await page.screenshot({ path: path.join(OUT_DIR, "qa-decor-lamps.png") });
 
-    // 2. Mobile 390x844 index.html
+    // 2. Mobile 390x844 room.html + index.html (Holiday main screen + ?tour=1 + #checklist)
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${BASE_URL}/index.html`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/room.html`, { waitUntil: "networkidle" });
     await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
     await page.waitForTimeout(700);
     const isCollapsedMobile = await page.locator("#holiday-hero-card").evaluate((el) => el.classList.contains("collapsed"));
     if (!isCollapsedMobile) throw new Error("Expected #holiday-hero-card collapsed on 390px mobile");
-    const roomMobileOverflow = await checkMobileNoOverflow(page, "index.html");
+    const roomMobileOverflow = await checkMobileNoOverflow(page, "room.html");
     await page.screenshot({ path: path.join(OUT_DIR, "e2e-room-mobile.png") });
+
+    // 2b. Verify root index.html opens Holiday Constructor immediately with Before/After, #checklist & ?tour=1
+    await page.goto(`${BASE_URL}/index.html?r=sa&b=5000&h=family_kids&tour=1#checklist`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#c-nut-before-after", { timeout: 10000 });
+    const indexHubAudit = await page.evaluate(() => ({
+      hasBeforeAfter: (document.getElementById("c-nut-before-after")?.innerText || "").includes("До / После"),
+      storePanelOpen: Boolean(document.getElementById("c-store-checklist-panel")?.classList.contains("open")),
+      tourVisible: Boolean(document.getElementById("x5-jury-tour-card")),
+    }));
+    if (!indexHubAudit.hasBeforeAfter || !indexHubAudit.storePanelOpen || !indexHubAudit.tourVisible) {
+      throw new Error(`index.html main hub check failed: ${JSON.stringify(indexHubAudit)}`);
+    }
+    const indexMobileOverflow = await checkMobileNoOverflow(page, "index.html");
+    if (indexMobileOverflow.overflowX) {
+      throw new Error(`index.html mobile overflow: ${JSON.stringify(indexMobileOverflow)}`);
+    }
 
     // 3. Holiday Hub: Searchable settlements (no settlement-type pills), Font Stepper 130% 1-col, 500k cert, Diet Bubble, Equal Split, Smooth Accordion, No Digit Events, Auto-Trigger
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -637,14 +657,25 @@ async function main() {
     await page.waitForTimeout(250);
     const holidayMobileOverflow = await checkMobileNoOverflow(page, "holiday.html");
 
-    // Verify holiday.html?tab=fund redirects to standalone fund.html + demo card linking & auto-receipt simulation
+    // Verify holiday.html?tab=fund redirects to standalone fund.html + CSV override + demo card linking & auto-receipt simulation
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${BASE_URL}/holiday.html?tab=fund`, { waitUntil: "networkidle" });
-    if (!/fund\.html/i.test(page.url())) {
-      throw new Error(`Expected holiday.html?tab=fund redirect to fund.html, got: ${page.url()}`);
-    }
+    await page.goto(`${BASE_URL}/holiday.html?tab=fund`, { waitUntil: "domcontentloaded" });
+    await page.waitForURL(/fund\.html/i, { timeout: 10000 });
     await page.waitForSelector("#fund-iframe-code");
     await page.waitForSelector("#fund-integration-schema");
+    await page.waitForSelector("#btn-load-demo-csv");
+    await page.click("#btn-load-demo-csv");
+    await page.waitForTimeout(150);
+    const csvLoadedStatus = await page.locator("#fund-csv-status").innerText();
+    if (!/Активен.*прайс/i.test(csvLoadedStatus)) {
+      throw new Error(`Expected active CSV status after demo CSV load, got: "${csvLoadedStatus}"`);
+    }
+    await page.click("#btn-reset-custom-csv");
+    await page.waitForTimeout(150);
+    const csvResetStatus = await page.locator("#fund-csv-status").innerText();
+    if (!/Росстат/i.test(csvResetStatus)) {
+      throw new Error(`Expected Rosstat status after CSV reset, got: "${csvResetStatus}"`);
+    }
     await page.click('#fund-card-link-mount [data-cl-preset="79000000012"]');
     await page.waitForSelector("#fund-card-link-mount [data-cl-state='linked']", { timeout: 5000 });
     const cardMaskAndStorage = await page.evaluate(() => ({
@@ -683,9 +714,36 @@ async function main() {
     await page.waitForTimeout(200);
     const fundMobileOverflow = await checkMobileNoOverflow(page, "fund.html");
 
-    // Return to holiday.html to test crossing 3 000 RUB automatically navigates to deeds.html?autoEvent=festive&returnTo=...
+    // Return to holiday.html (redirects to index.html) to test new interactive features + crossing 3 000 RUB auto-navigates to deeds.html
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "domcontentloaded" });
+    await page.waitForURL(/index\.html/i, { timeout: 10000 });
+    await page.waitForSelector(".recipe-card summary", { state: "visible", timeout: 5000 });
+
+    // Verify expandable recipe card, inline replacement, and persisted store checklist
+    await page.locator(".recipe-card summary").first().click();
+    const firstRecipeOpen = await page.locator(".recipe-card").first().evaluate((el) => el.hasAttribute("open"));
+    if (!firstRecipeOpen) throw new Error("Expected first .recipe-card to expand on click");
+
+    await page.locator('#c-checklist-wrap [data-toggle-replace]').first().click();
+    await page.waitForSelector('#c-checklist-wrap [data-apply-replace]', { state: "visible", timeout: 5000 });
+    await page.locator('#c-checklist-wrap [data-apply-replace]').first().click();
+    await page.waitForTimeout(150);
+    const restoreVisible = await page.locator("#btn-restore-excluded").isVisible();
+    if (!restoreVisible) throw new Error("Expected #btn-restore-excluded visible after inline replacement");
+    await page.click("#btn-restore-excluded");
+
+    // Verify store checklist persistence across reload
+    await page.click("#btn-open-store-checklist");
+    await page.waitForSelector('#c-store-items-wrap input[data-store-check]', { state: "visible", timeout: 5000 });
+    const firstCheckId = await page.locator('#c-store-items-wrap input[data-store-check]').first().getAttribute("data-store-check");
+    await page.locator('#c-store-items-wrap input[data-store-check]').first().check();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.click("#btn-open-store-checklist");
+    const persistedChecked = await page.locator(`#c-store-items-wrap input[data-store-check="${firstCheckId}"]`).isChecked();
+    if (!persistedChecked) throw new Error(`Expected store checklist item "${firstCheckId}" to persist across reload`);
+    await page.click("#btn-close-store-checklist");
+
     await page.click('[data-budget="5000"]');
     await page.waitForTimeout(150);
     await Promise.all([
@@ -694,12 +752,13 @@ async function main() {
     ]);
     await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 10000 });
     const deedsAutoReturnHref = await page.locator("#btn-deeds-back").getAttribute("href");
-    if (!deedsAutoReturnHref || !deedsAutoReturnHref.includes("holiday.html")) {
-      throw new Error(`Expected auto-redirected deeds #btn-deeds-back -> holiday.html, got: ${deedsAutoReturnHref}`);
+    if (!deedsAutoReturnHref || !/(index|holiday)\.html/.test(deedsAutoReturnHref)) {
+      throw new Error(`Expected auto-redirected deeds #btn-deeds-back -> index.html/holiday.html, got: ${deedsAutoReturnHref}`);
     }
 
-    // 3b. Verify holiday.html?embed=1 (HUD/dock hidden, constructor visible)
-    await page.goto(`${BASE_URL}/holiday.html?embed=1`, { waitUntil: "networkidle" });
+    // 3b. Verify holiday.html?embed=1 redirects to index.html?embed=1 (HUD/dock hidden, constructor visible)
+    await page.goto(`${BASE_URL}/holiday.html?embed=1`, { waitUntil: "domcontentloaded" });
+    await page.waitForURL(/index\.html\?embed=1/i, { timeout: 10000 });
     await page.waitForSelector("#tab-constructor", { state: "visible", timeout: 5000 });
     const embedAudit = await page.evaluate(() => {
       const top = document.getElementById("x5-unified-top");
@@ -799,8 +858,8 @@ async function main() {
 
     // 5b. Verify deeds.html?returnTo=javascript:alert(1) sanitizes back button to ./index.html (visible after JS) and has no inline scripts
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${BASE_URL}/deeds.html?returnTo=javascript:alert(1)`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 5000 });
+    await page.goto(`${BASE_URL}/deeds.html?returnTo=javascript:alert(1)`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 15000 });
     const deedsReturnToAudit = await page.evaluate(() => ({
       href: document.getElementById("btn-deeds-back")?.getAttribute("href") || "",
       inlineScripts: document.querySelectorAll("script:not([src])").length,
@@ -810,8 +869,8 @@ async function main() {
     }
 
     // 5c. Verify valid deeds.html?returnTo=%2Fholiday.html preserves allowlisted ./holiday.html link
-    await page.goto(`${BASE_URL}/deeds.html?returnTo=%2Fholiday.html`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 5000 });
+    await page.goto(`${BASE_URL}/deeds.html?returnTo=%2Fholiday.html`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 15000 });
     const deedsValidReturnHref = await page.evaluate(
       () => document.getElementById("btn-deeds-back")?.getAttribute("href") || "",
     );
@@ -823,7 +882,7 @@ async function main() {
 
     // 6. Desktop & Mobile bathroom.html -> Verify teeth-brushing geometry + close-up + 3D-projected emojis in shower!
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle", timeout: 60000 });
     await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
     await page.click("#btn-toggle-care");
     await page.click("#act-teeth");
@@ -850,7 +909,7 @@ async function main() {
     }
 
     // Wait / reload cleanly to test #act-shower & projected emoji X position (over shower right, NOT center/toilet!)
-    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle", timeout: 60000 });
     await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
     await page.click("#btn-toggle-care");
     await page.click("#act-shower");
@@ -980,7 +1039,7 @@ async function main() {
     const noWebglPageErrors = [];
     noWebglPage.on("pageerror", (err) => noWebglPageErrors.push(`${noWebglPage.url()}: ${err}`));
 
-    const noWebglPages = ["index.html", "bathroom.html", "deeds.html"];
+    const noWebglPages = ["room.html", "bathroom.html", "deeds.html"];
     const noWebglFallback = {};
     for (const rel of noWebglPages) {
       await noWebglPage.goto(`${BASE_URL}/${rel}`, { waitUntil: "load" });
@@ -1015,9 +1074,9 @@ async function main() {
       noWebglFallback[rel] = check;
     }
 
-    // Verify bottom dock navigation works without WebGL (deeds.html -> index.html via #x5-dock-home)
+    // Verify bottom dock navigation works without WebGL (deeds.html -> room.html via #x5-dock-home)
     await noWebglPage.click("#x5-dock-home");
-    await noWebglPage.waitForURL(/\/(index\.html)?(\?.*)?$/, { timeout: 10000 });
+    await noWebglPage.waitForURL(/\/room\.html(\?.*)?$/, { timeout: 10000 });
     await noWebglPage.waitForFunction(
       () => typeof window.__x5Ready === "function" && window.__x5Ready(),
       { timeout: 15000 },

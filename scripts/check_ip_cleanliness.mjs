@@ -10,7 +10,6 @@ const SKIP_DIRS = new Set([
   "dist",
   ".playwright-cli",
   ".playwright-verify",
-  "x5-grechka-submission",
   "judging",
   "art",
   "__pycache__",
@@ -32,6 +31,7 @@ const TEXT_EXTS = new Set([
   ".md",
   ".py",
   ".sh",
+  ".txt",
   ".yaml",
   ".yml",
 ]);
@@ -55,6 +55,7 @@ const SELF_REL = "scripts/check_ip_cleanliness.mjs";
 const ENTRY_HTMLS = [
   "index.html",
   "holiday.html",
+  "room.html",
   "fund.html",
   "learn.html",
   "games.html",

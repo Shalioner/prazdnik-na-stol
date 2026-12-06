@@ -3,6 +3,7 @@ export const DEFAULT_RETURN_TO = "./index.html";
 const ALLOWED_PAGES = new Set<string>([
   "index.html",
   "holiday.html",
+  "room.html",
   "games.html",
   "fund.html",
   "learn.html",

@@ -19,6 +19,7 @@ import {
 import { computeLiveFairness, spinGrantRoulette } from "./leagues";
 import { REGIONS_DATASET, buildHolidayApiResponse } from "./pricing";
 import {
+  FOOD_SET_UNIT_RUB,
   calculateRounding,
   computeReceiptHash,
   fnv1aHash,
@@ -181,10 +182,10 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
       cityContributions: { c_kzn: 640 },
       family: {
         members: [
-          { id: "fam_mom", name: "Мама Елена", relation: "Мама", cityId: "c_kzn", gender: "female" },
-          { id: "fam_grandma", name: "Бабушка Галина", relation: "Бабушка", cityId: "c_myshkin", gender: "female" },
-          { id: "fam_brother", name: "Брат Артём", relation: "Брат", cityId: "c_spb", gender: "male" },
-          { id: "fam_dad", name: "Папа Сергей", relation: "Папа", cityId: "c_perm", gender: "male" },
+          { id: "fam_mom", name: "Мама Елена", handle: "@elena_kzn", relation: "Мама", cityId: "c_kzn", gender: "female" },
+          { id: "fam_grandma", name: "Бабушка Галина", handle: "@galina_myshkin", relation: "Бабушка", cityId: "c_myshkin", gender: "female" },
+          { id: "fam_brother", name: "Брат Артём", handle: "@artem_spb", relation: "Брат", cityId: "c_spb", gender: "male" },
+          { id: "fam_dad", name: "Папа Сергей", handle: "@sergey_perm", relation: "Папа", cityId: "c_perm", gender: "male" },
         ],
         gifts: [],
         pools: [
@@ -232,20 +233,22 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
         {
           receiptHash: "X5D-7K2M-9P",
           date: formatMskDateTime(nowMs),
-          source: "Округление чеков Пятёрочки",
+          source: "Округление чеков Пятёрочки (демо-пример)",
           chain: "5ka",
           amountRub: 270,
-          basketsEq: 1,
+          basketsEq: 0,
           cityName: "Казань",
+          demo: true,
         },
         {
           receiptHash: "X5D-4N8R-3L",
           date: formatMskDateTime(nowMs - 86_400_000),
-          source: "Чижик · Полка добра EDLP",
+          source: "Чижик · Полка добра (демо-пример)",
           chain: "chizhik",
           amountRub: 180,
-          basketsEq: 1,
+          basketsEq: 0,
           cityName: "Казань",
+          demo: true,
         },
       ],
       suspendedItemsCount: 3,
@@ -378,7 +381,18 @@ export function normalizeRootState(
       whitebox_jk: normalizeApartmentState(rx5.apartments?.whitebox_jk, defaultWhiteboxApartment()),
     },
     family: {
-      members: Array.isArray(rx5.family?.members) ? rx5.family.members : base.x5.family.members,
+      members: Array.isArray(rx5.family?.members)
+        ? rx5.family.members.map((m) => {
+            if (m && typeof m === "object" && !m.handle) {
+              const seeded = base.x5.family.members.find((b) => b.id === m.id);
+              return {
+                ...m,
+                handle: seeded?.handle || `@x5_${fnv1aHash(String(m.id || m.name || "user")).toString(36).slice(0, 6)}`,
+              };
+            }
+            return m;
+          })
+        : base.x5.family.members,
       gifts: Array.isArray(rx5.family?.gifts) ? rx5.family.gifts : [],
       pools: Array.isArray(rx5.family?.pools) ? rx5.family.pools : base.x5.family.pools,
     },
@@ -1583,9 +1597,35 @@ export function dispatchX5Action(
       : "c_kzn";
     const gender: MascotGender = body?.gender === "male" ? "male" : "female";
     if (!name) return { state: prevState, ...fail("Укажите имя близкого") };
+
+    let handle: string;
+    const rawHandle = typeof body?.handle === "string" ? body.handle.trim() : "";
+    if (rawHandle) {
+      const stripped = rawHandle.replace(/^@+/, "").toLowerCase();
+      if (!/^[a-z0-9_]{3,24}$/.test(stripped) || /^\d{7,}$/.test(stripped)) {
+        return {
+          state: prevState,
+          ...fail("Никнейм должен содержать 3–24 символа (латиница, цифры, _), без номера телефона и email"),
+        };
+      }
+      handle = `@${stripped}`;
+      const exists = x5.family.members.some(
+        (m) => String(m.handle || "").toLowerCase() === handle,
+      );
+      if (exists) {
+        return {
+          state: prevState,
+          ...fail(`Участник ${handle} уже есть в списке семьи`),
+        };
+      }
+    } else {
+      handle = `@x5_${fnv1aHash(`${name}:${nowMs}`).toString(36).slice(0, 6)}`;
+    }
+
     const member = {
-      id: `fam_${fnv1aHash(`${name}:${nowMs}`).toString(36)}`,
+      id: `fam_${fnv1aHash(`${name}:${handle}:${nowMs}`).toString(36)}`,
       name,
+      handle,
       relation,
       cityId,
       gender,
@@ -1829,7 +1869,7 @@ export function dispatchX5Action(
       : normalizeCampaignIds(x5.selectedCampaignIds);
 
     const { newlyUnlockedEvents, autoTriggerEvent } = applyDonationAndCheckMilestones(x5, amountRub);
-    const addBaskets = Math.max(1, Math.round(amountRub / 300));
+    const addBaskets = Math.floor(amountRub / FOOD_SET_UNIT_RUB);
     x5.basketsDonated = (x5.basketsDonated || 0) + addBaskets;
     const ptsEarned = Math.max(4, Math.round((amountRub / 12) * mult));
     const ratingEarned = Math.max(4, Math.round((amountRub / 8) * mult));
@@ -1840,7 +1880,7 @@ export function dispatchX5Action(
     const prefix = isAutoCheck
       ? `Авточек (демо) · ${CHAIN_LABELS[chain] || "X5"}`
       : validReceiptTotal !== null
-        ? `Округление чека ${Math.round(validReceiptTotal)} ₽`
+        ? `Округление чека · ${CHAIN_LABELS[chain] || "X5"}`
         : `Округление / взнос · ${CHAIN_LABELS[chain] || "X5"}`;
     const entries = appendSplitCampaignLedger(x5, {
       prefix,
@@ -2187,32 +2227,12 @@ export function dispatchX5Action(
     if (Array.isArray(body?.selectedCampaignIds)) {
       x5.selectedCampaignIds = normalizeCampaignIds(body.selectedCampaignIds);
     }
-    let autoTriggerEvent: CharityEventDef | null = null;
+    const autoTriggerEvent: CharityEventDef | null = null;
     if (body?.addDonationRub !== undefined) {
-      if (
-        typeof body.addDonationRub !== "number" ||
-        !Number.isFinite(body.addDonationRub) ||
-        body.addDonationRub <= 0 ||
-        body.addDonationRub > MAX_DONATION_RUB
-      ) {
-        return {
-          state: prevState,
-          ...fail("Сумма взноса должна быть конечным числом от 1 до 100 000 ₽"),
-        };
-      }
-      const addRub = Math.max(1, Math.round(body.addDonationRub));
-      autoTriggerEvent = applyDonationAndCheckMilestones(x5, addRub).autoTriggerEvent;
-      x5.basketsDonated += 1;
-      creditRegionalScore(x5, Math.round(addRub / 10));
-      appendSplitCampaignLedger(x5, {
-        prefix: "Взнос из профиля",
-        chain: "5ka",
-        totalRub: addRub,
-        campaignIds: x5.selectedCampaignIds,
-        basketsEqTotal: 1,
-        nowMs,
-        operationId: opId,
-      });
+      return {
+        state: prevState,
+        ...fail("Для учёта пожертвований используйте отдельный эндпоинт /x5/event-donate"),
+      };
     }
     if (
       typeof body?.roundingStep === "number" &&
@@ -2490,8 +2510,8 @@ export function dispatchX5Action(
 
     x5.suspendedItemsCount = (x5.suspendedItemsCount || 0) + 1;
     const { newlyUnlockedEvents, autoTriggerEvent } = applyDonationAndCheckMilestones(x5, amountRub + remainderRub);
-    const basketsEq = amountRub > 0 ? Math.max(1, Math.round(amountRub / 250)) : 0;
-    const remainderBasketsEq = remainderRub > 0 ? Math.max(1, Math.round(remainderRub / 300)) : 0;
+    const basketsEq = amountRub > 0 ? Math.floor(amountRub / FOOD_SET_UNIT_RUB) : 0;
+    const remainderBasketsEq = remainderRub > 0 ? Math.floor(remainderRub / FOOD_SET_UNIT_RUB) : 0;
     x5.basketsDonated = (x5.basketsDonated || 0) + basketsEq + remainderBasketsEq;
     const mult = chain === "chizhik" ? 1.1 : 1.0;
     creditRegionalScore(x5, Math.round(((amountRub + remainderRub) / 4) * mult));
@@ -2757,7 +2777,6 @@ export function dispatchX5Action(
     const gameId = Object.prototype.hasOwnProperty.call(ALLOWED_GAME_TITLES, rawGameId)
       ? rawGameId
       : "basket";
-    const gameTitle = ALLOWED_GAME_TITLES[gameId];
     const parsedScore = Number(body?.score ?? 0);
     const rawScore = Number.isFinite(parsedScore)
       ? Math.min(100_000, Math.max(0, Math.round(parsedScore)))
@@ -2776,24 +2795,9 @@ export function dispatchX5Action(
     x5.satiety = Math.max(15, (x5.satiety || 60) - 6);
     x5.cleanliness = Math.max(15, (x5.cleanliness || 60) - 5);
 
-    let donatedAdded = 0;
-    let gameAutoEvent: CharityEventDef | null = null;
-    if (won || rawScore >= 120) {
-      donatedAdded = 50;
-      gameAutoEvent = applyDonationAndCheckMilestones(x5, donatedAdded).autoTriggerEvent;
-      if (gameId === "basket" || gameId === "certificate") {
-        x5.basketsDonated = (x5.basketsDonated || 0) + 1;
-      }
-      appendSplitCampaignLedger(x5, {
-        prefix: `Мини-игра «${gameTitle}» · демо-спонсор`,
-        chain: chizhikBoost ? "chizhik" : "5ka",
-        totalRub: donatedAdded,
-        campaignIds: x5.selectedCampaignIds,
-        basketsEqTotal: gameId === "basket" || gameId === "certificate" ? 1 : 0,
-        nowMs,
-        operationId: opId,
-      });
-    }
+    // Игры начисляют только игровые баллы ★ и рейтинг, но не генерируют рубли фонда и записи реестра
+    const donatedAdded = 0;
+    const gameAutoEvent: CharityEventDef | null = null;
 
     let pantryDrop: { id: string; name: string; unit?: string; category?: string } | null =
       null;

@@ -1,4 +1,6 @@
 import { renderQrSvg } from "../components/qrSvg";
+import { onVoicesReady, speakRussianText, stopRussianSpeech } from "../components/speech";
+import { startInteractiveTour } from "../components/tour";
 import {
   renderAchievementTrophySvg,
   renderDeckEmblemSvg,
@@ -13,7 +15,12 @@ import {
   REGIONS_DATASET,
   buildHolidayBasket,
   calculateBasketNutrition,
+  compareAgainstCarbHeavyBaseline,
+  formatFamilyMessengerText,
   groupItemsByDepartment,
+  loadCustomPriceOverride,
+  saveCustomPriceOverride,
+  suggestReplacements,
 } from "../core/pricing";
 import { calculateRounding, computeReceiptHash, ledgerToCsvExport, ledgerToJsonExport } from "../core/rounding";
 import { escapeHtml } from "../core/sanitize";
@@ -78,6 +85,10 @@ let fontScaleIdx = Math.max(
 );
 if (!FONT_STEPS[fontScaleIdx]) fontScaleIdx = 1;
 let excludedIds: string[] = [];
+let pinnedIds: string[] = [];
+let qtyOverrides: Record<string, number> = {};
+let openReplaceItemId: string | null = null;
+let isSpeakingList = false;
 const diet: DietProfile = {
   household: "family_kids",
   gentleDiet: false,
@@ -87,6 +98,86 @@ const diet: DietProfile = {
 };
 const collapsedDecks = new Set<string>();
 const openQuizTasks = new Set<string>();
+const checkedStoreItemIds = new Set<string>();
+let currentChecklistStorageKey = "";
+let storeModeOpen = window.location.hash === "#checklist";
+
+function syncCheckedStoreItemsForKey(storageKey: string) {
+  if (storageKey === currentChecklistStorageKey) return;
+  currentChecklistStorageKey = storageKey;
+  checkedStoreItemIds.clear();
+  try {
+    const raw = safeStorageGet(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (typeof id === "string" && id.length > 0) checkedStoreItemIds.add(id);
+        }
+      }
+    }
+  } catch {
+    // ignore corrupted local checklist state
+  }
+}
+
+function persistCheckedStoreItems() {
+  if (!currentChecklistStorageKey) return;
+  safeStorageSet(currentChecklistStorageKey, JSON.stringify([...checkedStoreItemIds]));
+}
+
+function buildCurrentBasket() {
+  return buildHolidayBasket({
+    regionId,
+    settlement,
+    budget,
+    x5CharityDiscount,
+    diet,
+    excludedIds,
+    pinnedIds,
+    qtyOverrides,
+  });
+}
+
+function buildChecklistShareUrl(): string {
+  const baseShareOrigin =
+    window.location.origin && !window.location.origin.startsWith("file")
+      ? `${window.location.origin}${window.location.pathname}`
+      : "https://shalioner.github.io/x5/";
+  return `${baseShareOrigin}?r=${encodeURIComponent(regionId)}&s=${encodeURIComponent(settlement)}&b=${budget}&h=${encodeURIComponent(diet.household)}&d=${x5CharityDiscount ? "1" : "0"}#checklist`;
+}
+
+// Deep-link hydration (?r=sa&s=city&b=5000&h=family_kids&mode=beneficiary&d=1)
+(() => {
+  const qReg = urlParams.get("r");
+  const qStl = urlParams.get("s") as SettlementType | null;
+  const qBud = Number(urlParams.get("b"));
+  const qHh = urlParams.get("h") as DietProfile["household"] | null;
+  const qMode = urlParams.get("mode");
+  const qDisc = urlParams.get("d");
+  if (qReg) {
+    const matched =
+      RUSSIAN_SETTLEMENTS.find((item) => item.regionId === qReg && (!qStl || item.settlement === qStl)) ||
+      RUSSIAN_SETTLEMENTS.find((item) => item.regionId === qReg);
+    if (matched) {
+      selectedLocation = matched;
+      regionId = matched.regionId;
+      settlement = qStl && ["megapolis", "city", "town", "village"].includes(qStl) ? qStl : matched.settlement;
+    }
+  }
+  if (Number.isFinite(qBud) && qBud >= 100 && qBud <= 500_000) {
+    budget = Math.round(qBud);
+  }
+  if (qHh && ["family_kids", "elderly", "couple"].includes(qHh)) {
+    diet.household = qHh;
+  }
+  if (qMode === "donor" || qMode === "beneficiary") {
+    mode = qMode;
+  }
+  if (qDisc === "0" || qDisc === "1") {
+    x5CharityDiscount = qDisc === "1";
+  }
+})();
 
 let shell: Awaited<ReturnType<typeof initX5Shell>>;
 let appState: { gender: string; x5: any; promos: any[] } = { gender: "male", x5: null, promos: [] };
@@ -153,17 +244,20 @@ function initMascotGuideToggle() {
   const card = document.getElementById("mascot-guide-card");
   const btn = document.getElementById("btn-toggle-mascot-guide");
   if (!card || !btn) return;
-  const savedCollapsed = safeStorageGet("x5_mascot_guide_collapsed") === "1";
-  const applyCollapsed = (collapsed: boolean) => {
+  const savedRaw = safeStorageGet("x5_mascot_guide_collapsed");
+  const initialCollapsed = savedRaw === null ? window.innerWidth <= 640 : savedRaw === "1";
+  const applyCollapsed = (collapsed: boolean, persist: boolean) => {
     card.classList.toggle("collapsed", collapsed);
     btn.textContent = collapsed ? "Показать" : "Свернуть";
     btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    safeStorageSet("x5_mascot_guide_collapsed", collapsed ? "1" : "0");
+    if (persist) {
+      safeStorageSet("x5_mascot_guide_collapsed", collapsed ? "1" : "0");
+    }
   };
-  applyCollapsed(savedCollapsed);
+  applyCollapsed(initialCollapsed, false);
   btn.onclick = () => {
     playSfx("click");
-    applyCollapsed(!card.classList.contains("collapsed"));
+    applyCollapsed(!card.classList.contains("collapsed"), true);
   };
 
   // Interactive hover + click for Squirrel & Hedgehog guide mascots
@@ -452,14 +546,17 @@ function renderConstructor() {
   applyFontScale();
   syncBudgetControlsUI();
 
-  const basket = buildHolidayBasket({
-    regionId,
-    settlement,
-    budget,
-    x5CharityDiscount,
-    diet,
-    excludedIds,
-  });
+  const basket = buildCurrentBasket();
+  const customOverride = loadCustomPriceOverride();
+  const customBanner = document.getElementById("c-custom-price-banner");
+  const customBannerText = document.getElementById("c-custom-price-text");
+  if (customBanner && customBannerText) {
+    const isCustom = Boolean(basket.customPriceApplied && customOverride);
+    customBanner.classList.toggle("active", isCustom);
+    if (isCustom && customOverride) {
+      customBannerText.textContent = `Активен прайс магазина: ${customOverride.fileName} (${customOverride.matchedCount} поз. · вместо Росстата 10-2026).`;
+    }
+  }
 
   const activeTags = getActiveDietLabels();
   byId("diet-active-count").textContent = String(activeTags.length);
@@ -476,6 +573,29 @@ function renderConstructor() {
     `<span class="summary-pill accent">По списку: <b>${basket.totalFinal.toLocaleString("ru-RU")} ₽</b></span>` +
     `<span class="summary-pill">Остаток: <b>${basket.remaining.toLocaleString("ru-RU")} ₽</b></span>` +
     (basket.savedByDiscount > 0 ? `<span class="summary-pill">Скидка −5%: <b>${basket.savedByDiscount.toLocaleString("ru-RU")} ₽</b></span>` : "");
+
+  const statusPill = document.getElementById("c-budget-status-pill");
+  if (statusPill) {
+    const isTight = basket.remaining < 150;
+    statusPill.className = `budget-status-pill ${isTight ? "tight" : "ok"}`;
+    statusPill.textContent = isTight
+      ? `Денег хватает, почти впритык · Остаток ${basket.remaining.toLocaleString("ru-RU")} ₽`
+      : `Денег хватает · Останется ${basket.remaining.toLocaleString("ru-RU")} ₽`;
+  }
+
+  const chainsBanner = document.getElementById("c-chains-status-banner");
+  if (chainsBanner) {
+    if (basket.region.chains.length > 0) {
+      const chainNames = basket.region.chains
+        .map((c) => (c === "5ka" ? "«Пятёрочка»" : c === "perekrestok" ? "«Перекрёсток»" : "«Чижик»"))
+        .join(", ");
+      chainsBanner.className = "chains-banner ok";
+      chainsBanner.textContent = `Сети X5 в регионе: ${chainNames} — сертификат «Праздник на стол» работает на кассе.`;
+    } else {
+      chainsBanner.className = "chains-banner warn";
+      chainsBanner.textContent = `В регионе «${basket.region.name}» пока нет магазинов X5 — расчёт по ценам Росстата подходит для локальных закупок НКО, а помочь семьям можно на праздникнастол.рф.`;
+    }
+  }
 
   const famTag = byId("c-budget-families-tag");
   const multiBanner = byId("c-multi-basket-banner");
@@ -524,13 +644,30 @@ function renderConstructor() {
 
   const hashCode = computeReceiptHash("2026-12-01T12:00:00.000Z", "5ka", basket.totalFinal, regionId, `b:${budget}:${basket.items.length}`);
   byId("c-qr-hash").textContent = hashCode;
-  const qrPayload = `X5-VYRUCHAEM|REG:${regionId}|LOC:${selectedLocation.id}|CERT:${certType}|BUD:${budget}|SUM:${basket.totalFinal}|REM:${basket.remaining}:${activeCids.join("+")}|HASH:${hashCode}`;
+  const qrPayload = buildChecklistShareUrl();
   byId("c-qr-wrap").innerHTML = renderQrSvg(qrPayload, { sizePx: 96, margin: 2 });
 
   const dishesList = byId("c-dishes-list");
-  dishesList.innerHTML = basket.dishes.length
-    ? basket.dishes.map((d) => `<li><b style="color:var(--x5-green-action);">✓</b> ${d}</li>`).join("")
-    : "<li>Попробуйте увеличить бюджет или снять ограничения</li>";
+  dishesList.innerHTML = basket.matchedRecipes.length
+    ? basket.matchedRecipes
+        .map(
+          (r) => `
+          <details class="recipe-card" data-recipe-id="${escapeHtml(r.id)}">
+            <summary>
+              <span>${escapeHtml(r.title)}</span>
+              <span class="recipe-meta">${r.minutes} мин · ${escapeHtml(r.cookwareLabel)}</span>
+            </summary>
+            <div class="recipe-body">
+              <div class="recipe-ings"><b>Из вашей корзины:</b> ${escapeHtml(r.ingredientLabels.join(", "))}</div>
+              <ol class="recipe-steps">
+                ${r.steps.map((st) => `<li>${escapeHtml(st)}</li>`).join("")}
+              </ol>
+            </div>
+          </details>
+        `,
+        )
+        .join("")
+    : `<div class="x5-sub">Попробуйте увеличить бюджет или снять ограничения, чтобы собрать готовые блюда.</div>`;
 
   // Nutrition & days coverage per MP 2.3.1.0253-21
   const nut = calculateBasketNutrition(basket.items, diet.household, basket.basketCount);
@@ -592,7 +729,128 @@ function renderConstructor() {
   }
   if (nutSourceEl) {
     nutSourceEl.innerHTML =
-      `<span><b>Оценка рациона:</b> ${nut.balanceLabel}. Расчёт по нормам <a href="./fund.html#fund-sources">${nut.source.code}</a>.</span>`;
+      `<span><b>Оценка рациона:</b> ${nut.balanceLabel}. Цены: <b>${REGIONS_DATASET.meta.dataPeriod || "октябрь 2026"}</b> (Росстат, 85 субъектов РФ). Нормы <a href="./fund.html#fund-sources">${nut.source.code}</a>.</span>`;
+  }
+
+  // Before / After comparison vs carb-heavy baseline on the same budget
+  const baEl = document.getElementById("c-nut-before-after");
+  if (baEl) {
+    const ba = compareAgainstCarbHeavyBaseline(
+      basket.items,
+      diet.household,
+      basket.singleBasketFinal || budget,
+      basket.region.prices,
+    );
+    const maxProtein = Math.max(1, ba.baselineProteinG, ba.balancedProteinG);
+    const basePct = Math.max(8, Math.round((ba.baselineProteinG / maxProtein) * 100));
+    const balPct = Math.max(8, Math.round((ba.balancedProteinG / maxProtein) * 100));
+    baEl.innerHTML = `
+      <div style="font-weight:900;color:#1b6615;">Сравнение «До / После» на те же ${ba.budgetRub.toLocaleString("ru-RU")} ₽ (защита от «скрытого голода»)</div>
+      <div class="ba-compare-grid">
+        <div class="ba-col">
+          <div style="font-weight:800;color:#64748b;">Обычная дешёвая закупка</div>
+          <div class="x5-sub">Крупы, хлеб, картофель, сладкое</div>
+          <div style="margin-top:4px;">Полноценный белок: <b>${ba.baselineProteinG} г</b> (${ba.baselineDaysByProtein} дн. нормы)</div>
+          <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill base" style="width:${basePct}%"></div></div>
+          <div>Свежие овощи / молочка: <b>${ba.baselineProduceAndDairyCount} поз.</b></div>
+        </div>
+        <div class="ba-col good">
+          <div style="font-weight:800;color:#1b6615;">Наш сбалансированный набор</div>
+          <div class="x5-sub">Птица/рыба, яйца, молочка, овощи и фрукты</div>
+          <div style="margin-top:4px;">Белок: <b>${ba.balancedProteinG} г</b> (${ba.balancedDaysByProtein} дн. нормы${ba.deltaProteinPct > 0 ? ` · <span style="color:#15803d;">+${ba.deltaProteinPct}%</span>` : ""})</div>
+          <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill good" style="width:${balPct}%"></div></div>
+          <div>Свежие овощи / молочка: <b>${ba.balancedProduceAndDairyCount} поз.</b></div>
+        </div>
+      </div>
+      <div class="x5-sub" style="margin-top:6px;">${ba.summaryText}</div>
+    `;
+  }
+
+  const renderReplaceTrayHtml = (item: (typeof basket.items)[number]) => {
+    const options = suggestReplacements(item.id, basket, diet, excludedIds);
+    const optionsHtml = options.length
+      ? options
+          .map((opt) => {
+            const deltaText =
+              opt.priceDeltaRub < 0
+                ? `дешевле на ${Math.abs(opt.priceDeltaRub)} ₽`
+                : opt.priceDeltaRub > 0
+                  ? `дороже на ${opt.priceDeltaRub} ₽`
+                  : "та же цена";
+            const deltaCls = opt.priceDeltaRub < 0 ? "cheaper" : opt.priceDeltaRub > 0 ? "pricier" : "";
+            return `
+              <div class="replace-opt-row">
+                <div>
+                  <b>${escapeHtml(opt.name)}</b> <span class="x5-sub">(${escapeHtml(opt.unit)})</span>
+                  <div class="x5-sub">${opt.discountedPrice.toLocaleString("ru-RU")} ₽ · <span class="replace-delta ${deltaCls}">${deltaText}</span></div>
+                </div>
+                <button type="button" class="c-chip-btn" data-apply-replace="${escapeHtml(opt.id)}" data-replace-from="${escapeHtml(item.id)}">Возьму это</button>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="x5-sub">Подходящих замен с учётом диеты и аллергий не осталось — можно изменить количество или убрать позицию.</div>`;
+    return `
+      <div class="replace-tray no-print" data-replace-tray="${escapeHtml(item.id)}">
+        <div class="replace-tray-head">
+          <div class="qty-stepper-inline">
+            <span>Количество:</span>
+            <button type="button" class="c-chip-btn" data-qty-dec="${escapeHtml(item.id)}" aria-label="Уменьшить количество">−</button>
+            <b>${item.qty} шт.</b>
+            <button type="button" class="c-chip-btn" data-qty-inc="${escapeHtml(item.id)}" aria-label="Увеличить количество">+</button>
+          </div>
+          <button type="button" class="c-chip-btn" data-close-replace="1">Закрыть</button>
+        </div>
+        ${optionsHtml}
+      </div>
+    `;
+  };
+
+  // Render Interactive Offline Store Checklist panel (persisted in localStorage per trip key)
+  syncCheckedStoreItemsForKey(`x5_store_checked_${regionId}_${settlement}_${budget}_${diet.household}`);
+  const storePanel = document.getElementById("c-store-checklist-panel");
+  const storeItemsWrap = document.getElementById("c-store-items-wrap");
+  const storeTallyEl = document.getElementById("c-store-tally");
+  if (storePanel && storeItemsWrap && storeTallyEl) {
+    storePanel.classList.toggle("open", storeModeOpen);
+    const totalItems = basket.items.length;
+    const checkedItems = basket.items.filter((it) => checkedStoreItemIds.has(it.id));
+    const spentRub = checkedItems.reduce((s, it) => s + it.discountedPrice * it.qty, 0);
+    const leftBudget = Math.max(0, (basket.singleBasketFinal || budget) - spentRub);
+    storeTallyEl.innerHTML = `В тележке: <b>${checkedItems.length} из ${totalItems}</b> · Набрано: <b>${spentRub.toLocaleString("ru-RU")} ₽</b> · Остаток по списку: <b>${leftBudget.toLocaleString("ru-RU")} ₽</b>`;
+    const groupedStore = groupItemsByDepartment(basket.items);
+    storeItemsWrap.innerHTML = Object.entries(groupedStore)
+      .map(
+        ([dept, items]) => `
+        <div>
+          <div style="font-size:12px;font-weight:800;color:#2e8b22;margin-bottom:4px;">${escapeHtml(dept)}</div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${items
+              .map((item) => {
+                const isDone = checkedStoreItemIds.has(item.id);
+                const isTrayOpen = openReplaceItemId === item.id;
+                return `
+                  <div>
+                    <div class="store-item-check ${isDone ? "done" : ""}">
+                      <label style="display:flex;align-items:center;gap:8px;flex:1;cursor:pointer;">
+                        <input type="checkbox" data-store-check="${escapeHtml(item.id)}" ${isDone ? "checked" : ""} />
+                        <span><b>${escapeHtml(item.name)}${item.qty > 1 ? ` ×${item.qty}` : ""}</b> <span class="x5-sub">(${escapeHtml(item.unit)})</span></span>
+                      </label>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <b style="white-space:nowrap;">${(item.discountedPrice * item.qty).toLocaleString("ru-RU")} ₽</b>
+                        <button type="button" class="c-chip-btn ${isTrayOpen ? "active" : ""}" data-toggle-replace="${escapeHtml(item.id)}" style="padding:3px 7px;font-size:11px;">Нет на полке</button>
+                      </div>
+                    </div>
+                    ${isTrayOpen ? renderReplaceTrayHtml(item) : ""}
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      `,
+      )
+      .join("");
   }
 
   const grouped = groupItemsByDepartment(basket.items);
@@ -600,51 +858,125 @@ function renderConstructor() {
   checklistEl.innerHTML = Object.entries(grouped)
     .map(([dept, items]) => `
       <div class="checklist-dept-block">
-        <h3 class="checklist-dept-title">Отдел: ${dept}</h3>
+        <h3 class="checklist-dept-title">Отдел: ${escapeHtml(dept)}</h3>
         <div class="checklist-group">
-          ${items.map((item) => `
-            <div class="checklist-row">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span style="width:8px;height:8px;border-radius:999px;background:#3fa535;flex-shrink:0;" aria-hidden="true"></span>
+          ${items
+            .map((item) => {
+              const isTrayOpen = openReplaceItemId === item.id;
+              return `
                 <div>
-                  <div><b>${item.name}${item.qty > 1 ? ` ×${item.qty}` : ""}</b></div>
-                  <div class="checklist-unit x5-sub">${item.unit}</div>
+                  <div class="checklist-row">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class="print-checkbox" aria-hidden="true"></span>
+                      <span class="checklist-dot" style="width:8px;height:8px;border-radius:999px;background:#3fa535;flex-shrink:0;" aria-hidden="true"></span>
+                      <div>
+                        <div><b>${escapeHtml(item.name)}${item.qty > 1 ? ` ×${item.qty}` : ""}</b></div>
+                        <div class="checklist-unit x5-sub">${escapeHtml(item.unit)}</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                      <div style="text-align:right;white-space:nowrap;">
+                        <b>${(item.discountedPrice * item.qty).toLocaleString("ru-RU")} ₽</b>
+                        ${x5CharityDiscount ? `<div class="x5-sub" style="text-decoration:line-through;">${(item.regionalPrice * item.qty).toLocaleString("ru-RU")} ₽</div>` : ""}
+                      </div>
+                      <button type="button" class="c-chip-btn no-print" data-exclude-item="${escapeHtml(item.id)}">Есть дома</button>
+                      <button type="button" class="c-chip-btn no-print ${isTrayOpen ? "active" : ""}" data-toggle-replace="${escapeHtml(item.id)}">Заменить</button>
+                    </div>
+                  </div>
+                  ${isTrayOpen ? renderReplaceTrayHtml(item) : ""}
                 </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;">
-                <div style="text-align:right;white-space:nowrap;">
-                  <b>${(item.discountedPrice * item.qty).toLocaleString("ru-RU")} ₽</b>
-                  ${x5CharityDiscount ? `<div class="x5-sub" style="text-decoration:line-through;">${(item.regionalPrice * item.qty).toLocaleString("ru-RU")} ₽</div>` : ""}
-                </div>
-                <button type="button" class="c-chip-btn no-print" data-exclude-item="${item.id}">Убрать</button>
-              </div>
-            </div>
-          `).join("")}
+              `;
+            })
+            .join("")}
         </div>
       </div>
     `)
     .join("");
 
-  checklistEl.querySelectorAll<HTMLElement>("[data-exclude-item]").forEach((b) => {
-    b.onclick = () => {
-      const id = b.dataset.excludeItem;
-      if (id && !excludedIds.includes(id)) {
-        excludedIds = [...excludedIds, id];
+  const bindReplaceTrayHandlers = (container: HTMLElement | null) => {
+    if (!container) return;
+    container.querySelectorAll<HTMLElement>("[data-exclude-item]").forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.excludeItem;
+        if (id && !excludedIds.includes(id)) {
+          excludedIds = [...excludedIds, id];
+          pinnedIds = pinnedIds.filter((p) => p !== id);
+          delete qtyOverrides[id];
+          if (openReplaceItemId === id) openReplaceItemId = null;
+          renderConstructor();
+        }
+      };
+    });
+    container.querySelectorAll<HTMLElement>("[data-toggle-replace]").forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.toggleReplace || "";
+        openReplaceItemId = openReplaceItemId === id ? null : id;
         renderConstructor();
-      }
-    };
-  });
+      };
+    });
+    container.querySelectorAll<HTMLElement>("[data-close-replace]").forEach((b) => {
+      b.onclick = () => {
+        openReplaceItemId = null;
+        renderConstructor();
+      };
+    });
+    container.querySelectorAll<HTMLElement>("[data-qty-inc]").forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.qtyInc || "";
+        const curItem = basket.items.find((it) => it.id === id);
+        if (!curItem) return;
+        qtyOverrides[id] = Math.min(5, curItem.qty + 1);
+        renderConstructor();
+      };
+    });
+    container.querySelectorAll<HTMLElement>("[data-qty-dec]").forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.qtyDec || "";
+        const curItem = basket.items.find((it) => it.id === id);
+        if (!curItem) return;
+        if (curItem.qty <= 1) {
+          if (!excludedIds.includes(id)) excludedIds = [...excludedIds, id];
+          delete qtyOverrides[id];
+          openReplaceItemId = null;
+        } else {
+          qtyOverrides[id] = curItem.qty - 1;
+        }
+        renderConstructor();
+      };
+    });
+    container.querySelectorAll<HTMLElement>("[data-apply-replace]").forEach((b) => {
+      b.onclick = () => {
+        const nextId = b.dataset.applyReplace || "";
+        const prevId = b.dataset.replaceFrom || "";
+        if (!nextId || !prevId) return;
+        if (!excludedIds.includes(prevId)) excludedIds = [...excludedIds, prevId];
+        excludedIds = excludedIds.filter((x) => x !== nextId);
+        pinnedIds = [nextId, ...pinnedIds.filter((x) => x !== nextId && x !== prevId)];
+        delete qtyOverrides[prevId];
+        openReplaceItemId = null;
+        playSfx("click");
+        renderConstructor();
+        showToast("Замена применена — список и рецепты обновлены.");
+      };
+    });
+  };
+  bindReplaceTrayHandlers(checklistEl);
+  bindReplaceTrayHandlers(storeItemsWrap);
 
+  const editsCount = excludedIds.length + pinnedIds.length + Object.keys(qtyOverrides).length;
   const restoreBtn = byId("btn-restore-excluded");
-  restoreBtn.style.display = excludedIds.length ? "inline-flex" : "none";
-  restoreBtn.textContent = `↩ Вернуть убранные (${excludedIds.length})`;
+  restoreBtn.style.display = editsCount > 0 ? "inline-flex" : "none";
+  restoreBtn.textContent = `↩ Сбросить правки списка (${editsCount})`;
 
   const chainsLabel =
     basket.region.chains.length > 0
       ? `Сети X5 в регионе: ${basket.region.chains.map((c) => (c === "5ka" ? "Пятёрочка" : c === "perekrestok" ? "Перекрёсток" : "Чижик")).join(", ")}.`
-      : "В этом регионе магазины X5 пока не представлены — расчёт справочный, поддержать семьи можно на праздникнастол.рф.";
+      : "В этом регионе магазины X5 пока не представлены — расчёт по Росстату справочный, поддержать семьи можно на праздникнастол.рф.";
+  const priceOriginLabel = basket.customPriceApplied && customOverride
+    ? `Пользовательский CSV-прайс (${customOverride.fileName})`
+    : `Официальные средние цены Росстата (${REGIONS_DATASET.meta.dataPeriod || "октябрь 2026"}, 85 субъектов РФ)`;
   byId("c-meta-footer").textContent =
-    `Ориентировочные цены (индексная модель по методике Росстата, срез ${REGIONS_DATASET.meta.updatedAt}) · ${basket.region.district}. ${chainsLabel} Не является публичной офертой и медицинской рекомендацией.`;
+    `${priceOriginLabel} · ${basket.region.district}. ${chainsLabel} Не является публичной офертой и медицинской рекомендацией.`;
 }
 
 function setChallengeSubView(view: "challenges" | "achievements") {
@@ -1026,7 +1358,7 @@ document.querySelectorAll<HTMLElement>("[data-quick-location]").forEach((b) => {
     const opt = RUSSIAN_SETTLEMENTS.find((s) => s.id === b.dataset.quickLocation);
     if (opt) {
       applySelectedLocation(opt);
-      setMascotGuide("jump", "Регион обновлён", `Пересчитали корзину для «${opt.name}» по ориентировочной индексной модели (методика Росстата).`, 3500);
+      setMascotGuide("jump", "Регион обновлён", `Пересчитали корзину для «${opt.name}» по ценам Росстата (октябрь 2026).`, 3500);
     }
   };
 });
@@ -1096,7 +1428,7 @@ let donateBusy = false;
 byId("btn-route-remainder").onclick = async () => {
   if (donateBusy) return;
   const btn = byId<HTMLButtonElement>("btn-route-remainder");
-  const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
+  const b = buildCurrentBasket();
   if (b.remaining <= 0) return;
   if (b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
     showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет.");
@@ -1137,11 +1469,64 @@ byId("btn-route-remainder").onclick = async () => {
   }
 };
 
-byId("btn-restore-excluded").onclick = () => { excludedIds = []; renderConstructor(); };
+byId("btn-restore-excluded").onclick = () => {
+  excludedIds = [];
+  pinnedIds = [];
+  qtyOverrides = {};
+  openReplaceItemId = null;
+  renderConstructor();
+};
+
+document.getElementById("btn-reset-custom-price-hub")?.addEventListener("click", () => {
+  saveCustomPriceOverride(null);
+  renderConstructor();
+  showToast("Сброшено к официальным ценам Росстата (октябрь 2026).");
+});
+
+document.getElementById("btn-copy-family-msg")?.addEventListener("click", async () => {
+  const b = buildCurrentBasket();
+  const msg = formatFamilyMessengerText(b, selectedLocation.name, b.matchedRecipes, buildChecklistShareUrl());
+  try {
+    await navigator.clipboard.writeText(msg);
+  } catch {
+    // clipboard may be blocked in restricted contexts
+  }
+  playSfx("click");
+  setMascotGuide("jump", "Текст для семьи готов", "Список продуктов и офлайн-ссылка скопированы — отправьте их в WhatsApp или Telegram.", 3800);
+  showToast("Текст списка для семьи скопирован (WhatsApp / Telegram)!");
+});
+
+const speakBtnEl = document.getElementById("btn-speak-list") as HTMLButtonElement | null;
+if (speakBtnEl) {
+  onVoicesReady((available) => {
+    speakBtnEl.style.display = available ? "inline-flex" : "none";
+  });
+  speakBtnEl.addEventListener("click", () => {
+    if (isSpeakingList) {
+      stopRussianSpeech();
+      isSpeakingList = false;
+      speakBtnEl.textContent = "Послушать список";
+      return;
+    }
+    const b = buildCurrentBasket();
+    const speechText = [
+      `Список продуктов Праздник на стол для ${selectedLocation.name}.`,
+      `Бюджет ${b.budget} рублей. По списку выйдет примерно ${b.singleBasketFinal} рублей, остаток ${b.remaining} рублей.`,
+      ...b.items.map((it) => `${it.name}, ${it.qty > 1 ? `${it.qty} штуки, ` : ""}примерно ${it.discountedPrice * it.qty} рублей.`),
+    ].join(" ");
+    const started = speakRussianText(speechText, (speaking) => {
+      isSpeakingList = speaking;
+      speakBtnEl.textContent = speaking ? "Остановить озвучку" : "Послушать список";
+    });
+    if (!started) {
+      showToast("Русский голос озвучки недоступен в этом браузере.");
+    }
+  });
+}
 
 byId("btn-copy-share").onclick = async () => {
-  const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
-  const text = `Я собрал новогодний «Праздник на стол» для ${selectedLocation.name} (${b.region.name}) на ${budget.toLocaleString("ru-RU")} ₽ (${pluralBaskets(b.basketCount)}, ${b.dishes.length} блюд). Присоединяйтесь на праздникнастол.рф!`;
+  const b = buildCurrentBasket();
+  const text = `Я собрал новогодний «Праздник на стол» для ${selectedLocation.name} (${b.region.name}) на ${budget.toLocaleString("ru-RU")} ₽ (${pluralBaskets(b.basketCount)}, ${b.matchedRecipes.length} блюд). Присоединяйтесь на праздникнастол.рф!`;
   try { await navigator.clipboard.writeText(text); } catch {}
   setMascotGuide("jump", "Текст скопирован", "Можно поделиться расчётом корзины в Telegram или VK.", 3500);
   showToast("Текст для Telegram/VK скопирован!");
@@ -1150,7 +1535,7 @@ byId("btn-copy-share").onclick = async () => {
 byId("btn-donate-holiday-basket").onclick = async () => {
   if (donateBusy) return;
   const btn = byId<HTMLButtonElement>("btn-donate-holiday-basket");
-  const b = buildHolidayBasket({ regionId, settlement, budget, x5CharityDiscount, diet, excludedIds });
+  const b = buildCurrentBasket();
   const amountRub = b.totalFinal || b.totalEdlp || 980;
   if (budget > MAX_DEMO_SINGLE_DONATION_RUB || amountRub > MAX_DEMO_SINGLE_DONATION_RUB || b.remaining > MAX_DEMO_SINGLE_DONATION_RUB) {
     showToast("В демо-режиме один взнос ограничен 100 000 ₽ — уменьшите бюджет.");
@@ -1312,7 +1697,7 @@ byId("btn-ledger-donate").onclick = async () => {
       receiptTotal: checkAmt,
       step,
       chain,
-      source: `Округление чека ${checkAmt} ₽`,
+      source: `Округление чека · ${chain}`,
       operationId: opId,
     });
     if (res?.success) {
@@ -1371,6 +1756,97 @@ byId("btn-dl-csv").onclick = () => {
   showToast("Реестр выгружен в CSV");
 };
 
+// --- Store Checklist Mode & Interactive Jury Tour ---
+document.getElementById("btn-open-store-checklist")?.addEventListener("click", () => {
+  storeModeOpen = !storeModeOpen;
+  renderConstructor();
+  if (storeModeOpen) {
+    document.getElementById("c-store-checklist-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  playSfx("click");
+});
+document.getElementById("btn-close-store-checklist")?.addEventListener("click", () => {
+  storeModeOpen = false;
+  renderConstructor();
+});
+document.getElementById("c-store-items-wrap")?.addEventListener("change", (ev) => {
+  const input = (ev.target as HTMLElement | null)?.closest<HTMLInputElement>("input[data-store-check]");
+  if (!input) return;
+  const id = input.dataset.storeCheck || "";
+  if (input.checked) checkedStoreItemIds.add(id);
+  else checkedStoreItemIds.delete(id);
+  persistCheckedStoreItems();
+  renderConstructor();
+});
+
+function launchJuryTour() {
+  startInteractiveTour(
+    [
+      {
+        title: "1. Реальные цены Росстата (октябрь 2026) по 85 регионам",
+        body: "На один и тот же сертификат 5 000 ₽ в Краснодарском крае и в Якутии собираются разные по объёму столы. Все 85 субъектов загружены напрямую из официального файла Росстата sred_potreb_cen_10-2026.xlsx.",
+        selector: "#donor-info-details",
+        onEnter: () => {
+          setActiveTab("constructor");
+          const det = document.getElementById("donor-info-details") as HTMLDetailsElement | null;
+          if (det) det.open = true;
+          const yakutsk = RUSSIAN_SETTLEMENTS.find((s) => s.id === "stl_sa_yakutsk");
+          if (yakutsk) {
+            selectedLocation = yakutsk;
+            regionId = yakutsk.regionId;
+            settlement = yakutsk.settlement;
+            const locInput = document.getElementById("c-location-input") as HTMLInputElement | null;
+            if (locInput) locInput.value = yakutsk.name;
+            renderConstructor();
+          }
+        },
+      },
+      {
+        title: "2. Защита от «скрытого голода» — сравнение До / После",
+        body: "Сразу показываем, сколько полноценного белка и дней питания по МР 2.3.1.0253-21 семья получает в нашем наборе по сравнению с типовой закупкой «крупы + хлеб + сладкое» на ту же сумму.",
+        selector: "#c-nut-before-after",
+        onEnter: () => {
+          setActiveTab("constructor");
+        },
+      },
+      {
+        title: "3. Офлайн QR-чек-лист для магазина и памятка на кассе",
+        body: "Вместо сырого кода QR открывает на телефоне офлайн-список по 5 отделам с живым остатком сертификата и спокойной памяткой «На кассе». Плюс печать A4/A5 крупным шрифтом.",
+        selector: "#c-store-checklist-panel",
+        onEnter: () => {
+          setActiveTab("constructor");
+          storeModeOpen = true;
+          renderConstructor();
+        },
+      },
+      {
+        title: "4. Связка донора и 0-PII реестра (152-ФЗ)",
+        body: "Округление чека X5 Клуба попадает в обезличенный реестр (SHA-256 код X5D-*, без сумм чеков и без игровых рублей из воздуха) и наполняет 3D-стол Пятёрика.",
+        selector: "#tab-ledger",
+        onEnter: () => {
+          storeModeOpen = false;
+          setActiveTab("ledger");
+        },
+        actionLabel: "Открыть 3D-стол →",
+        actionHref: "./room.html",
+      },
+      {
+        title: "5. Готовность к внедрению за 180 дней (Кабинет фонда)",
+        body: "Перейдите на страницу «Для фонда и жюри»: там расчёт охвата семей на 1 млн ₽ по 85 регионам с CSV-выгрузкой, матрица «реально vs демо», iframe (?embed=1) и OpenAPI с OAuth2.",
+        selector: "#holiday-main-shell",
+        onEnter: () => {
+          setActiveTab("constructor");
+        },
+        actionLabel: "Кабинет фонда →",
+        actionHref: "./fund.html?tour=5",
+      },
+    ],
+    0,
+  );
+}
+
+document.getElementById("btn-start-tour")?.addEventListener("click", launchJuryTour);
+
 // --- Bootstrap ---
 const requestedTab = urlParams.get("tab") as HolidayTab | null;
 if (!isEmbedMode && requestedTab && TAB_IDS.includes(requestedTab)) {
@@ -1391,3 +1867,7 @@ shell = await initX5Shell({
 });
 appState = shell.getState();
 renderHubState();
+
+if (!isEmbedMode && urlParams.get("tour") === "1") {
+  launchJuryTour();
+}

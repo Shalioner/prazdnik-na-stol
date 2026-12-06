@@ -57,6 +57,7 @@ export interface ProductItem {
   allergens?: AllergenKey[];
   requiresOven: boolean;
   nutrition?: ProductNutrition;
+  priceSource?: "rosstat_direct" | "rosstat_indexed";
 }
 
 export interface RegionInfo {
@@ -65,14 +66,20 @@ export interface RegionInfo {
   district: string;
   priceIndex: number;
   chains: X5Chain[];
+  /** Прямые средние потребительские цены Росстата (руб. за фасовку товара в корзине) */
+  prices?: Record<string, number>;
 }
 
 export interface RegionsDataset {
   meta: {
     source: string;
+    sourceUrl?: string;
+    dataPeriod?: string;
     updatedAt: string;
     regionsCount: number;
     productsCount: number;
+    directMatchedProducts?: number;
+    regionsWithDirectData?: number;
     note: string;
   };
   settlementMultipliers: Record<SettlementType, { label: string; factor: number }>;
@@ -112,6 +119,7 @@ export interface BasketResult {
   singleBasketFinal: number;
   singleBasketRaw: number;
   singleBasketEdlp: number;
+  customPriceApplied?: boolean;
 }
 
 export interface RoundingCalculation {
@@ -403,6 +411,7 @@ export interface ApartmentState {
 export interface FamilyMember {
   id: string;
   name: string;
+  handle?: string;
   relation: string;
   cityId: string;
   gender: MascotGender;
@@ -448,6 +457,8 @@ export interface CharityLedgerEntry {
   amountRub: number;
   basketsEq: number;
   cityName: string;
+  /** Пометка стартовой демо-записи (исключается из публичного экспорта) */
+  demo?: boolean;
 }
 
 export interface BrandProgressItem {

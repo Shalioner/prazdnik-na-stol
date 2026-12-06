@@ -16,19 +16,29 @@ servers:
   - url: https://api.x5-dobro.example/api/v1
     description: Production X5 / БФ «Выручаем» backend endpoint (optional HTTP transport)
 tags:
-  - name: State
-    description: Mascot profile and full decorated state
+  - name: FundCore
+    description: Ядро для внедрения в БФ «Выручаем» (180 дней) — реальные цены Росстата, конструктор корзины, 0-PII реестр и округление чеков
   - name: Holiday
     description: 85-region Rosstat basket constructor & 0-PII charity ledger
+  - name: State
+    description: Mascot profile and full decorated state (GamificationOptional)
   - name: WardrobeDecor
-    description: Mascot wardrobe and apartment progression
+    description: Mascot wardrobe and apartment progression (GamificationOptional)
   - name: Family
-    description: Family food gifts and collective decor pools
+    description: Family food gifts and collective decor pools (GamificationOptional)
   - name: LeaguesRoulette
-    description: Fair-weighted regional leagues, resident proposals and розыгрыш гранта (демо)
+    description: Fair-weighted regional leagues, resident proposals and распределение грантов (демо)
   - name: GamesCare
-    description: Cooking, bath care, mini-games and weekly leaderboards
+    description: Cooking, bath care, mini-games and weekly leaderboards (GamificationOptional)
+security:
+  - X5IdOAuth: []
 components:
+  securitySchemes:
+    X5IdOAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Серверная авторизация X5 ID OAuth2 (Bearer JWT) для продакшн-внедрения HttpApiClient. В автономном статическом демо браузера не требуется.
   schemas:
     ChainId:
       type: string

@@ -106,9 +106,9 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     }
   });
 
-  it("/x5/profile addDonationRub принимает только конечное число 0 < x <= 100000, иначе 400 без изменения состояния", () => {
+  it("/x5/profile отклоняет addDonationRub (400), направляя денежные взносы строго в /x5/event-donate", () => {
     const s0 = createInitialRootState();
-    for (const badVal of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN, 1e12, -5, 0, "500"]) {
+    for (const badVal of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN, 1e12, -5, 0, "500", 500]) {
       const res = dispatchX5Action(s0, "POST", "/x5/profile", {
         addDonationRub: badVal,
         username: "ShouldNotApply",
@@ -117,14 +117,9 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       expect(res.payload.success).toBe(false);
       expect(res.state).toEqual(s0);
     }
-
-    const resOk = dispatchX5Action(s0, "POST", "/x5/profile", { addDonationRub: 500 });
-    expect(resOk.status).toBe(200);
-    expect(resOk.payload.success).toBe(true);
-    expect(resOk.state.x5.donationsRub).toBe(s0.x5.donationsRub + 500);
   });
 
-  it("/x5/game-finish ограничивает gameId через hasOwn (__proto__/toString) и санитизирует pantryDrop", () => {
+  it("/x5/game-finish ограничивает gameId через hasOwn (__proto__/toString), не создаёт рубли из воздуха и санитизирует pantryDrop", () => {
     const s0 = createInitialRootState();
     for (const badGameId of [`<script>alert(1)</script> +79991234567`, "__proto__", "toString", "constructor"]) {
       const res = dispatchX5Action(s0, "POST", "/x5/game-finish", {
@@ -134,10 +129,10 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       });
       expect(res.status).toBe(200);
       expect(res.payload.success).toBe(true);
-      const ledgerTop = res.state.x5.charityLedger[0];
-      expect(ledgerTop.source).not.toContain("<script>");
-      expect(ledgerTop.source).not.toContain("9991234567");
-      expect(ledgerTop.source).toContain("Корзина доброты");
+      expect((res.payload.data as any).reward.gameId).toBe("basket");
+      expect((res.payload.data as any).reward.donatedAdded).toBe(0);
+      expect(res.state.x5.donationsRub).toBe(s0.x5.donationsRub);
+      expect(res.state.x5.charityLedger.length).toBe(s0.x5.charityLedger.length);
     }
 
     const longName = "А".repeat(120) + " +7 912 345-67-89";
@@ -336,9 +331,11 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(giftedAllowed.state.x5.charityLedger[0].source).toBe("Подарок семье · Сестра");
   });
 
-  it("/x5/game-finish поддерживает shelf_inspector без ложного basketsDonated+1 и использует короткий префикс реестра", () => {
+  it("/x5/game-finish поддерживает shelf_inspector без ложного basketsDonated+1 и без генерации рублей в реестр", () => {
     const s0 = createInitialRootState();
     const basketsBefore = s0.x5.basketsDonated;
+    const rubBefore = s0.x5.donationsRub;
+    const ledgerBefore = s0.x5.charityLedger.length;
     const res = dispatchX5Action(s0, "POST", "/x5/game-finish", {
       gameId: "shelf_inspector",
       score: 180,
@@ -346,11 +343,10 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     });
     expect(res.status).toBe(200);
     expect((res.payload.data as any).reward.gameId).toBe("shelf_inspector");
+    expect((res.payload.data as any).reward.donatedAdded).toBe(0);
     expect(res.state.x5.basketsDonated).toBe(basketsBefore);
-    const src = res.state.x5.charityLedger[0].source;
-    expect(src).toContain("Мини-игра «Ревизор полки» · демо-спонсор");
-    expect(src).toContain("→ «Праздник на стол»");
-    expect(src.length).toBeLessThanOrEqual(88);
+    expect(res.state.x5.donationsRub).toBe(rubBefore);
+    expect(res.state.x5.charityLedger.length).toBe(ledgerBefore);
   });
 
   it("/x5/receipt санитизирует item.name/unit/category от PII и HTML-тегов и ограничивает до 80 символов", () => {
@@ -402,17 +398,18 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       exported.entries.reduce((acc: number, e: { amountRub: number }) => acc + e.amountRub, 0).toFixed(2),
     );
     expect(exported.ledgerScope).toBe("last60");
+    expect(exported.demoEntriesExcluded).toBe(2);
     expect(exported.ledgerSumRub).toBe(expectedSum);
     expect(exported.totalDonatedRub).toBe(expectedSum);
     expect(exported.donationsRubTotal).toBe(spin.state.x5.donationsRub);
-    expect(exported.note).toContain(`последние ${exported.entries.length} записей`);
-    expect(exported.note).toContain("демо-стартового баланса");
+    expect(exported.note).toContain(`последние ${exported.entries.length} пользовательских записей`);
+    expect(exported.note).toContain("демо-стартовый баланс");
 
     const csvLines = String((ledgerRes.payload.data as any).csv)
       .replace(/^\uFEFF/, "")
       .split("\r\n");
     expect(csvLines[0]).toBe(
-      `# последние ${exported.entries.length} записей; общий итог: ${spin.state.x5.donationsRub} ₽`,
+      `# последние ${exported.entries.length} записей (без демо-сидов); общий итог: ${spin.state.x5.donationsRub} ₽`,
     );
     expect(csvLines[1]).toBe("receiptHash,date,chain,source,amountRub,basketsEq,cityName");
     expect(csvLines.length).toBe(2 + exported.entries.length);
@@ -514,7 +511,8 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       source: "От Иванов Пётр Сергеевич иван@почта.рф",
     });
     expect(don.status).toBe(200);
-    expect(don.state.x5.charityLedger[0].source).toContain("Округление чека 850 ₽");
+    expect(don.state.x5.charityLedger[0].source).toContain("Округление чека · Пятёрочка");
+    expect(don.state.x5.charityLedger[0].source).not.toContain("850");
     expect(don.state.x5.charityLedger[0].source).not.toContain("Иванов");
 
     const susp = dispatchX5Action(don.state, "POST", "/x5/charity/suspend", {
@@ -911,7 +909,9 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect((resSpoof.payload.data as any).amountRub).toBe(2);
     expect(resSpoof.state.x5.donationsRub - beforeRub).toBe(2);
     expect((resSpoof.payload.data as any).ledgerEntry.amountRub).toBe(2);
-    expect((resSpoof.payload.data as any).ledgerEntry.source).toContain("Округление чека 738 ₽");
+    expect((resSpoof.payload.data as any).ledgerEntry.basketsEq).toBe(0);
+    expect((resSpoof.payload.data as any).ledgerEntry.source).toContain("Округление чека · Пятёрочка");
+    expect((resSpoof.payload.data as any).ledgerEntry.source).not.toContain("738");
 
     // Шаг 50 ₽ для чека 738 ₽ -> 12 ₽, игнорируя amountRub: 50_000
     const resStep50 = dispatchX5Action(s0, "POST", "/x5/event-donate", {

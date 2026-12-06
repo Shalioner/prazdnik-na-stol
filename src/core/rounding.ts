@@ -9,6 +9,9 @@ import type {
 
 export const VALID_ROUNDING_STEPS = [1, 10, 50, 100] as const;
 
+/** Единая расчётная единица базового продуктового набора (руб.), без завышения 1–2 ₽ до «1 корзины». */
+export const FOOD_SET_UNIT_RUB = 300;
+
 /** Strictly allowed non-PII keys in public ledger exports (152-ФЗ 0-PII guarantee). */
 export const SAFE_LEDGER_EXPORT_KEYS = [
   "receiptHash",
@@ -24,7 +27,7 @@ export function calculateRounding(
   checkTotal: number,
   step: 1 | 10 | 50 | 100,
 ): RoundingCalculation {
-  const safeTotal = Math.max(1, checkTotal);
+  const safeTotal = Number.isFinite(checkTotal) ? Math.max(1, checkTotal) : 1;
   const safeStep = VALID_ROUNDING_STEPS.includes(step) ? step : 10;
   let roundedTo = Math.ceil(safeTotal / safeStep) * safeStep;
   if (Math.abs(roundedTo - safeTotal) < 0.005) {
@@ -224,7 +227,9 @@ export function ledgerToJsonExport(
   exportedAt = new Date().toISOString(),
   donationsRubTotal?: number,
 ): string {
-  const safe = entries.map(sanitizeLedgerEntryForExport);
+  const realEntries = entries.filter((e) => !e.demo);
+  const demoEntriesExcluded = entries.length - realEntries.length;
+  const safe = realEntries.map(sanitizeLedgerEntryForExport);
   const ledgerSumRub = Number(safe.reduce((sum, r) => sum + r.amountRub, 0).toFixed(2));
   const totalRub =
     typeof donationsRubTotal === "number" && Number.isFinite(donationsRubTotal)
@@ -232,15 +237,16 @@ export function ledgerToJsonExport(
       : ledgerSumRub;
   const note =
     totalRub > ledgerSumRub
-      ? `Выгружены последние ${safe.length} записей (ledgerSumRub = ${ledgerSumRub} ₽); общий итог donationsRubTotal (${totalRub} ₽) больше суммы выгруженных записей из-за лимита последних записей в реестре и демо-стартового баланса.`
-      : `Выгружены последние ${safe.length} записей (ledgerSumRub = ${ledgerSumRub} ₽); итог совпадает с суммой выгруженных записей.`;
+      ? `Выгружены последние ${safe.length} пользовательских записей (исключено демо-сидов: ${demoEntriesExcluded}; ledgerSumRub = ${ledgerSumRub} ₽); общий итог donationsRubTotal (${totalRub} ₽) включает демо-стартовый баланс или записи сверх окна 60.`
+      : `Выгружены последние ${safe.length} пользовательских записей (исключено демо-сидов: ${demoEntriesExcluded}; ledgerSumRub = ${ledgerSumRub} ₽); итог совпадает с суммой выгруженных записей.`;
   return JSON.stringify(
     {
       format: "x5-vyruchaem-public-ledger-v1",
-      privacyPolicy: "0-PII (no phone, email, card, fio or coordinates)",
+      privacyPolicy: "0-PII (no phone, email, card, coordinates or raw check totals)",
       exportedAt,
       ledgerScope: "last60",
       totalEntries: safe.length,
+      demoEntriesExcluded,
       ledgerSumRub,
       totalDonatedRub: ledgerSumRub,
       donationsRubTotal: totalRub,
@@ -256,13 +262,14 @@ export function ledgerToCsvExport(
   entries: CharityLedgerEntry[],
   donationsRubTotal?: number,
 ): string {
-  const safe = entries.map(sanitizeLedgerEntryForExport);
+  const realEntries = entries.filter((e) => !e.demo);
+  const safe = realEntries.map(sanitizeLedgerEntryForExport);
   const ledgerSumRub = Number(safe.reduce((sum, r) => sum + r.amountRub, 0).toFixed(2));
   const totalRub =
     typeof donationsRubTotal === "number" && Number.isFinite(donationsRubTotal)
       ? Number(Math.max(0, donationsRubTotal).toFixed(2))
       : ledgerSumRub;
-  const comment = `# последние ${safe.length} записей; общий итог: ${totalRub} ₽`;
+  const comment = `# последние ${safe.length} записей (без демо-сидов); общий итог: ${totalRub} ₽`;
   const header = SAFE_LEDGER_EXPORT_KEYS.join(",");
   const rows = safe.map((clean) =>
     [
@@ -290,7 +297,7 @@ export function receiptsToJsonExport(
     chain: r.chain,
     source: `Округление чека (${r.campaignId})`,
     amountRub: r.donationRub,
-    basketsEq: Math.max(1, Math.round(r.donationRub / 300)),
+    basketsEq: Math.floor(r.donationRub / FOOD_SET_UNIT_RUB),
     cityName: r.cityName || r.regionName,
   }));
   return ledgerToJsonExport(safeEntries, exportedAt);

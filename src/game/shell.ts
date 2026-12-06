@@ -15,13 +15,13 @@ import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const DOCK_INDEX_BY_PAGE: Record<string, number> = {
-  room: 0,
-  bathroom: 0,
-  holiday: 1,
-  achievements: 1,
-  fund: 1,
+  holiday: 0,
+  achievements: 0,
+  room: 1,
+  bathroom: 1,
   games: 2,
-  learn: 2,
+  learn: 3,
+  fund: 4,
   deeds: 4,
 };
 
@@ -108,7 +108,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   const state: { gender: string; x5: any; promos: any[] } = { gender: "male", x5: null, promos: [] };
 
   // Prefetch sibling routes & fade out soft page transition veil smoothly
-  for (const href of ["./index.html", "./holiday.html", "./games.html", "./deeds.html", "./bathroom.html"]) {
+  for (const href of ["./index.html", "./room.html", "./games.html", "./learn.html", "./fund.html"]) {
     if (!document.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
       const l = document.createElement("link");
       l.rel = "prefetch";
@@ -165,7 +165,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   }
   headerEl.innerHTML = `
     <div class="game-top-group">
-      <a class="hud-ghost" href="./index.html" title="X5 · Выручаем — 3D Квартира">
+      <a class="hud-ghost" href="./index.html" title="X5 · Выручаем — Праздник на стол">
         <span class="x5-mark">X5</span>
       </a>
       <button type="button" class="hud-ghost" id="x5-btn-profile" title="Профиль, персонаж и регион">
@@ -187,7 +187,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
         <span>Семья</span>
         <span class="hud-badge" id="x5-family-badge" style="display:none">1</span>
       </button>
-      <a class="hud-ghost ${activePage === "holiday" || activePage === "achievements" ? "active-page" : ""}" href="./holiday.html" title="Достижения, округление чеков и Праздник на стол">
+      <a class="hud-ghost ${activePage === "holiday" || activePage === "achievements" ? "active-page" : ""}" href="./index.html" title="Праздник на стол, конструктор и реестр добра">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 21s-7-4.5-9-9a5.5 5.5 0 0 1 9-6 5.5 5.5 0 0 1 9 6c-2 4.5-9 9-9 9z"/></svg>
         <span id="x5-hud-donations">450 ₽</span>
       </a>
@@ -198,36 +198,43 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   const dockWrap = document.getElementById("x5-unified-dock-wrap");
   if (dockWrap) {
     const activeIdx = DOCK_INDEX_BY_PAGE[activePage] ?? 0;
-    const labelWardrobe = activePage === "bathroom" ? "Ремонт" : "Гардероб";
+    const isRoom = activePage === "room";
+    const isBathroom = activePage === "bathroom";
+    const labelSlot3 = isRoom ? "Гардероб" : isBathroom ? "Интерьер" : "Обучение";
+    const iconSlot3 = isRoom
+      ? '<path d="M14 7.5a2.5 2.5 0 1 0-2.4-3.2M14 7.5v2.2l9.2 6.8a1.6 1.6 0 0 1-.95 2.9H5.75a1.6 1.6 0 0 1-.95-2.9L14 9.7Z"/>'
+      : isBathroom
+        ? '<path d="M4.5 13h19v4a4 4 0 0 1-4 4h-11a4 4 0 0 1-4-4v-4Zm3-5.5a2.5 2.5 0 0 1 5 0V13M7 21v2m14-2v2"/>'
+        : '<path d="M4 7.5 14 4l10 3.5L14 11 4 7.5Zm3 3.2v6.8c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6.8"/>';
     dockWrap.innerHTML = `
       <div class="nav-demo nav-next x5-sl-dock" data-navigation="dock">
         <div class="nav-surface dock-surface">
           <div class="dock-content" data-dock-content aria-live="polite">
-            <i class="menu-glyph" data-icon="home" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M4.5 12.5 14 4.5l9.5 8V22a1.5 1.5 0 0 1-1.5 1.5h-5.5V17h-5v6.5H6A1.5 1.5 0 0 1 4.5 22Z"/></svg></i>
+            <i class="menu-glyph" data-icon="gift" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M5 12h18v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 5 22V12Zm-1-3h20v3H4V9Zm10 0v14.5M14 9c-1.5-3-5.5-3.5-5.5-1S11.5 9 14 9Zm0 0c1.5-3 5.5-3.5 5.5-1S16.5 9 14 9Z"/></svg></i>
             <h3>X5 Выручаем</h3>
-            <p>Дом, мини-игры и добрые дела.</p>
+            <p>Праздник на стол, 3D-стол, обучение и кабинет фонда.</p>
           </div>
-          <nav class="bottom-dock" aria-label="Разделы игры">
+          <nav class="bottom-dock" aria-label="Разделы приложения">
             <span class="dock-indicator" aria-hidden="true"></span>
-            <button type="button" data-dock="0" id="x5-dock-home" ${activeIdx === 0 ? 'aria-current="page"' : ""}>
-              <i class="menu-glyph" data-icon="home"><svg viewBox="0 0 28 28"><path d="M4.5 12.5 14 4.5l9.5 8V22a1.5 1.5 0 0 1-1.5 1.5h-5.5V17h-5v6.5H6A1.5 1.5 0 0 1 4.5 22Z"/></svg></i>
-              <span>Дом</span>
-            </button>
-            <button type="button" data-dock="1" id="x5-dock-holiday" ${activeIdx === 1 ? 'aria-current="page"' : ""}>
+            <button type="button" data-dock="0" id="x5-dock-holiday" ${activeIdx === 0 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="gift"><svg viewBox="0 0 28 28"><path d="M5 12h18v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 5 22V12Zm-1-3h20v3H4V9Zm10 0v14.5M14 9c-1.5-3-5.5-3.5-5.5-1S11.5 9 14 9Zm0 0c1.5-3 5.5-3.5 5.5-1S16.5 9 14 9Z"/></svg></i>
               <span>Праздник</span>
+            </button>
+            <button type="button" data-dock="1" id="x5-dock-home" ${activeIdx === 1 ? 'aria-current="page"' : ""}>
+              <i class="menu-glyph" data-icon="home"><svg viewBox="0 0 28 28"><path d="M4.5 12.5 14 4.5l9.5 8V22a1.5 1.5 0 0 1-1.5 1.5h-5.5V17h-5v6.5H6A1.5 1.5 0 0 1 4.5 22Z"/></svg></i>
+              <span>3D-стол</span>
             </button>
             <button type="button" data-dock="2" id="x5-dock-games" ${activeIdx === 2 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="games"><svg viewBox="0 0 28 28"><rect x="3.5" y="7.5" width="21" height="13" rx="4.5"/><path d="M7.5 14h4.5M9.75 11.75v4.5M17.5 13h.01M20 15.2h.01"/></svg></i>
               <span>Игры</span>
             </button>
             <button type="button" data-dock="3" id="x5-dock-wardrobe" ${activeIdx === 3 ? 'aria-current="page"' : ""}>
-              <i class="menu-glyph" data-icon="wardrobe"><svg viewBox="0 0 28 28">${activePage === "bathroom" ? '<path d="M5 6h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm16 3.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3a2 2 0 0 1-2 2h-7a2 2 0 0 0-2 2v1M12 19h4v4.5a1.5 1.5 0 0 1-1.5 1.5h-1A1.5 1.5 0 0 1 12 23.5V19Z"/>' : '<path d="M14 7.5a2.5 2.5 0 1 0-2.4-3.2M14 7.5v2.2l9.2 6.8a1.6 1.6 0 0 1-.95 2.9H5.75a1.6 1.6 0 0 1-.95-2.9L14 9.7Z"/>'}</svg></i>
-              <span>${labelWardrobe}</span>
+              <i class="menu-glyph" data-icon="wardrobe"><svg viewBox="0 0 28 28">${iconSlot3}</svg></i>
+              <span>${labelSlot3}</span>
             </button>
             <button type="button" data-dock="4" id="x5-dock-deeds" ${activeIdx === 4 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="folder"><svg viewBox="0 0 28 28"><path d="M14 23s-7-4.5-9-9a5.5 5.5 0 0 1 9-6 5.5 5.5 0 0 1 9 6c-2 4.5-9 9-9 9z"/></svg></i>
-              <span>Дела</span>
+              <span>Фонду</span>
             </button>
           </nav>
         </div>
@@ -255,22 +262,22 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       }
     }
 
-    document.getElementById("x5-dock-home")?.addEventListener("click", () => {
-      if (activePage !== "room") navigateSeamless("./index.html", 0);
-      else onInteriorClick?.("close");
-    });
     document.getElementById("x5-dock-holiday")?.addEventListener("click", () => {
-      if (activePage !== "holiday" && activePage !== "achievements") navigateSeamless("./holiday.html", 1);
+      if (activePage !== "holiday" && activePage !== "achievements") navigateSeamless("./index.html", 0);
+    });
+    document.getElementById("x5-dock-home")?.addEventListener("click", () => {
+      if (activePage !== "room") navigateSeamless("./room.html", 1);
+      else onInteriorClick?.("close");
     });
     document.getElementById("x5-dock-games")?.addEventListener("click", () => {
       if (activePage !== "games") navigateSeamless("./games.html", 2);
     });
     document.getElementById("x5-dock-wardrobe")?.addEventListener("click", () => {
       if (onInteriorClick) onInteriorClick("toggle");
-      else navigateSeamless("./index.html?drawer=wardrobe", 3);
+      else if (activePage !== "learn") navigateSeamless("./learn.html", 3);
     });
     document.getElementById("x5-dock-deeds")?.addEventListener("click", () => {
-      if (activePage !== "deeds") navigateSeamless("./deeds.html", 4);
+      if (activePage !== "fund") navigateSeamless("./fund.html", 4);
     });
   }
 
@@ -430,11 +437,15 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
           <span>Близкие и их города</span>
           <button type="button" class="btn-secondary" id="x5-fam-toggle-add">+ Добавить</button>
         </div>
-        <div id="x5-fam-add-form" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input class="x5-input" id="x5-new-fam-name" maxlength="24" placeholder="как вы зовёте близкого (без фамилии)" style="flex:1;min-width:160px;" />
-          <input class="x5-input" id="x5-new-fam-rel" placeholder="Кто (например, сестра)" style="width:140px;" />
-          <select class="x5-select" id="x5-new-fam-city" style="width:170px;"></select>
-          <button type="button" class="btn-primary" id="x5-new-fam-save">Добавить</button>
+        <div id="x5-fam-add-form" style="display:none;flex-direction:column;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input class="x5-input" id="x5-new-fam-handle" maxlength="25" placeholder="@никнейм (например, @galina_5ka)" style="flex:1;min-width:170px;" />
+            <input class="x5-input" id="x5-new-fam-name" maxlength="24" placeholder="Как зовёте (без фамилии)" style="flex:1;min-width:160px;" />
+            <input class="x5-input" id="x5-new-fam-rel" placeholder="Кто (например, бабушка)" style="width:150px;" />
+            <select class="x5-select" id="x5-new-fam-city" style="width:175px;"></select>
+            <button type="button" class="btn-primary" id="x5-new-fam-save">Добавить</button>
+          </div>
+          <div class="x5-sub" style="font-size:11.5px;">Уникальный <b>@никнейм</b> X5 Клуба (латиница, цифры, _) отличает конкретного человека от тёзок — без номера телефона и ФИО (0-PII, 152-ФЗ).</div>
         </div>
         <div id="x5-fam-members-list" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
@@ -666,15 +677,19 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     byId<any>("x5-fam-members-list").innerHTML = members.map((m: any) => {
       const c = CITY_COMMUNITIES.find((ci) => ci.id === m.cityId);
       const isSupported = x5.supportedRegionId === m.cityId;
+      const handleTag = m.handle ? `<span style="font-family:monospace;font-size:12px;color:#2e8b22;font-weight:700;">${escapeHtml(m.handle)}</span>` : "";
       return `
         <div class="family-member-card">
           <div>
-            <div style="font-size:13.5px;font-weight:700;">${escapeHtml(m.name)} <span class="var-price">${escapeHtml(m.relation)}</span></div>
+            <div style="font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span>${escapeHtml(m.name)}</span>
+              ${handleTag}
+              <span class="var-price">${escapeHtml(m.relation)}</span>
+            </div>
             <div class="x5-sub">📍 ${escapeHtml(c?.name || "Россия")} · ${escapeHtml(c?.proposedProject?.slice(0, 56) || "")}...</div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn-secondary" data-fam-support="${escapeHtml(m.cityId)}">${isSupported ? "✓ Играешь за этот город" : "Играть за город"}</button>
-            <button type="button" class="btn-primary" data-fam-gift="${escapeHtml(m.id)}">🎁 Подарить 5 000 ₽</button>
           </div>
         </div>
       `;
@@ -683,19 +698,12 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     document.querySelectorAll<HTMLElement>("[data-fam-support]").forEach((b: any) => {
       (b as HTMLElement).onclick = () => updateRegion({ supportedRegionId: (b as HTMLElement).dataset.famSupport });
     });
-    document.querySelectorAll<HTMLElement>("[data-fam-gift]").forEach((b: any) => {
-      (b as HTMLElement).onclick = () => {
-        byId<any>("x5-gift-recipient").value = (b as HTMLElement).dataset.famGift;
-        selectedGiftAmt = 5000;
-        syncGiftAmtButtons();
-        document.getElementById("x5-gift-food-box")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      };
-    });
 
     byId<any>("x5-gift-recipient").innerHTML = members
       .map((m: any) => {
         const c = CITY_COMMUNITIES.find((ci) => ci.id === m.cityId);
-        return `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(c?.name || "")})</option>`;
+        const handlePart = m.handle ? `${m.handle} · ` : "";
+        return `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} (${escapeHtml(handlePart + (c?.name || ""))})</option>`;
       })
       .join("");
 
@@ -891,7 +899,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   byId("x5-btn-goto-wardrobe").onclick = () => {
     profileModal.classList.remove("open");
     if (onInteriorClick) onInteriorClick("wardrobe");
-    else navigateSeamless("./index.html?drawer=wardrobe", 3);
+    else navigateSeamless("./room.html?drawer=wardrobe", 1);
   };
   byId("x5-btn-undress").onclick = async () => {
     await postAction("/x5/wardrobe/equip", { category: "top", itemId: "top_base" });
@@ -968,16 +976,29 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   const famSaveBtn = byId<HTMLButtonElement>("x5-new-fam-save");
   famSaveBtn.onclick = async () => {
     if (famSaveBtn.disabled) return;
+    const handle = byId<any>("x5-new-fam-handle").value.trim();
     const name = byId<any>("x5-new-fam-name").value.trim();
     const relation = byId<any>("x5-new-fam-rel").value.trim() || "Семья";
     const cityId = byId<any>("x5-new-fam-city").value;
-    if (!name) return;
+    if (!handle) {
+      showShellToast("Укажите уникальный @никнейм (например, @galina_5ka)", true);
+      byId<any>("x5-new-fam-handle").focus();
+      return;
+    }
+    if (!name) {
+      showShellToast("Укажите имя близкого (без фамилии)", true);
+      byId<any>("x5-new-fam-name").focus();
+      return;
+    }
     famSaveBtn.disabled = true;
     try {
-      const res = await postAction("/x5/family/add", { name, relation, cityId });
+      const res = await postAction("/x5/family/add", { handle, name, relation, cityId });
       if (res?.success) {
+        byId<any>("x5-new-fam-handle").value = "";
         byId<any>("x5-new-fam-name").value = "";
+        byId<any>("x5-new-fam-rel").value = "";
         byId<any>("x5-fam-add-form").style.display = "none";
+        showShellToast(`Близкий ${res.data?.member?.handle || ""} добавлен в семью!`);
       } else {
         showShellToast(res?.error || "Не удалось добавить участника семьи.", true);
       }
