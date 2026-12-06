@@ -129,6 +129,10 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       safeStorageRemove("x5_nav_fade", "session");
     });
   });
+  window.addEventListener("pageshow", () => {
+    veil?.classList.remove("active");
+    safeStorageRemove("x5_nav_fade", "session");
+  });
 
   function navigateSeamless(url: string, targetDockIdx: number | null = null) {
     const curDockIdx = DOCK_INDEX_BY_PAGE[activePage] ?? 0;
@@ -275,6 +279,24 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     const href = a.getAttribute("href");
     if (!href || a.hasAttribute("download") || a.target === "_blank" || /^(https?:|mailto:|blob:|data:|#)/i.test(href) || href.startsWith("/api/")) return;
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(href, window.location.href);
+    } catch {
+      parsed = null;
+    }
+    if (
+      parsed &&
+      parsed.origin === window.location.origin &&
+      parsed.pathname === window.location.pathname &&
+      parsed.search === window.location.search &&
+      parsed.hash
+    ) {
+      profileModal.classList.remove("open");
+      familyModal.classList.remove("open");
+      cardLinkModal.classList.remove("open");
+      return;
+    }
     e.preventDefault();
     const targetIdx = href.includes("holiday") || href.includes("achievements") ? 1 : href.includes("games") ? 2 : href.includes("deeds") ? 4 : 0;
     navigateSeamless(href, targetIdx);
