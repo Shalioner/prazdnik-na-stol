@@ -613,6 +613,19 @@ async function main() {
     if (!csvText.includes("receiptHash,date,chain,source,amountRub,basketsEq,cityName")) {
       throw new Error("CSV export header mismatch");
     }
+    if (/@|\+7\d{9}|8\d{10}|4\d{15}/.test(csvText)) {
+      throw new Error("CSV export matched PII pattern");
+    }
+    const csvTotalMatch = csvText.match(/общий итог:\s*([0-9]+(?:\.[0-9]+)?)\s*₽/i);
+    if (!csvTotalMatch) {
+      throw new Error(`CSV export missing total comment line: ${csvText.split(/\r?\n/)[0] || ""}`);
+    }
+    const csvTotalRub = Number(csvTotalMatch[1]);
+    if (csvTotalRub !== parsedJson.donationsRubTotal) {
+      throw new Error(
+        `CSV total (${csvTotalRub}) does not match JSON donationsRubTotal (${parsedJson.donationsRubTotal})`,
+      );
+    }
     const fundTabOnHoliday = await page.locator('#ach-tabs-nav [data-tab="fund"]').count();
     if (fundTabOnHoliday !== 0) throw new Error("Expected 'Для фонда' tab removed from holiday.html game tabs");
     const hasRouletteOnHoliday = await page.evaluate(() => /рулетк/i.test(document.body.innerText || ""));
@@ -645,12 +658,26 @@ async function main() {
     ) {
       throw new Error(`Card masking/hashing verification failed: ${JSON.stringify(cardMaskAndStorage)}`);
     }
+    const simStateBefore = await readLedgerState();
     const fundBeforeSim = await page.locator("#x5-hud-donations").innerText();
     await page.click("#fund-card-link-mount [data-cl-simulate]");
     await page.waitForSelector("#fund-card-link-mount [data-cl-receipt]", { timeout: 5000 });
+    const simStateAfter = await readLedgerState();
     const fundAfterSim = await page.locator("#x5-hud-donations").innerText();
     if (fundAfterSim === fundBeforeSim) {
       throw new Error(`Simulated auto-receipt did not credit fund counter: ${fundBeforeSim} -> ${fundAfterSim}`);
+    }
+    const simStatusText = await page.locator("#fund-card-link-mount .cl-status").innerText();
+    const simAmountMatch = simStatusText.match(/\+(\d+(?:[\s\u00a0]\d+)*)\s*₽/);
+    if (!simAmountMatch) {
+      throw new Error(`Simulated auto-receipt status missing '+N ₽' amount: "${simStatusText}"`);
+    }
+    const simDisplayedRub = Number(simAmountMatch[1].replace(/[\s\u00a0]/g, ""));
+    const simDeltaRub = Number((simStateAfter.rub - simStateBefore.rub).toFixed(2));
+    if (simStateAfter.len <= simStateBefore.len || simDeltaRub !== simDisplayedRub) {
+      throw new Error(
+        `Simulated auto-receipt UI amount mismatch: status=+${simDisplayedRub} RUB, donationsRub delta=${simDeltaRub} (before=${JSON.stringify(simStateBefore)}, after=${JSON.stringify(simStateAfter)}, status="${simStatusText}")`,
+      );
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
@@ -704,12 +731,17 @@ async function main() {
       () => document.getElementById("ach-toast")?.textContent?.trim() || "",
     );
     const mecenatLedgerGrew = mecenatAfter.len > mecenatBefore.len || mecenatAfter.rub > mecenatBefore.rub;
-    if (!mecenatLedgerGrew && /записан[ао]?\s+в\s+демо-реестр/i.test(mecenatToastText)) {
+    if (mecenatLedgerGrew) {
+      throw new Error(
+        `500 000 RUB Меценат submit must be rejected by 100 000 RUB demo limit, but ledger grew: before=${JSON.stringify(mecenatBefore)}, after=${JSON.stringify(mecenatAfter)}`,
+      );
+    }
+    if (/записан[ао]?\s+в\s+демо-реестр/i.test(mecenatToastText)) {
       throw new Error(
         `Fake success toast on 500 000 RUB Меценат submit without ledger growth: toast="${mecenatToastText}"`,
       );
     }
-    if (!mecenatLedgerGrew && !/100[\s\u00a0]?000/.test(mecenatToastText)) {
+    if (!/100[\s\u00a0]?000/.test(mecenatToastText)) {
       throw new Error(
         `Expected honest 100 000 RUB limit toast on 500 000 RUB Меценат submit without ledger growth: toast="${mecenatToastText}"`,
       );

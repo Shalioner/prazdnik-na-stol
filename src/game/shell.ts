@@ -236,7 +236,8 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     const dockRoot = dockWrap.querySelector(".nav-demo");
     if (dockRoot && window.MatteNavigation) {
       window.SLNavigationInstance = window.MatteNavigation.mount(dockRoot as HTMLElement);
-      const prevIdx = Number(safeStorageGet("x5_prev_dock", "session"));
+      const rawPrevDock = safeStorageGet("x5_prev_dock", "session");
+      const prevIdx = rawPrevDock !== null && rawPrevDock !== "" ? Number(rawPrevDock) : Number.NaN;
       if (Number.isInteger(prevIdx) && prevIdx >= 0 && prevIdx !== activeIdx) {
         safeStorageRemove("x5_prev_dock", "session");
         const dockEl = dockRoot.querySelector(".bottom-dock") as HTMLElement | null;
@@ -934,10 +935,14 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       const res = await postAction("/x5/event-donate", { amountRub: 500, chain: "5ka", operationId });
       if (res?.success) {
         shellPendingOpIds.delete(opKey);
+        const creditedRub =
+          typeof res.data?.amountRub === "number" && Number.isFinite(res.data.amountRub)
+            ? res.data.amountRub
+            : 500;
         showShellToast(
           res.data?.idempotentReplay
             ? "Этот взнос уже учтён в реестре."
-            : "Спасибо! +500 ₽ записаны в демо-реестр.",
+            : `Спасибо! +${creditedRub.toLocaleString("ru-RU")} ₽ записаны в демо-реестр.`,
         );
       } else {
         showShellToast(res?.error || "Не удалось отправить пожертвование — попробуйте ещё раз.", true);

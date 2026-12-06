@@ -1121,8 +1121,12 @@ byId("btn-route-remainder").onclick = async () => {
       if (res.data.idempotentReplay) {
         showToast("Этот перевод остатка уже учтён в реестре — повторная запись не создана");
       } else {
-        setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
-        showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash || "X5D"})`);
+        const creditedRem =
+          typeof res.data.remainderRub === "number" && Number.isFinite(res.data.remainderRub)
+            ? res.data.remainderRub
+            : b.remaining;
+        setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${creditedRem.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
+        showToast(`Остаток ${creditedRem.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash || "X5D"})`);
       }
     } else {
       showToast(res?.error || "Не удалось направить остаток в фонд — попробуйте ещё раз.");
@@ -1171,7 +1175,11 @@ byId("btn-donate-holiday-basket").onclick = async () => {
       if (res.data.idempotentReplay) {
         showToast("Эта корзина уже учтена в реестре — повторная запись не создана");
       } else {
-        const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
+        const creditedRem =
+          typeof res.data.remainderRub === "number" && Number.isFinite(res.data.remainderRub)
+            ? res.data.remainderRub
+            : b.remaining;
+        const remNote = creditedRem > 0 ? ` + остаток ${creditedRem.toLocaleString("ru-RU")} ₽` : "";
         setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
         showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
       }
@@ -1314,8 +1322,12 @@ byId("btn-ledger-donate").onclick = async () => {
       if (res.data?.idempotentReplay) {
         showToast("Этот чек уже учтён в реестре — повторная запись не создана");
       } else {
-        setMascotGuide("heart", "Округление записано", `Спасибо! +${calc.donationRub} ₽ отражены в обезличенном реестре (${res.data?.receiptHash}).`, 4500);
-        showToast(`Записано в реестр: +${calc.donationRub} ₽ (${res.data?.receiptHash})`);
+        const creditedRub =
+          typeof res.data?.amountRub === "number" && Number.isFinite(res.data.amountRub)
+            ? res.data.amountRub
+            : calc.donationRub;
+        setMascotGuide("heart", "Округление записано", `Спасибо! +${creditedRub} ₽ отражены в обезличенном реестре (${res.data?.receiptHash}).`, 4500);
+        showToast(`Записано в реестр: +${creditedRub} ₽ (${res.data?.receiptHash})`);
         shell.maybeTriggerAutoMilestone(res);
       }
     } else {
@@ -1351,7 +1363,11 @@ byId("btn-dl-json").onclick = () => {
 
 byId("btn-dl-csv").onclick = () => {
   const entries = appState.x5?.charityLedger || [];
-  downloadTextFile("x5-vyruchaem-ledger.csv", "text/csv;charset=utf-8", ledgerToCsvExport(entries));
+  downloadTextFile(
+    "x5-vyruchaem-ledger.csv",
+    "text/csv;charset=utf-8",
+    ledgerToCsvExport(entries, appState.x5?.donationsRub),
+  );
   showToast("Реестр выгружен в CSV");
 };
 
