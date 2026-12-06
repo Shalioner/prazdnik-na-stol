@@ -479,17 +479,64 @@ async function main() {
       throw new Error(`Ledger events-bridge audit failed: ${JSON.stringify(bridgeAudit)}`);
     }
 
-    // Verify double-click on #btn-ledger-donate does not create duplicate ledger rows (deterministic operationId)
-    const ledgerCountBefore = await page.locator("#ledger-tbody tr").count();
+    // Verify double-click on #btn-ledger-donate does not create duplicate ledger rows (via state, not DOM)
+    // AND verify reload -> click DOES add a new entry (opId session nonce regression test)
+    const readLedgerState = () =>
+      page.evaluate(() => {
+        const raw = localStorage.getItem("x5_vyruchaem_state_v2");
+        const parsed = raw ? JSON.parse(raw) : null;
+        return {
+          len: parsed?.x5?.charityLedger?.length ?? 0,
+          rub: parsed?.x5?.donationsRub ?? 0,
+        };
+      });
+    const ledgerStateBefore = await readLedgerState();
     await page.click("#btn-ledger-donate");
-    await page.waitForTimeout(250);
-    const ledgerCountAfter1 = await page.locator("#ledger-tbody tr").count();
+    await page.waitForFunction(
+      (prev) => {
+        const raw = localStorage.getItem("x5_vyruchaem_state_v2");
+        const parsed = raw ? JSON.parse(raw) : null;
+        const len = parsed?.x5?.charityLedger?.length ?? 0;
+        const rub = parsed?.x5?.donationsRub ?? 0;
+        return len > prev.len && rub > prev.rub && !document.getElementById("btn-ledger-donate")?.hasAttribute("disabled");
+      },
+      ledgerStateBefore,
+      { timeout: 5000 },
+    );
+    const ledgerStateAfter1 = await readLedgerState();
     await page.click("#btn-ledger-donate");
-    await page.waitForTimeout(250);
-    const ledgerCountAfter2 = await page.locator("#ledger-tbody tr").count();
-    if (ledgerCountAfter1 <= ledgerCountBefore || ledgerCountAfter2 !== ledgerCountAfter1) {
-      throw new Error(`Ledger donate dedup check failed: before=${ledgerCountBefore}, after1=${ledgerCountAfter1}, after2=${ledgerCountAfter2}`);
+    await page.waitForFunction(
+      () => !document.getElementById("btn-ledger-donate")?.hasAttribute("disabled"),
+      { timeout: 5000 },
+    );
+    const ledgerStateAfter2 = await readLedgerState();
+    if (
+      ledgerStateAfter1.len <= ledgerStateBefore.len ||
+      ledgerStateAfter1.rub <= ledgerStateBefore.rub ||
+      ledgerStateAfter2.len !== ledgerStateAfter1.len ||
+      ledgerStateAfter2.rub !== ledgerStateAfter1.rub
+    ) {
+      throw new Error(
+        `Ledger donate dedup check failed: before=${JSON.stringify(ledgerStateBefore)}, after1=${JSON.stringify(ledgerStateAfter1)}, after2=${JSON.stringify(ledgerStateAfter2)}`,
+      );
     }
+
+    // Reload holiday.html and click #btn-ledger-donate again — must create a new entry in state
+    await page.reload({ waitUntil: "networkidle" });
+    await page.click('[data-tab="ledger"]');
+    await page.waitForSelector("#btn-ledger-donate");
+    await page.click("#btn-ledger-donate");
+    await page.waitForFunction(
+      (prev) => {
+        const raw = localStorage.getItem("x5_vyruchaem_state_v2");
+        const parsed = raw ? JSON.parse(raw) : null;
+        const len = parsed?.x5?.charityLedger?.length ?? 0;
+        const rub = parsed?.x5?.donationsRub ?? 0;
+        return len > prev.len && rub > prev.rub;
+      },
+      ledgerStateAfter2,
+      { timeout: 5000 },
+    );
 
     const [dlJson] = await Promise.all([page.waitForEvent("download"), page.click("#btn-dl-json")]);
     const jsonText = fs.readFileSync(await dlJson.path(), "utf8");
@@ -670,7 +717,71 @@ async function main() {
     await page.waitForTimeout(250);
     const bathroomMobileOverflow = await checkMobileNoOverflow(page, "bathroom.html");
 
-    // 7. Optional learn.html (owned by Agent A — verify if present)
+    // 7. Real browser XSS test: inject payload into city project and family member in state, open games.html & profile/family modals
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => {
+      const payload = '<img src=x onerror="window.__xss=1">';
+      const raw = localStorage.getItem("x5_vyruchaem_state_v2");
+      const st = raw ? JSON.parse(raw) : null;
+      if (st?.x5) {
+        st.x5.cityProjects = st.x5.cityProjects || {};
+        st.x5.cityProjects.c_kzn = [
+          {
+            id: "proj_xss_test",
+            title: payload,
+            summary: payload,
+            category: "Двор и спорт",
+            beneficiaries: "жители",
+            budgetRub: 950000,
+            author: payload,
+            source: "community",
+            votes: 1,
+            news: [],
+          },
+          ...(st.x5.cityProjects.c_kzn || []),
+        ];
+        st.x5.family = st.x5.family || { members: [], gifts: [], pools: [] };
+        st.x5.family.members = [
+          { id: "fam_xss_test", name: payload, relation: payload, cityId: "c_kzn", gender: "female" },
+          ...(st.x5.family.members || []),
+        ];
+        localStorage.setItem("x5_vyruchaem_state_v2", JSON.stringify(st));
+      }
+    });
+    await page.goto(`${BASE_URL}/games.html?tab=city`, { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-open-proj="c_kzn"]');
+    await page.click('[data-open-proj="c_kzn"]');
+    await page.waitForSelector("#proj-modal-list .proj-card");
+    const xssGamesCheck = await page.evaluate(() => ({
+      xssFlag: window.__xss,
+      injectedImgs: document.querySelectorAll('img[src="x"]').length,
+    }));
+    if (xssGamesCheck.xssFlag !== undefined || xssGamesCheck.injectedImgs !== 0) {
+      throw new Error(`Real XSS check failed on games.html city projects modal: ${JSON.stringify(xssGamesCheck)}`);
+    }
+    await page.click("#proj-modal-close");
+    await page.click("#x5-btn-profile");
+    await page.waitForSelector("#x5-profile-modal.open");
+    const xssProfileCheck = await page.evaluate(() => ({
+      xssFlag: window.__xss,
+      injectedImgs: document.querySelectorAll('img[src="x"]').length,
+    }));
+    if (xssProfileCheck.xssFlag !== undefined || xssProfileCheck.injectedImgs !== 0) {
+      throw new Error(`Real XSS check failed on profile modal: ${JSON.stringify(xssProfileCheck)}`);
+    }
+    await page.click("#x5-prof-close");
+    await page.click("#x5-btn-family");
+    await page.waitForSelector("#x5-family-modal.open");
+    const xssFamilyCheck = await page.evaluate(() => ({
+      xssFlag: window.__xss,
+      injectedImgs: document.querySelectorAll('img[src="x"]').length,
+    }));
+    if (xssFamilyCheck.xssFlag !== undefined || xssFamilyCheck.injectedImgs !== 0) {
+      throw new Error(`Real XSS check failed on family modal: ${JSON.stringify(xssFamilyCheck)}`);
+    }
+    await page.click("#x5-fam-close");
+
+    // 8. Optional learn.html (owned by Agent A — verify if present)
     let learnMobileOverflow = null;
     if (fs.existsSync(path.join(ROOT_DIR, "learn.html"))) {
       await page.setViewportSize({ width: 1440, height: 900 });

@@ -7,7 +7,7 @@ import {
   getRegionById,
   REGIONS_DATASET,
 } from "../src/core/pricing";
-import { ledgerToCsvExport, ledgerToJsonExport } from "../src/core/rounding";
+import { computeReceiptHash, ledgerToCsvExport, ledgerToJsonExport } from "../src/core/rounding";
 import { escapeCsvCell, escapeHtml, stripPiiFromText } from "../src/core/sanitize";
 
 describe("Юридическая, 152-ФЗ и безопасностная защита (XSS, PII, CSV, география X5)", () => {
@@ -84,7 +84,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       chain: "5ka",
     });
     expect(resHuge.status).toBe(200);
-    expect((resHuge.payload.data as any).amountRub).toBe(500_000);
+    expect((resHuge.payload.data as any).amountRub).toBe(100_000);
 
     for (const badBody of [
       { amountRub: Number.NaN, chain: "5ka" },
@@ -92,6 +92,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       { amountRub: -250, chain: "5ka" },
       { amountRub: "not-a-number", chain: "5ka" },
       { chain: "5ka" },
+      { amountRub: 100, chain: "evil_chain" },
     ]) {
       const resBad = dispatchX5Action(s0, "POST", "/x5/event-donate", badBody);
       expect(resBad.status).toBe(400);
@@ -263,6 +264,151 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       for (const id of order) {
         expect(productIds.has(id)).toBe(true);
       }
+    }
+  });
+
+  it("0-PII whitelist в /x5/family/gift-food и санитизация /x5/family/add: ФИО в relation не попадает в реестр/экспорт", () => {
+    const s0 = createInitialRootState();
+    const addedFio = dispatchX5Action(s0, "POST", "/x5/family/add", {
+      name: "Иван +7 912 345-67-89 очень длинное имя для обрезки",
+      relation: "Иванов Пётр Сергеевич",
+      cityId: "c_kzn",
+    });
+    expect(addedFio.status).toBe(200);
+    const memberFio = (addedFio.payload.data as any).member;
+    expect(memberFio.name.length).toBeLessThanOrEqual(24);
+    expect(memberFio.name).not.toContain("345-67-89");
+
+    const giftedFio = dispatchX5Action(addedFio.state, "POST", "/x5/family/gift-food", {
+      memberId: memberFio.id,
+      amountRub: 2000,
+    });
+    expect(giftedFio.status).toBe(200);
+    expect(giftedFio.state.x5.charityLedger[0].source).toBe("Подарок семье · сертификат");
+    const json = ledgerToJsonExport(giftedFio.state.x5.charityLedger);
+    const csv = ledgerToCsvExport(giftedFio.state.x5.charityLedger);
+    expect(json).not.toContain("Иванов");
+    expect(csv).not.toContain("Иванов");
+
+    const addedAllowed = dispatchX5Action(s0, "POST", "/x5/family/add", {
+      name: "Анна",
+      relation: "сестра",
+      cityId: "c_kzn",
+    });
+    const giftedAllowed = dispatchX5Action(addedAllowed.state, "POST", "/x5/family/gift-food", {
+      memberId: (addedAllowed.payload.data as any).member.id,
+      amountRub: 1000,
+    });
+    expect(giftedAllowed.state.x5.charityLedger[0].source).toBe("Подарок семье · Сестра");
+  });
+
+  it("/x5/game-finish поддерживает shelf_inspector без ложного basketsDonated+1 и использует короткий префикс реестра", () => {
+    const s0 = createInitialRootState();
+    const basketsBefore = s0.x5.basketsDonated;
+    const res = dispatchX5Action(s0, "POST", "/x5/game-finish", {
+      gameId: "shelf_inspector",
+      score: 180,
+      won: true,
+    });
+    expect(res.status).toBe(200);
+    expect((res.payload.data as any).reward.gameId).toBe("shelf_inspector");
+    expect(res.state.x5.basketsDonated).toBe(basketsBefore);
+    const src = res.state.x5.charityLedger[0].source;
+    expect(src).toContain("Мини-игра «Ревизор полки» · демо-спонсор");
+    expect(src).toContain("→ «Праздник на стол»");
+    expect(src.length).toBeLessThanOrEqual(88);
+  });
+
+  it("/x5/receipt санитизирует item.name/unit/category от PII и HTML-тегов и ограничивает до 80 символов", () => {
+    const s0 = createInitialRootState();
+    const res = dispatchX5Action(s0, "POST", "/x5/receipt", {
+      items: [
+        {
+          id: "xss_item",
+          name: `<img src=x onerror="alert(1)">Яблоки +7 999 888-77-66 ${"А".repeat(100)}`,
+          unit: "<b>уп</b>",
+          category: "<script>produce</script>",
+          qty: 2,
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const prod = res.state.x5.purchasedProducts.find((p) => p.id === "xss_item");
+    expect(prod).toBeTruthy();
+    expect(prod!.name).not.toContain("<img");
+    expect(prod!.name).not.toContain("888-77-66");
+    expect(prod!.name.length).toBeLessThanOrEqual(80);
+    expect(prod!.unit).toBe("уп");
+    expect(prod!.category).toBe("produce");
+  });
+
+  it("даты в реестре и событиях абсолютные по Москве (ДД.ММ.ГГГГ ЧЧ:ММ), а JSON-экспорт содержит donationsRubTotal и note", () => {
+    const fixedNow = Date.UTC(2026, 11, 5, 12, 30, 0); // 15:30 MSK
+    const mskRe = /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/;
+    const s0 = createInitialRootState(fixedNow);
+    expect(s0.x5.charityLedger[0].date).toBe("05.12.2026 15:30");
+    expect(s0.x5.charityLedger[1].date).toBe("04.12.2026 15:30");
+    expect(s0.x5.family.pools[0].contributors[0].at).toMatch(mskRe);
+
+    const don = dispatchX5Action(s0, "POST", "/x5/event-donate", { amountRub: 100, chain: "5ka" }, fixedNow);
+    expect(don.state.x5.charityLedger[0].date).toBe("05.12.2026 15:30");
+
+    const gift = dispatchX5Action(don.state, "POST", "/x5/family/gift-food", { memberId: "fam_mom", amountRub: 1000 }, fixedNow);
+    expect(gift.state.x5.family.gifts[0].createdAt).toBe("05.12.2026 15:30");
+
+    const ev = dispatchX5Action(gift.state, "POST", "/x5/event-complete", { eventId: "orphanage" }, fixedNow);
+    expect(ev.state.x5.events.history[0].at).toBe("05.12.2026 15:30");
+
+    const spin = dispatchX5Action(ev.state, "POST", "/x5/roulette/spin", { league: "all", roll: 0.5 }, fixedNow);
+    expect(spin.state.x5.lastRouletteWinner?.spunAt).toBe("05.12.2026 15:30");
+
+    const ledgerRes = dispatchX5Action(spin.state, "GET", "/x5/charity/ledger", {}, fixedNow);
+    const exported = JSON.parse((ledgerRes.payload.data as any).json);
+    expect(exported.donationsRubTotal).toBe(spin.state.x5.donationsRub);
+    expect(exported.note).toBe(`последние ${exported.entries.length} записей`);
+  });
+
+  it("computeReceiptHash равномерно распределяет первый символ (<10%) и минимизирует коллизии на 50 000 входах", () => {
+    const N = 50_000;
+    const seen = new Set<string>();
+    const firstCharCounts = new Map<string, number>();
+    let collisions = 0;
+    for (let i = 0; i < N; i += 1) {
+      const h = computeReceiptHash("2026-12-05T12:00:00.000Z", "5ka", 100 + (i % 900), "mow", `op_${i}`);
+      expect(h).toMatch(/^X5D-[0-9A-Z]{4}-[0-9A-Z]{2}$/);
+      const first = h[4];
+      firstCharCounts.set(first, (firstCharCounts.get(first) || 0) + 1);
+      if (seen.has(h)) collisions += 1;
+      else seen.add(h);
+    }
+    const maxFirstShare = Math.max(...firstCharCounts.values()) / N;
+    expect(maxFirstShare).toBeLessThan(0.1);
+    expect(collisions).toBeLessThanOrEqual(5);
+  });
+
+  it("валидация gift-food, pool/contribute, brand-purchase и cook возвращает 400 без мутации при NaN/невалидных числах", () => {
+    const s0 = createInitialRootState();
+    const poolId = s0.x5.family.pools[0].id;
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: Number.NaN }],
+      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: "5000" }],
+      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: 100 }],
+      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: 100_000 }],
+      ["/x5/family/pool/contribute", { poolId, amount: Number.NaN }],
+      ["/x5/family/pool/contribute", { poolId, amount: -10 }],
+      ["/x5/family/pool/contribute", { poolId, amount: "60" }],
+      ["/x5/charity/brand-purchase", { brandId: "stanciya_molochnaya", amountRub: Number.NaN }],
+      ["/x5/charity/brand-purchase", { brandId: "stanciya_molochnaya", amountRub: 10 }],
+      ["/x5/charity/brand-purchase", { brandId: "stanciya_molochnaya", amountRub: Number.POSITIVE_INFINITY }],
+      ["/x5/cook", { recipeId: "olivier", inspectionScore: Number.NaN }],
+      ["/x5/cook", { recipeId: "olivier", timingScore: 150 }],
+      ["/x5/cook", { recipeId: "olivier", quality: -1 }],
+    ];
+    for (const [endpoint, body] of cases) {
+      const res = dispatchX5Action(s0, "POST", endpoint, body);
+      expect(res.status, `${endpoint} ${JSON.stringify(body)}`).toBe(400);
+      expect(res.payload.success).toBe(false);
+      expect(res.state).toEqual(s0);
     }
   });
 });
