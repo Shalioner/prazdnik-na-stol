@@ -1432,9 +1432,12 @@ function renderHubState() {
   const x5 = appState.x5 || {};
   const achievements = x5.achievements || [];
   const achDone = achievements.filter((a: any) => a.unlocked).length;
-  byId("kpi-ach-done").textContent = `${achDone} / ${achievements.length || 8}`;
-  byId("kpi-don-rub").textContent = `${(x5.donationsRub || 0).toLocaleString("ru-RU")} ₽`;
-  byId("kpi-shelf-cnt").textContent = String(x5.suspendedItemsCount || 0);
+  const kpiAch = document.getElementById("kpi-ach-done");
+  if (kpiAch) kpiAch.textContent = `${achDone} / ${achievements.length || 8}`;
+  const kpiDon = document.getElementById("kpi-don-rub");
+  if (kpiDon) kpiDon.textContent = `${(x5.donationsRub || 0).toLocaleString("ru-RU")} ₽`;
+  const kpiShelf = document.getElementById("kpi-shelf-cnt");
+  if (kpiShelf) kpiShelf.textContent = String(x5.suspendedItemsCount || 0);
   byId("visited-summary").textContent = `Посещено разделов: ${(x5.visitedSections || []).length} / 5`;
 
   // --- Subview A: Collapsible X5 Challenge Decks ---
@@ -2587,6 +2590,51 @@ function launchJuryTour() {
 }
 
 document.getElementById("btn-start-tour")?.addEventListener("click", launchJuryTour);
+
+// Live regional fairness hero cards (Мордовия / Якутия / Чукотка) computed directly from Rosstat dataset
+function initRegionalFairnessHero() {
+  const impact = computeFundRegionalImpact(1_000_000);
+  const byIdMap = new Map(impact.allRegions.map((r) => [r.regionId, r]));
+  for (const rId of ["mo", "sa", "chu"] as const) {
+    const row = byIdMap.get(rId);
+    if (!row) continue;
+    const valEl = document.getElementById(`hero-gap-${rId}`);
+    const subEl = document.getElementById(`hero-gap-${rId}-sub`);
+    if (valEl) valEl.textContent = `${row.fullTableCostRub.toLocaleString("ru-RU")}\u00a0₽`;
+    if (subEl) {
+      const topUp = row.fullTableCostRub - 5000;
+      subEl.textContent =
+        topUp > 0
+          ? `Доплата +${topUp.toLocaleString("ru-RU")}\u00a0₽`
+          : `Запас ${Math.abs(topUp).toLocaleString("ru-RU")}\u00a0₽ от\u00a05\u00a0000\u00a0₽`;
+    }
+  }
+  document.getElementById("hero-regional-gap")?.addEventListener("click", (ev) => {
+    const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-hero-region]");
+    if (!btn) return;
+    const targetReg = btn.dataset.heroRegion;
+    if (!targetReg) return;
+    const matched =
+      RUSSIAN_SETTLEMENTS.find((s) => s.regionId === targetReg && s.settlement === "city") ||
+      RUSSIAN_SETTLEMENTS.find((s) => s.regionId === targetReg);
+    if (matched) {
+      budget = 5000;
+      certType = "prazdnik";
+      excludedIds = [];
+      pinnedIds = [];
+      qtyOverrides = {};
+      openReplaceItemId = null;
+      document.querySelectorAll<HTMLElement>("[data-cert-type]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.certType === certType);
+      });
+      setActiveTab("constructor");
+      applySelectedLocation(matched);
+      playSfx("click");
+      showToast(`Сравниваем стол на 5\u00a0000\u00a0₽: ${matched.regionName}`);
+    }
+  });
+}
+initRegionalFairnessHero();
 
 // --- Bootstrap ---
 const requestedTab = urlParams.get("tab") as HolidayTab | null;

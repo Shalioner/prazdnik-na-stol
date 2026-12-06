@@ -439,7 +439,7 @@ async function main() {
     const roomMobileOverflow = await checkMobileNoOverflow(page, "room.html");
     await page.screenshot({ path: path.join(OUT_DIR, "e2e-room-mobile.png") });
 
-    // 2b. Verify root index.html opens Holiday Constructor immediately with compact coverage bar, expandable Before/After, #checklist & ?tour=1
+    // 2b. Verify root index.html opens Holiday Constructor immediately with Regional Fairness hero, compact coverage bar, expandable Before/After, #checklist & ?tour=1
     await page.goto(`${BASE_URL}/index.html?r=sa&b=5000&h=family_kids&tour=1#checklist`, { waitUntil: "networkidle" });
     await page.waitForSelector("#c-nut-compact-headline", { state: "visible", timeout: 10000 });
     await page.click("#c-nut-details summary");
@@ -448,6 +448,12 @@ async function main() {
     const indexHubAudit = await page.evaluate(() => {
       const regBtn = document.getElementById("x5-btn-region");
       const regHidden = !regBtn || getComputedStyle(regBtn).display === "none";
+      const donLink = document.getElementById("x5-hud-donations")?.closest("a");
+      const donHidden = !donLink || getComputedStyle(donLink).display === "none";
+      const heroGapTxt = document.getElementById("hero-regional-gap")?.innerText || "";
+      const heroLinksHasRoom = Array.from(document.querySelectorAll(".hero-quick-links a")).some((a) =>
+        (a.getAttribute("href") || "").includes("room.html"),
+      );
       const ctxRegionTxt = document.getElementById("x5-hud-context-region")?.innerText || "";
       return {
         hasCompactDays: (document.getElementById("c-nut-compact-headline")?.innerText || "").includes("дн."),
@@ -456,6 +462,11 @@ async function main() {
         storePanelOpen: Boolean(document.getElementById("c-store-checklist-panel")?.classList.contains("open")),
         tourVisible: Boolean(document.getElementById("x5-jury-tour-card")),
         gamingRegionHidden: regHidden,
+        hudDonationsHidden: donHidden,
+        noHeroGamingKpis: document.querySelectorAll(".ach-kpis, #mascot-guide-card").length === 0,
+        noRoomInHeroLinks: !heroLinksHasRoom,
+        heroGapHasThreeRegions:
+          /3[\s\u00a0]864/.test(heroGapTxt) && /7[\s\u00a0]357/.test(heroGapTxt) && /11[\s\u00a0]302/.test(heroGapTxt),
         contextRegionMatchesYakutsk: /Якутск/i.test(ctxRegionTxt),
       };
     });
@@ -467,6 +478,10 @@ async function main() {
       !indexHubAudit.storePanelOpen ||
       !indexHubAudit.tourVisible ||
       !indexHubAudit.gamingRegionHidden ||
+      !indexHubAudit.hudDonationsHidden ||
+      !indexHubAudit.noHeroGamingKpis ||
+      !indexHubAudit.noRoomInHeroLinks ||
+      !indexHubAudit.heroGapHasThreeRegions ||
       !indexHubAudit.contextRegionMatchesYakutsk
     ) {
       throw new Error(`index.html main hub check failed: ${JSON.stringify(indexHubAudit)}`);
@@ -476,10 +491,19 @@ async function main() {
       throw new Error(`index.html mobile overflow: ${JSON.stringify(indexMobileOverflow)}`);
     }
 
-    // 3. Holiday Hub: Interactive meal planner (Завтрак/Обед/Ужин/К чаю), clean screenshot, Searchable settlements, Font Stepper 130% 1-col, 500k cert, Diet Bubble, Equal Split
+    // 3. Holiday Hub: Regional fairness hero click, Interactive meal planner (Завтрак/Обед/Ужин/К чаю), clean screenshot, Searchable settlements, Font Stepper 130% 1-col, 500k cert, Diet Bubble, Equal Split
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "networkidle" });
     await page.waitForSelector("#c-qr-wrap svg rect");
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-hero-desktop.png") });
+    await page.click('[data-hero-region="chu"]');
+    await page.waitForTimeout(150);
+    const chuCtx = await page.locator("#x5-hud-context-region").innerText();
+    if (!/Анадырь|Чукот/i.test(chuCtx)) {
+      throw new Error(`Expected Chukotka region after hero card click, got: ${chuCtx}`);
+    }
+    await page.click('[data-hero-region="mo"]');
+    await page.waitForTimeout(150);
     const qrRectCount = await page.locator("#c-qr-wrap svg rect").count();
     if (qrRectCount <= 100) throw new Error(`Expected >100 QR SVG rects, got ${qrRectCount}`);
 
@@ -1067,14 +1091,30 @@ async function main() {
       const top = document.getElementById("x5-unified-top");
       const dock = document.getElementById("x5-unified-dock-wrap");
       const ctor = document.getElementById("tab-constructor");
+      const quickLinks = document.querySelector(".hero-quick-links");
+      const proof3d = document.getElementById("c-secondary-3d-proof");
+      const tabsNav = document.getElementById("ach-tabs-nav");
       return {
         hasEmbedClass: document.documentElement.classList.contains("x5-embed"),
         topHidden: !top || getComputedStyle(top).display === "none",
         dockHidden: !dock || getComputedStyle(dock).display === "none",
+        quickLinksHidden: !quickLinks || getComputedStyle(quickLinks).display === "none",
+        proof3dHidden: !proof3d || getComputedStyle(proof3d).display === "none",
+        tabsHidden: !tabsNav || getComputedStyle(tabsNav).display === "none",
+        noGamingKpis: document.querySelectorAll(".ach-kpis, #mascot-guide-card").length === 0,
         ctorVisible: Boolean(ctor && getComputedStyle(ctor).display !== "none" && ctor.getBoundingClientRect().height > 100),
       };
     });
-    if (!embedAudit.hasEmbedClass || !embedAudit.topHidden || !embedAudit.dockHidden || !embedAudit.ctorVisible) {
+    if (
+      !embedAudit.hasEmbedClass ||
+      !embedAudit.topHidden ||
+      !embedAudit.dockHidden ||
+      !embedAudit.quickLinksHidden ||
+      !embedAudit.proof3dHidden ||
+      !embedAudit.tabsHidden ||
+      !embedAudit.noGamingKpis ||
+      !embedAudit.ctorVisible
+    ) {
       throw new Error(`holiday.html?embed=1 check failed: ${JSON.stringify(embedAudit)}`);
     }
 

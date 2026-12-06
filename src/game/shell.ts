@@ -200,7 +200,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
         <span>Семья</span>
         <span class="hud-badge" id="x5-family-badge" style="display:none">1</span>
       </button>
-      <a class="hud-ghost ${activePage === "holiday" || activePage === "achievements" ? "active-page" : ""}" href="./index.html" title="Праздник на стол, конструктор и реестр добра">
+      <a class="hud-ghost ${activePage === "holiday" || activePage === "achievements" ? "active-page" : ""}" href="./index.html" title="Праздник на стол, конструктор и реестр добра"${activePage === "holiday" ? ' style="display:none;"' : ""}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 21s-7-4.5-9-9a5.5 5.5 0 0 1 9-6 5.5 5.5 0 0 1 9 6c-2 4.5-9 9-9 9z"/></svg>
         <span id="x5-hud-donations">450 ₽</span>
       </a>

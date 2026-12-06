@@ -284,6 +284,8 @@
       html.x5-embed #x5-unified-top,
       html.x5-embed #x5-unified-dock-wrap,
       html.x5-embed #ach-tabs-nav,
+      html.x5-embed .hero-quick-links,
+      html.x5-embed #c-secondary-3d-proof,
       html.x5-embed #btn-open-prof-campaigns,
       html.x5-embed .x5-footer-fund-link,
       html.x5-embed #tab-achievements,
@@ -970,6 +972,92 @@
         gap: 8px;
         font-size: 11.5px;
       }
+      .hero-gap-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        min-width: 0;
+        flex: 1 1 360px;
+      }
+      .hero-gap-card {
+        appearance: none;
+        text-align: left;
+        padding: 9px 11px;
+        border-radius: 12px;
+        border: 1px solid #cfe3cd;
+        background: #ffffff;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        transition: border-color 0.14s ease, transform 0.14s ease;
+      }
+      .hero-gap-card:hover {
+        border-color: #2f8b27;
+        transform: translateY(-1px);
+      }
+      .hero-gap-card.is-warn {
+        border-color: #f3d29c;
+        background: #fffcf5;
+      }
+      .hero-gap-card.is-alert {
+        border-color: #f4bebe;
+        background: #fff8f8;
+      }
+      .hero-gap-reg {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--x5-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+      .hero-gap-val {
+        font-size: 18px;
+        font-weight: 900;
+        color: var(--x5-ink);
+        line-height: 1.15;
+        white-space: nowrap;
+      }
+      .hero-gap-sub {
+        font-size: 11px;
+        font-weight: 700;
+        color: #1f6e1b;
+        line-height: 1.25;
+      }
+      .hero-gap-card.is-warn .hero-gap-sub { color: #9a5b08; }
+      .hero-gap-card.is-alert .hero-gap-sub { color: #b91c1c; }
+      @media (max-width: 680px) {
+        .hero-gap-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 5px;
+        }
+        .hero-gap-card {
+          padding: 7px 6px;
+        }
+        .hero-gap-reg {
+          font-size: 9.5px;
+        }
+        .hero-gap-val {
+          font-size: 13.5px;
+        }
+        .hero-gap-sub {
+          font-size: 9.5px;
+          line-height: 1.2;
+        }
+      }
+      .secondary-proof-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: #f5faf4;
+        border: 1px dashed #c7dec5;
+        font-size: 12.5px;
+        color: var(--x5-secondary);
+      }
     </style>
   </head>
   <body>
@@ -979,78 +1067,41 @@
     <main class="ach-scroll-shell" id="holiday-main-shell">
       <div class="ach-page">
         <section class="ach-hero">
-          <div>
-            <h1>Праздник на стол · БФ «Выручаем»</h1>
+          <div style="flex:1 1 380px;min-width:0;">
+            <h1>Региональная справедливость сертификата 5 000 ₽</h1>
             <p>
-              Соберите праздничный набор по официальным ценам Росстата (<b>октябрь 2026 · 85 субъектов РФ</b>), сравните пользу «до и после», откройте офлайн QR-чек-лист в магазине или распечатайте памятку A4/A5.
+              Один и тот же праздничный стол из 25 позиций по ценам Росстата (<b>октябрь 2026 · 85 субъектов РФ</b>) стоит <b>3 864 ₽</b> в Мордовии, <b>7 357 ₽</b> в Якутии и <b>11 302 ₽</b> на Чукотке. Конструктор собирает семье сбалансированную корзину и меню на 5 000 ₽ (с заменами и печатью A4), а БФ «Выручаем» показывает точную доплату до равного стола.
             </p>
             <div class="hero-quick-links no-print">
               <button type="button" class="btn-primary" id="btn-start-tour" style="padding:7px 13px;font-size:12.5px;">Тур за 2 минуты</button>
-              <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">3D-стол вклада →</a>
-              <a href="./fund.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">Для фонда и жюри →</a>
+              <a href="./fund.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">Расчёт доплат для фонда →</a>
               <a href="./learn.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">Школа покупок →</a>
             </div>
           </div>
-          <div class="ach-kpis">
-            <div class="ach-kpi">
-              <b id="kpi-ach-done">0 / 8</b>
-              <span>Достижений</span>
-            </div>
-            <div class="ach-kpi">
-              <b id="kpi-don-rub">1 750 ₽</b>
-              <span>В фонд (демо)</span>
-            </div>
-            <div class="ach-kpi">
-              <b id="kpi-shelf-cnt">3</b>
-              <span>На полке (демо)</span>
-            </div>
+          <div class="hero-gap-grid" id="hero-regional-gap" aria-label="Сравнение стоимости стола по Росстату (октябрь 2026)">
+            <button type="button" class="hero-gap-card" data-hero-region="mo">
+              <span class="hero-gap-reg">Мордовия</span>
+              <span class="hero-gap-val" id="hero-gap-mo">3&nbsp;864&nbsp;₽</span>
+              <span class="hero-gap-sub" id="hero-gap-mo-sub">Запас 1&nbsp;136&nbsp;₽ от&nbsp;5&nbsp;000&nbsp;₽</span>
+            </button>
+            <button type="button" class="hero-gap-card is-warn" data-hero-region="sa">
+              <span class="hero-gap-reg">Якутия</span>
+              <span class="hero-gap-val" id="hero-gap-sa">7&nbsp;357&nbsp;₽</span>
+              <span class="hero-gap-sub" id="hero-gap-sa-sub">Доплата +2&nbsp;357&nbsp;₽</span>
+            </button>
+            <button type="button" class="hero-gap-card is-alert" data-hero-region="chu">
+              <span class="hero-gap-reg">Чукотка</span>
+              <span class="hero-gap-val" id="hero-gap-chu">11&nbsp;302&nbsp;₽</span>
+              <span class="hero-gap-sub" id="hero-gap-chu-sub">Доплата +6&nbsp;302&nbsp;₽</span>
+            </button>
           </div>
         </section>
 
         <div class="ach-tabs" id="ach-tabs-nav">
           <button type="button" class="ach-tab-btn active" data-tab="constructor">Конструктор и QR</button>
-          <button type="button" class="ach-tab-btn" data-tab="achievements">Челленджи и ачивки</button>
           <button type="button" class="ach-tab-btn" data-tab="ledger">Реестр добра</button>
+          <button type="button" class="ach-tab-btn" data-tab="achievements">Бонусы X5 Клуба (опц.)</button>
         </div>
-
-        <!-- Reactive Mascot Guide (Squirrel & Hedgehog) -->
-        <aside class="mascot-guide-card no-print" id="mascot-guide-card" aria-label="Подсказка маскотов">
-          <div class="mascot-guide-figures">
-            <button type="button" class="mascot-guide-btn" id="btn-guide-squirrel" aria-label="Спросить подсказку у Белки">
-              <img
-                id="guide-mascot-squirrel"
-                class="mascot-guide-img"
-                src="./assets/mascots/squirrel-neutral-front.webp"
-                width="384"
-                height="480"
-                loading="lazy"
-                decoding="async"
-                alt="Белка-проводник конструктора Праздник на стол"
-              />
-            </button>
-            <button type="button" class="mascot-guide-btn" id="btn-guide-hedgehog" aria-label="Спросить подсказку у Ежа">
-              <img
-                id="guide-mascot-hedgehog"
-                class="mascot-guide-img"
-                src="./assets/mascots/hedgehog-neutral-34.webp"
-                width="384"
-                height="480"
-                loading="lazy"
-                decoding="async"
-                alt="Ёж-проводник конструктора Праздник на стол"
-              />
-            </button>
-          </div>
-          <div class="mascot-guide-body">
-            <div class="mascot-guide-head">
-              <span class="mascot-guide-badge" id="mascot-guide-step">Шаг 1 · Подбор корзины</span>
-              <button type="button" class="mascot-guide-toggle" id="btn-toggle-mascot-guide" aria-expanded="true">Свернуть</button>
-            </div>
-            <p class="mascot-guide-hint" id="mascot-guide-hint" aria-live="polite" role="status">
-              Выберите город, номинал и состав семьи — сразу посчитаем запас дней и баланс КБЖУ по нормам Роспотребнадзора.
-            </p>
-          </div>
-        </aside>
 
         <!-- TAB 1: CONSTRUCTOR PRAZDNIK NA STOL + QR + PRINT -->
         <section id="tab-constructor" style="display:flex; flex-direction:column; gap:14px;">
@@ -1343,6 +1394,10 @@
 
               <div id="c-meta-footer" class="print-meta-footer print-only-source"></div>
             </div>
+          </div>
+          <div class="secondary-proof-bar no-print" id="c-secondary-3d-proof">
+            <span><b>Опциональный слой X5 Клуба (Этап 2):</b> 3D-дом и тренажёр проверки свежести продуктов с оптической лупой для вовлечения доноров.</span>
+            <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:5px 11px;font-size:12px;white-space:nowrap;">Открыть 3D-стол →</a>
           </div>
         </section>
 
