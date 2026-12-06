@@ -403,7 +403,10 @@ function populateConstructorStaticControls() {
         } else {
           cur.add(cid);
         }
-        await shell.postAction("/x5/profile", { selectedCampaignIds: [...cur] });
+        const res = await shell.postAction("/x5/profile", { selectedCampaignIds: [...cur] });
+        if (!res?.success) {
+          showToast(res?.error || "Не удалось обновить список акций.");
+        }
       };
     });
   }
@@ -801,8 +804,12 @@ function renderHubState() {
           });
           if (res?.success && res?.data) {
             pendingOpIds.delete(opKey);
-            const d = res.data as { charityAdded: number; pointsAdded: number };
-            showToast(`Чек СТМ учтён: +${d.charityAdded} ₽ фонду, +${d.pointsAdded} ★!`);
+            if (res.data.idempotentReplay) {
+              showToast("Уже учтено — повторная запись не создана.");
+            } else {
+              const d = res.data as { charityAdded: number; pointsAdded: number };
+              showToast(`Чек СТМ учтён: +${d.charityAdded} ₽ фонду, +${d.pointsAdded} ★!`);
+            }
           } else {
             showToast(res?.error || "Не удалось учесть чек СТМ — попробуйте ещё раз.");
           }
@@ -819,18 +826,28 @@ function renderHubState() {
           });
           if (res?.success && res?.data) {
             pendingOpIds.delete(opKey);
-            showToast(`🥫 Товар добавлен на Полку Добра (+150 ₽ · ${res.data.entry?.receiptHash})!`);
+            if (res.data.idempotentReplay) {
+              showToast("Уже учтено — повторная запись не создана.");
+            } else {
+              showToast(`🥫 Товар добавлен на Полку Добра (+150 ₽ · ${res.data.entry?.receiptHash})!`);
+            }
           } else {
             showToast(res?.error || "Не удалось добавить товар на Полку добра.");
           }
           return;
         }
+        const taskOpKey = `ch_task:${taskId}`;
+        const taskOpId = getPendingOpId(taskOpKey, "ch_task");
         const res = await shell.postAction("/x5/challenges/complete", {
           taskId,
-          operationId: `ch_task_${taskId}_${Date.now()}`,
+          operationId: taskOpId,
         });
-        if (res?.success) showToast(`🎉 Задание засчитано!`);
-        else if (res?.error) showToast(`💡 ${res.error}`);
+        if (res?.success) {
+          pendingOpIds.delete(taskOpKey);
+          showToast(res.data?.idempotentReplay ? "Уже учтено — повторная запись не создана." : `🎉 Задание засчитано!`);
+        } else {
+          showToast(`💡 ${res?.error || "Не удалось засчитать задание — попробуйте ещё раз."}`);
+        }
       } finally {
         btn.disabled = false;
       }
@@ -844,14 +861,18 @@ function renderHubState() {
       const inp = byId<HTMLInputElement>(`quiz-inp-${taskId}`);
       btn.disabled = true;
       try {
+        const answer = inp?.value || "";
+        const quizOpKey = `ch_quiz:${taskId}:${answer.trim()}`;
+        const quizOpId = getPendingOpId(quizOpKey, "ch_quiz");
         const res = await shell.postAction("/x5/challenges/complete", {
           taskId,
-          answer: inp?.value || "",
-          operationId: `ch_quiz_${taskId}_${Date.now()}`,
+          answer,
+          operationId: quizOpId,
         });
         if (res?.success) {
+          pendingOpIds.delete(quizOpKey);
           openQuizTasks.delete(taskId);
-          showToast(`✨ Верно! Награда начислена!`);
+          showToast(res.data?.idempotentReplay ? "Уже учтено — повторная запись не создана." : `✨ Верно! Награда начислена!`);
         } else {
           showToast(`💡 ${res?.error || "Не удалось проверить ответ — попробуйте ещё раз."}`);
         }
@@ -867,12 +888,15 @@ function renderHubState() {
       const deckId = btn.dataset.deck || "";
       btn.disabled = true;
       try {
+        const deckOpKey = `ch_deck:${deckId}`;
+        const deckOpId = getPendingOpId(deckOpKey, "ch_deck");
         const res = await shell.postAction("/x5/challenges/complete", {
           deckId,
-          operationId: `ch_deck_${deckId}_${Date.now()}`,
+          operationId: deckOpId,
         });
         if (res?.success) {
-          showToast(`🏆 Награда челленджа получена!`);
+          pendingOpIds.delete(deckOpKey);
+          showToast(res.data?.idempotentReplay ? "Уже учтено — повторная запись не создана." : `🏆 Награда челленджа получена!`);
         } else {
           showToast(res?.error || "Не удалось забрать награду блока — попробуйте ещё раз.");
         }
@@ -1214,10 +1238,14 @@ byId("btn-suspend-points").onclick = async () => {
       pointsCost: 100,
       operationId,
     });
-    if (res?.success && res?.data?.entry) {
+    if (res?.success && res?.data) {
       pendingOpIds.delete(opKey);
-      setMascotGuide("heart", "Баллы превратились в помощь", `100 ★ X5 Клуба конвертированы в +${res.data.amountRub} ₽ на Полку добра.`, 4500);
-      showToast(`Конвертировано 100 ★ → +${res.data.amountRub} ₽ в фонд`);
+      if (res.data.idempotentReplay) {
+        showToast("Уже учтено — повторная запись не создана.");
+      } else if (res.data.entry) {
+        setMascotGuide("heart", "Баллы превратились в помощь", `100 ★ X5 Клуба конвертированы в +${res.data.amountRub} ₽ на Полку добра.`, 4500);
+        showToast(`Конвертировано 100 ★ → +${res.data.amountRub} ₽ в фонд`);
+      }
     } else {
       showToast(res?.error || "Не удалось конвертировать баллы.");
     }
@@ -1252,8 +1280,12 @@ byId("rounding-step-pills").addEventListener("click", async (e) => {
   if (!btn) return;
   ledgerOpNonce = makeLedgerOpNonce();
   const step = Number(btn.dataset.step || 10);
-  await shell.postAction("/x5/profile", { roundingStep: step });
-  showToast(`Шаг округления чеков установлен: до ${step} ₽`);
+  const res = await shell.postAction("/x5/profile", { roundingStep: step });
+  if (res?.success) {
+    showToast(`Шаг округления чеков установлен: до ${step} ₽`);
+  } else {
+    showToast(res?.error || "Не удалось обновить шаг округления.");
+  }
 });
 
 byId("btn-ledger-donate").onclick = async () => {
