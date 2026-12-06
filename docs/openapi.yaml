@@ -52,7 +52,7 @@ components:
       properties:
         operationId:
           type: string
-          description: Optional client idempotency key (max 200 recent IDs retained)
+          description: Optional client idempotency key (max 200 recent IDs retained with route+amount fingerprint; reusing a key for a different route or amount returns 400)
     HolidayBasketRequest:
       type: object
       required: [regionId, settlement]
@@ -287,6 +287,7 @@ paths:
       tags: [Holiday]
       operationId: suspendCharityItem
       summary: Suspend a food basket on «Полка добра» using money or converting X5 Club stars
+      description: Unified operation limit MAX_DONATION_RUB (100 000 RUB) applies to amountRub + remainderRub (or converted points equivalent + remainderRub); exceeding 100 000 RUB returns 400 without mutating state.
       requestBody:
         required: true
         content:
@@ -320,7 +321,7 @@ paths:
         "200":
           description: Suspended basket recorded in ledger
         "400":
-          description: Invalid amountRub/remainderRub/pointsCost or unsupported chain (state unchanged)
+          description: Invalid amountRub/remainderRub/pointsCost, combined operation total > 100000 RUB, unsupported chain, or conflicting operationId (state unchanged)
   /x5/charity/brand-purchase:
     post:
       tags: [Holiday]
@@ -668,12 +669,13 @@ paths:
                   properties:
                     amountRub:
                       type: number
-                      exclusiveMinimum: 0
+                      minimum: 1
                       maximum: 100000
-                      description: Finite positive donation amount (0 < x <= 100000); values > 100000 or non-numeric types return 400 without mutation
+                      description: Finite donation amount (1 <= x <= 100000); ignored when receiptTotal is provided (server computes calculateRounding(receiptTotal, step)); values < 1, > 100000, or non-numeric types return 400 without mutation
                     receiptTotal:
                       type: number
                       exclusiveMinimum: 0
+                      description: When provided, server computes donation via calculateRounding(receiptTotal, step) and ignores client amountRub
                     step:
                       type: integer
                       enum: [1, 10, 50, 100]
@@ -685,7 +687,7 @@ paths:
         "200":
           description: Donation recorded with deterministic X5D receipt hash
         "400":
-          description: Invalid amountRub/receiptTotal or unsupported chain (ledger unchanged)
+          description: Invalid amountRub (< 1 or > 100000), invalid receiptTotal, unsupported chain, or conflicting operationId (ledger unchanged)
   /x5/event-complete:
     post:
       tags: [GamesCare]
@@ -1043,4 +1045,4 @@ paths:
         "200":
           description: Suspended basket recorded in ledger
         "400":
-          description: Invalid amountRub/remainderRub/pointsCost or unsupported chain (state unchanged)
+          description: Invalid amountRub/remainderRub/pointsCost, combined operation total > 100000 RUB, unsupported chain, or conflicting operationId (state unchanged)

@@ -599,6 +599,7 @@ export interface LiveRootState {
   };
   x5: X5State;
   processedOpIds: string[];
+  processedOpFingerprints?: Record<string, string>;
 }
 
 export interface CityLeaderboardEntry extends CityCommunityDef {

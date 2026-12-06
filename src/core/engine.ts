@@ -152,6 +152,7 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
       money: 2150,
     },
     processedOpIds: [],
+    processedOpFingerprints: {},
     x5: {
       cleanliness: 100,
       satiety: 84,
@@ -416,10 +417,23 @@ export function normalizeRootState(
   if (!x5.activeApartment || !x5.apartments[x5.activeApartment]?.unlocked) {
     x5.activeApartment = "studio";
   }
+  const processedOpIds = Array.isArray(raw.processedOpIds) ? raw.processedOpIds.slice(-200) : [];
+  const rawFingerprints =
+    raw.processedOpFingerprints && typeof raw.processedOpFingerprints === "object"
+      ? raw.processedOpFingerprints
+      : {};
+  const processedOpFingerprints: Record<string, string> = {};
+  for (const id of processedOpIds) {
+    const fp = rawFingerprints[id];
+    if (typeof fp === "string" && /^[0-9a-f]{8,32}$/.test(fp)) {
+      processedOpFingerprints[id] = fp;
+    }
+  }
   return {
     mascotGender: gender,
     profile: { ...base.profile, ...(raw.profile || {}) },
-    processedOpIds: Array.isArray(raw.processedOpIds) ? raw.processedOpIds.slice(-200) : [],
+    processedOpIds,
+    processedOpFingerprints,
     x5,
   };
 }
@@ -709,9 +723,10 @@ function parseFinitePositiveInt(raw: unknown, min: number, max: number): number 
 }
 
 function sanitizeShortLabel(raw: unknown, maxLen = 80): string {
-  return stripPiiFromText(raw)
+  const withoutTags = String(raw ?? "")
     .replace(/<[^>]*>/g, "")
-    .replace(/[<>]/g, "")
+    .replace(/[<>]/g, "");
+  return stripPiiFromText(withoutTags)
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLen);
@@ -1171,6 +1186,61 @@ function fail(
 
 const VALID_WARDROBE_CATS = new Set<WardrobeSlot>(["top", "pants", "hat", "acc"]);
 
+const OP_FINGERPRINT_KEYS = [
+  "amountRub",
+  "receiptTotal",
+  "step",
+  "remainderRub",
+  "pointsCost",
+  "usePoints",
+  "addDonationRub",
+  "amount",
+  "chain",
+  "brandId",
+  "itemId",
+  "category",
+  "slot",
+  "apartmentId",
+  "poolId",
+  "memberId",
+  "eventId",
+  "projectId",
+  "taskId",
+  "deckId",
+  "promoId",
+  "recipeId",
+  "gameId",
+  "id",
+] as const;
+
+function buildOperationFingerprint(pathname: string, body?: Record<string, unknown>): string {
+  const parts: string[] = [pathname];
+  if (body && typeof body === "object") {
+    for (const key of OP_FINGERPRINT_KEYS) {
+      const val = body[key];
+      if (val === undefined || val === null) continue;
+      if (typeof val === "number") {
+        parts.push(`${key}=${Number.isFinite(val) ? Math.round(val * 100) / 100 : "NaN"}`);
+      } else if (typeof val === "boolean") {
+        parts.push(`${key}=${val ? "1" : "0"}`);
+      } else if (typeof val === "string") {
+        parts.push(`${key}=${val.trim().slice(0, 64)}`);
+      }
+    }
+  }
+  const canonical = parts.join("|");
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < canonical.length; i++) {
+    const ch = canonical.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
 export function dispatchX5Action(
   prevState: LiveRootState,
   method: string,
@@ -1200,7 +1270,16 @@ export function dispatchX5Action(
   const rawOpId = typeof body?.operationId === "string" ? body.operationId.trim() : "";
   const opId = /^[\w:.-]{1,128}$/.test(rawOpId) ? rawOpId : "";
   if (isMutation && opId) {
+    const opFp = buildOperationFingerprint(pathname, body);
+    const prevFpMap = state.processedOpFingerprints || {};
     if (state.processedOpIds.includes(opId)) {
+      const existingFp = prevFpMap[opId];
+      if (existingFp && existingFp !== opFp) {
+        return {
+          state: prevState,
+          ...fail("operationId уже использован для другой операции"),
+        };
+      }
       return {
         state: prevState,
         ...ok({
@@ -1214,7 +1293,17 @@ export function dispatchX5Action(
         }),
       };
     }
-    state.processedOpIds = [...state.processedOpIds, opId].slice(-200);
+    const nextOpIds = [...state.processedOpIds, opId].slice(-200);
+    const nextFpMap: Record<string, string> = {};
+    for (const id of nextOpIds) {
+      if (id === opId) {
+        nextFpMap[id] = opFp;
+      } else if (prevFpMap[id]) {
+        nextFpMap[id] = prevFpMap[id];
+      }
+    }
+    state.processedOpIds = nextOpIds;
+    state.processedOpFingerprints = nextFpMap;
   }
 
   if (pathname === "/x5/mascot") {
@@ -1682,20 +1771,7 @@ export function dispatchX5Action(
     }
 
     let amountRub: number | null = null;
-    if (body?.amountRub !== undefined && body?.amountRub !== null) {
-      if (
-        typeof body.amountRub !== "number" ||
-        !Number.isFinite(body.amountRub) ||
-        body.amountRub <= 0 ||
-        body.amountRub > MAX_DONATION_RUB
-      ) {
-        return {
-          state: prevState,
-          ...fail(`Сумма взноса должна быть конечным числом от 1 до ${MAX_DONATION_RUB} ₽`),
-        };
-      }
-      amountRub = Math.max(1, Math.round(body.amountRub));
-    } else if (validReceiptTotal !== null) {
+    if (validReceiptTotal !== null) {
       const stepNum = body?.step === undefined ? (x5.roundingStep || 10) : body.step;
       const validStep =
         typeof stepNum === "number" && (VALID_ROUNDING_STEPS as readonly number[]).includes(stepNum)
@@ -1712,6 +1788,19 @@ export function dispatchX5Action(
         };
       }
       amountRub = roundedDonation;
+    } else if (body?.amountRub !== undefined && body?.amountRub !== null) {
+      if (
+        typeof body.amountRub !== "number" ||
+        !Number.isFinite(body.amountRub) ||
+        body.amountRub < 1 ||
+        body.amountRub > MAX_DONATION_RUB
+      ) {
+        return {
+          state: prevState,
+          ...fail(`Сумма взноса должна быть конечным числом от 1 до ${MAX_DONATION_RUB} ₽`),
+        };
+      }
+      amountRub = Math.round(body.amountRub);
     }
 
     if (amountRub === null) {
@@ -2373,12 +2462,22 @@ export function dispatchX5Action(
     const remainderCampaign =
       CAMPAIGNS.find((c) => c.id === targetCampaignIds[0]) || CAMPAIGNS[0];
 
+    const effectiveAmountRub = usePoints
+      ? Math.max(25, Math.round(pointsCost / 4))
+      : amountRub;
+    if (effectiveAmountRub + remainderRub > MAX_DONATION_RUB) {
+      return {
+        state: prevState,
+        ...fail(`Суммарный взнос операции не может превышать ${MAX_DONATION_RUB} ₽`),
+      };
+    }
+
     if (usePoints) {
       if ((x5.x5Points || 0) < pointsCost) {
         return { state: prevState, ...fail(`Нужно минимум ${pointsCost} ★ X5 Клуба`) };
       }
       x5.x5Points -= pointsCost;
-      amountRub = Math.max(25, Math.round(pointsCost / 4));
+      amountRub = effectiveAmountRub;
     }
 
     x5.suspendedItemsCount = (x5.suspendedItemsCount || 0) + 1;
