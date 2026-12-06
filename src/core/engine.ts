@@ -1486,8 +1486,8 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/family/add") {
-    const name = stripPiiFromText(body?.name || "").slice(0, 24).trim();
-    const relation = stripPiiFromText(body?.relation || "Семья").slice(0, 24).trim() || "Семья";
+    const name = sanitizeShortLabel(body?.name, 24);
+    const relation = sanitizeShortLabel(body?.relation || "Семья", 24) || "Семья";
     const cityId = CITY_COMMUNITIES.some((c) => c.id === body?.cityId)
       ? String(body.cityId)
       : "c_kzn";
