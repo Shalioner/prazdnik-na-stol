@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and Cycles-render X5 Isometric Diorama WebP sprites and stages (v2 Review Upgrade).
 
-Outputs (100% procedural original Blender 5.3 meshes + Filmic Drinkit-style studio shaders):
+Outputs (100% procedural original Blender 5.3 meshes + Filmic studio-style shaders):
   - public/assets/iso/x5-iso-items.webp      (1024x1024 RGBA, 4x4 grid of 256x256 items + brand medallions)
   - public/assets/iso/x5-iso-basket.webp     (512x512 RGBA, 2x2 grid: green/magnet back+front seamless shell)
   - public/assets/iso/diorama-shop.webp      (760x960 RGB, Basket full-game isometric stage)
@@ -213,11 +213,11 @@ def add_area_light(name, loc, target, energy, size, color=(1.0, 0.98, 0.94), siz
 
 def setup_sprite_lighting():
     setup_studio_world((0.96, 0.98, 0.95), strength=0.58)
-    # Warm sunlit Drinkit key from upper-left-front
+    # Warm sunlit studio-style key from upper-left-front
     add_area_light("Key", (-2.6, -4.4, 5.2), (0, 0, 0.35), 290, 3.6, (1.0, 0.95, 0.86))
     # Crisp sky fill from right
     add_area_light("Fill", (4.8, -1.6, 2.8), (0, 0, 0.3), 120, 4.4, (0.86, 0.95, 1.0))
-    # Strong Drinkit studio rim highlight from back-top so edges pop!
+    # Strong studio-style rim highlight from back-top so edges pop!
     add_area_light("Rim", (-2.2, 4.5, 4.6), (0, 0, 0.4), 240, 2.5, (1.0, 0.99, 0.95))
     # Soft warm bounce from bottom
     add_area_light("Bounce", (0.5, -2.5, -2.8), (0, 0, 0.2), 55, 5.0, (0.98, 0.96, 0.90))
@@ -325,7 +325,7 @@ def add_3d_text(name, body_str, size, depth, loc, rot_mat, mat, bevel=0.008):
     return obj
 
 
-# ==================== 16 DRINKIT-TIER ISOMETRIC 3D ITEM MODELS ====================
+# ==================== 16 STUDIO-STYLE ISOMETRIC 3D ITEM MODELS ====================
 
 def build_item_mandarin():
     m_orange = make_gradient_mat("OrangePeel", (0.88, 0.14, 0.005), (0.99, 0.32, 0.01), 0.05, 0.92, roughness=0.24, coat=0.56, sss=0.34)
@@ -460,7 +460,7 @@ def build_item_cheese():
 
 
 def build_item_tea():
-    # Compact Drinkit-style glossy ceramic X5 mug + amber tea + floating 3D steam puffs! (NO giant plate!)
+    # Compact studio-style glossy ceramic X5 mug + amber tea + floating 3D steam puffs! (NO giant plate!)
     m_mug = make_gradient_mat("X5MugGreen", (0.07, 0.46, 0.07), (0.20, 0.68, 0.16), 0.10, 0.90, roughness=0.14, coat=0.80, sss=0.05)
     m_inner = make_mat("MugCream", (0.99, 0.98, 0.94), roughness=0.14, coat=0.68)
     m_tea = make_mat("AmberTea", (0.68, 0.22, 0.01), roughness=0.05, coat=0.95)
@@ -477,7 +477,7 @@ def build_item_tea():
     # Embossed white medallion + red X5 mark facing isometric camera
     add_cyl("Badge", 0.175, 0.045, loc=(0.14, -0.43, 0.44), rot=(math.radians(90), 0, 0.32), mat=m_inner, verts=32, bevel=0.018)
     add_sphere("BadgeHeart", 0.075, loc=(0.155, -0.455, 0.44), scale=(1.0, 0.5, 1.0), mat=m_red)
-    # Cute Drinkit-style 3D cream-white rising steam puffs!
+    # Cute studio-style 3D cream-white rising steam puffs!
     add_sphere("Steam1", 0.095, loc=(-0.10, 0.02, 1.04), mat=m_steam)
     add_sphere("Steam2", 0.125, loc=(0.04, -0.03, 1.18), mat=m_steam)
     add_sphere("Steam3", 0.075, loc=(-0.05, 0.04, 1.32), mat=m_steam)
