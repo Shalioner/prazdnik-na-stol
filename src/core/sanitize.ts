@@ -20,16 +20,25 @@ export function escapeHtml(raw: unknown): string {
  * from free-text strings before storing or exporting to public 0-PII ledgers (152-ФЗ).
  */
 export function stripPiiFromText(raw: unknown): string {
-  let text = String(raw ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").trim();
+  // 1. Strip control chars, zero-width obfuscators, and HTML tags / angle brackets FIRST
+  //    so tags between digits (e.g. "+7 912 <b>345</b> 67 89") cannot bypass phone/card/email redaction.
+  let text = String(raw ?? "")
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[<>]/g, "")
+    .normalize("NFKC")
+    .replace(/[\u00A0\u2007\u202F]/g, " ")
+    .trim();
   if (!text) return "";
 
-  // Email addresses (including Cyrillic / IDN domains)
+  // 2. Email addresses (including Cyrillic / IDN domains)
   text = text.replace(
     /[^\s@<>()[\],;:!?"]+@[^\s@<>()[\],;:!?"]+\.[^\s@<>()[\],;:.!?"]{2,}/g,
     "[email-redacted]",
   );
 
-  // Protect calendar dates (e.g. "12.12.2026 10:00", "06.12.2026") from phone/card redaction
+  // 3. Protect calendar dates (e.g. "12.12.2026 10:00", "06.12.2026", "7.12.26") from phone/card redaction
   const preservedDates: string[] = [];
   text = text.replace(
     /(?<!\d)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{2}|\d{4})(?:\s+(?:[01]?\d|2[0-3]):[0-5]\d)?(?!\d)/g,
@@ -42,15 +51,15 @@ export function stripPiiFromText(raw: unknown): string {
     },
   );
 
-  // Payment / loyalty card numbers (13-19 digits with optional spaces/dashes)
+  // 4. Payment / loyalty card numbers (13-19 digits with spaces, dashes, en/em dash, /, _, (, ), .)
   text = text.replace(
-    /(?<!\d)(?:\d[\s-]?){13,19}(?!\d)/g,
+    /(?<!\d)\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){12,18}(?!\d)/g,
     "[card-redacted]",
   );
 
-  // Russian and international phone numbers (+7..., 8 (9XX)..., 10-11 digits)
+  // 5. Russian and international phone numbers (+7..., 8 (9XX)..., 10-12 digits with normalized separators)
   text = text.replace(
-    /(?<!\d)(?:\+?\d[\s().-]*){10,12}(?!\d)/g,
+    /(?<!\d)(?:\+\s*)?\(?\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){9,11}\)?(?!\d)/g,
     "[phone-redacted]",
   );
 
