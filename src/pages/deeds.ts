@@ -1,7 +1,6 @@
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CHARITY_EVENTS } from "../core/catalogs";
@@ -172,10 +171,19 @@ addStreetLamp(-6.8, 5.1); addStreetLamp(6.4, 5.1); addBench(5.4, 2.0);
 
 // --- Load Building, Fixed Sedan, Event Props GLB & Active Mascot ---
 const loader = new GLTFLoader();
-if (renderer) {
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath("./draco/");
-  loader.setDRACOLoader(dracoLoader);
+let dracoPromise: Promise<void> | null = null;
+function ensureDracoConfigured(): Promise<void> {
+  if (!renderer) return Promise.resolve();
+  if (!dracoPromise) {
+    dracoPromise = (async () => {
+      const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath("./draco/");
+      dracoLoader.setWorkerLimit(1);
+      loader.setDRACOLoader(dracoLoader);
+    })();
+  }
+  return dracoPromise;
 }
 
 let sedanRoot: any = null, trunkPivot: any = null, trunkCargoAnchor: any = null, wheels: any = [];
@@ -219,7 +227,7 @@ for (let i = 0; i < 8; i++) {
 }
 scene.add(steamGroup);
 
-if (renderer) {
+if (renderer) void ensureDracoConfigured().then(() => {
   loader.load("./assets/x5/X5_Residential.glb", (gltf) => {
     resBuilding = gltf.scene;
     resBuilding.position.set(0, 0, -2.6);
@@ -277,7 +285,7 @@ if (renderer) {
     locationsLoaded = true;
     if (!missionState) switchEventLocation("family");
   });
-}
+});
 
 function switchEventLocation(evId: any) {
   const isOrph = evId === "orphanage";
@@ -320,6 +328,7 @@ function playMascotAnim(name: any, loop = false) {
 
 async function loadMascot(gender: any) {
   if (!renderer) return;
+  await ensureDracoConfigured();
   const token = ++mascotLoadToken;
   const g = gender === "female" ? "female" : "male";
   let entry = mascotCache.get(g);

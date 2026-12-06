@@ -3,7 +3,6 @@ import { playSfx } from "../core/sound";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
@@ -403,10 +402,19 @@ showerMat.position.set(2.48, 0.013, -0.82); (showerMat as any).receiveShadow = t
 
 // --- Load Audited Complete 3D Bathroom Kit ---
 const loader = new GLTFLoader();
-if (renderer) {
-  const draco = new DRACOLoader();
-  draco.setDecoderPath("./draco/");
-  loader.setDRACOLoader(draco);
+let dracoPromise: Promise<void> | null = null;
+function ensureDracoConfigured(): Promise<void> {
+  if (!renderer) return Promise.resolve();
+  if (!dracoPromise) {
+    dracoPromise = (async () => {
+      const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
+      const draco = new DRACOLoader();
+      draco.setDecoderPath("./draco/");
+      draco.setWorkerLimit(1);
+      loader.setDRACOLoader(draco);
+    })();
+  }
+  return dracoPromise;
 }
 
 const glassSheenTex = makeGlassSheenTex();
@@ -478,7 +486,7 @@ vanityStepStool.position.copy(STOOL_PARKED);
 }
 scene.add(vanityStepStool);
 
-if (renderer) loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
+if (renderer) void ensureDracoConfigured().then(() => loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
   const root = gltf.scene;
   const placements = {
     Bath_Vanity: { pos: new THREE.Vector3(-3.23, 0.0, -0.55), rotY: -Math.PI / 2 },
@@ -603,7 +611,7 @@ if (renderer) loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
     scene.add(grp);
   }
   applyTier(bathTier);
-});
+}));
 
 // --- 1. REAL SINK FAUCET WATER STREAM + BASIN RIPPLES ---
 const faucetWaterGroup = new THREE.Group();
@@ -965,6 +973,7 @@ function playAnim(name: any, fadeSec = 0.55) {
 let activeBathRig: any = null;
 async function loadMascot(gender: any) {
   if (!renderer) return;
+  await ensureDracoConfigured();
   const token = ++mascotLoadToken;
   currentGender = gender === "female" ? "female" : "male";
 
