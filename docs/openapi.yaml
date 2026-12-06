@@ -247,9 +247,41 @@ paths:
       tags: [Holiday]
       operationId: getCharityLedger
       summary: Return 0-PII charity ledger entries plus ready JSON and RFC-4180 CSV strings
+      description: |
+        Возвращает последние до 60 записей публичного 0-PII реестра (`ledgerScope: "last60"`).
+        JSON-выгрузка (`json`) содержит поля `ledgerScope: "last60"`, `totalEntries`, `ledgerSumRub` (сумма выгруженных записей),
+        `totalDonatedRub` (алиас `ledgerSumRub`, сохранён для обратной совместимости), `donationsRubTotal` (общий итог пожертвований с учётом лимита последних 60 записей и демо-стартового баланса) и пояснение `note`.
+        CSV-выгрузка (`csv`, UTF-8 с BOM) начинается со строки-комментария `# последние N записей; общий итог: ... ₽`, за которой следуют заголовки колонок (`receiptHash,date,chain,source,amountRub,basketsEq,cityName`) и строки данных в формате RFC-4180.
       responses:
         "200":
           description: 0-PII ledger export payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      ledger:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CharityLedgerEntry"
+                      totalDonatedRub:
+                        type: number
+                        description: Совокупный итог пожертвований в состоянии (`x5.donationsRub`)
+                      basketsDonated:
+                        type: integer
+                      suspendedItemsCount:
+                        type: integer
+                      csv:
+                        type: string
+                        description: RFC-4180 CSV с UTF-8 BOM и первой строкой-комментарием `# последние N записей; общий итог: ... ₽`
+                      json:
+                        type: string
+                        description: Сериализованный JSON-отчёт `x5-vyruchaem-public-ledger-v1` с полями `ledgerScope` (`last60`), `ledgerSumRub`, `totalDonatedRub` (совместимость), `donationsRubTotal`, `note`, `entries`
   /x5/charity/suspend:
     post:
       tags: [Holiday]

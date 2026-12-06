@@ -239,6 +239,7 @@ export function ledgerToJsonExport(
       format: "x5-vyruchaem-public-ledger-v1",
       privacyPolicy: "0-PII (no phone, email, card, fio or coordinates)",
       exportedAt,
+      ledgerScope: "last60",
       totalEntries: safe.length,
       ledgerSumRub,
       totalDonatedRub: ledgerSumRub,
@@ -251,11 +252,20 @@ export function ledgerToJsonExport(
   );
 }
 
-export function ledgerToCsvExport(entries: CharityLedgerEntry[]): string {
+export function ledgerToCsvExport(
+  entries: CharityLedgerEntry[],
+  donationsRubTotal?: number,
+): string {
+  const safe = entries.map(sanitizeLedgerEntryForExport);
+  const ledgerSumRub = Number(safe.reduce((sum, r) => sum + r.amountRub, 0).toFixed(2));
+  const totalRub =
+    typeof donationsRubTotal === "number" && Number.isFinite(donationsRubTotal)
+      ? Number(Math.max(0, donationsRubTotal).toFixed(2))
+      : ledgerSumRub;
+  const comment = `# последние ${safe.length} записей; общий итог: ${totalRub} ₽`;
   const header = SAFE_LEDGER_EXPORT_KEYS.join(",");
-  const rows = entries.map((e) => {
-    const clean = sanitizeLedgerEntryForExport(e);
-    return [
+  const rows = safe.map((clean) =>
+    [
       clean.receiptHash,
       clean.date,
       clean.chain,
@@ -265,9 +275,9 @@ export function ledgerToCsvExport(entries: CharityLedgerEntry[]): string {
       clean.cityName,
     ]
       .map(escapeCsvCell)
-      .join(",");
-  });
-  return "\uFEFF" + [header, ...rows].join("\r\n");
+      .join(","),
+  );
+  return "\uFEFF" + [comment, header, ...rows].join("\r\n");
 }
 
 export function receiptsToJsonExport(

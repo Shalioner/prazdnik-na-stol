@@ -2549,7 +2549,7 @@ export function dispatchX5Action(
         totalDonatedRub: x5.donationsRub,
         basketsDonated: x5.basketsDonated,
         suspendedItemsCount: x5.suspendedItemsCount,
-        csv: ledgerToCsvExport(entries),
+        csv: ledgerToCsvExport(entries, x5.donationsRub),
         json: ledgerToJsonExport(entries, new Date(nowMs).toISOString(), x5.donationsRub),
       }),
     };

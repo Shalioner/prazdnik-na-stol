@@ -401,10 +401,21 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     const expectedSum = Number(
       exported.entries.reduce((acc: number, e: { amountRub: number }) => acc + e.amountRub, 0).toFixed(2),
     );
+    expect(exported.ledgerScope).toBe("last60");
     expect(exported.ledgerSumRub).toBe(expectedSum);
+    expect(exported.totalDonatedRub).toBe(expectedSum);
     expect(exported.donationsRubTotal).toBe(spin.state.x5.donationsRub);
     expect(exported.note).toContain(`последние ${exported.entries.length} записей`);
     expect(exported.note).toContain("демо-стартового баланса");
+
+    const csvLines = String((ledgerRes.payload.data as any).csv)
+      .replace(/^\uFEFF/, "")
+      .split("\r\n");
+    expect(csvLines[0]).toBe(
+      `# последние ${exported.entries.length} записей; общий итог: ${spin.state.x5.donationsRub} ₽`,
+    );
+    expect(csvLines[1]).toBe("receiptHash,date,chain,source,amountRub,basketsEq,cityName");
+    expect(csvLines.length).toBe(2 + exported.entries.length);
   });
 
   it("computeReceiptHash равномерно распределяет первый символ (<10%) и минимизирует коллизии на 50 000 входах", () => {
