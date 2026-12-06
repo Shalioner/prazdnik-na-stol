@@ -1,12 +1,12 @@
 /**
  * Антифрод-модель динамических одноразовых QR-токенов (демо-превью клиента + контракт бэкенда X5).
- * Каждый QR на любую сумму уникален (128-битный CSPRNG jti), живёт ограниченное время (TTL, по умолчанию 8 ч / до 24 ч)
- * и гасится строго 1 раз. В продакшне токен подписывает (HMAC-SHA256/JWS) и гасит только сервер X5.
+ * Каждый демо-QR на любую сумму уникален (48-битный CSPRNG jti вида X5Q-XXXX-XXXX-XXXX), живёт ограниченное время (TTL, по умолчанию 8 ч / до 24 ч)
+ * и гасится строго 1 раз. В продакшне используется 128-битный серверный UUIDv4, токен подписывает (HMAC-SHA256/JWS) и гасит только сервер X5.
  */
 
 export const QR_TTL_PRESETS_SEC = [
   { seconds: 28_800, label: "8 ч", desc: "На весь день похода в магазин" },
-  { seconds: 86_400, label: "24 ч", desc: "Сутки, как в Ozon" },
+  { seconds: 86_400, label: "24 ч", desc: "Сутки (стандартный TTL сертификата)" },
   { seconds: 60, label: "1 мин", desc: "Быстрый тест протухания" },
 ] as const;
 
@@ -29,6 +29,7 @@ export interface DemoQrToken {
   status: "active" | "redeemed" | "revoked";
   redeemedAtIso?: string;
   revokedPreviousJti?: string;
+  signature?: string;
 }
 
 export interface QrRedeemResult {
@@ -160,4 +161,65 @@ export function formatTtlCountdown(remainingMs: number): string {
   const s = totalSec % 60;
   const pad = (n: number) => String(n).padStart(2, "0");
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+export function parsePersistedDemoQrToken(raw: string | null | undefined): DemoQrToken | null {
+  if (!raw || typeof raw !== "string" || raw.length > 2048) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.jti !== "string" || !/^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(parsed.jti)) {
+      return null;
+    }
+    const amountRub = Number(parsed.amountRub);
+    const issuedAtMs = Number(parsed.issuedAtMs);
+    const expiresAtMs = Number(parsed.expiresAtMs);
+    const ttlSeconds = Number(parsed.ttlSeconds);
+    if (
+      !Number.isFinite(amountRub) ||
+      amountRub < 1 ||
+      amountRub > 500_000 ||
+      !Number.isFinite(issuedAtMs) ||
+      !Number.isFinite(expiresAtMs) ||
+      !Number.isFinite(ttlSeconds) ||
+      ttlSeconds < MIN_QR_TTL_SECONDS ||
+      ttlSeconds > MAX_QR_TTL_SECONDS
+    ) {
+      return null;
+    }
+    if (
+      typeof parsed.regionId !== "string" ||
+      !/^[a-z0-9_-]{1,12}$/i.test(parsed.regionId) ||
+      typeof parsed.issuedAtIso !== "string" ||
+      typeof parsed.expiresAtIso !== "string" ||
+      parsed.singleUse !== true ||
+      (parsed.status !== "active" && parsed.status !== "redeemed" && parsed.status !== "revoked")
+    ) {
+      return null;
+    }
+    return {
+      jti: parsed.jti,
+      amountRub: Math.round(amountRub),
+      regionId: parsed.regionId,
+      issuedAtMs,
+      expiresAtMs,
+      issuedAtIso: parsed.issuedAtIso.slice(0, 40),
+      expiresAtIso: parsed.expiresAtIso.slice(0, 40),
+      ttlSeconds: Math.round(ttlSeconds),
+      singleUse: true,
+      status: parsed.status,
+      redeemedAtIso: typeof parsed.redeemedAtIso === "string" ? parsed.redeemedAtIso.slice(0, 40) : undefined,
+      revokedPreviousJti:
+        typeof parsed.revokedPreviousJti === "string" &&
+        /^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(parsed.revokedPreviousJti)
+          ? parsed.revokedPreviousJti
+          : undefined,
+      signature:
+        typeof parsed.signature === "string" && /^[A-Za-z0-9_.-]{4,64}$/.test(parsed.signature)
+          ? parsed.signature
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
 }

@@ -1077,15 +1077,12 @@ export function buildRoomSofa(
   const woodHex = colorOpt.wood || "#b88a5a";
 
   const fMaps = makeFabricMaps(sofaHex, isMobile);
-  const fabric = new THREE.MeshPhysicalMaterial({
+  const fabric = new THREE.MeshStandardMaterial({
     map: fMaps.map,
     bumpMap: fMaps.bumpMap,
     bumpScale: 0.02,
     roughness: 0.9,
     metalness: 0,
-    sheen: style === "sofa_cloud" ? 0.52 : 0.38,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(sofaHex).lerp(new THREE.Color("#ffffff"), 0.32),
   });
   const wMaps = makeWoodGrainMaps(woodHex, isMobile);
   const wood = new THREE.MeshStandardMaterial({
@@ -1231,12 +1228,11 @@ export function buildRoomPouf(
 
   if (kind === "armchair") {
     const fMaps = makeFabricMaps(hex, isMobile);
-    const fab = new THREE.MeshPhysicalMaterial({
+    const fab = new THREE.MeshStandardMaterial({
       map: fMaps.map,
       bumpMap: fMaps.bumpMap,
       bumpScale: 0.018,
       roughness: 0.9,
-      sheen: 0.45,
     });
     const lumMaps = makeFabricMaps("#f6f1e6", isMobile);
     const lumbarFab = new THREE.MeshStandardMaterial({ map: lumMaps.map, bumpMap: lumMaps.bumpMap, bumpScale: 0.014, roughness: 0.92 });
@@ -1293,12 +1289,11 @@ export function buildRoomPouf(
     g.add(makeContactShadowPlane(1.06, 1.02, 0.44));
   } else if (kind === "pouf_knit") {
     const knit = makeKnitMaps(hex, isMobile);
-    const knitMat = new THREE.MeshPhysicalMaterial({
+    const knitMat = new THREE.MeshStandardMaterial({
       map: knit.map,
       bumpMap: knit.bumpMap,
       bumpScale: 0.04,
       roughness: 0.96,
-      sheen: 0.36,
     });
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, isMobile ? 22 : 30, 18), knitMat);
     body.scale.set(1.16, 0.68, 1.16);
@@ -1389,13 +1384,11 @@ export function buildRoomRug(
 ): THREE.Group {
   const g = new THREE.Group();
   const maps = makeRoomRugMaps(modelId, colorOpt, isMobile);
-  const rugMat = new THREE.MeshPhysicalMaterial({
+  const rugMat = new THREE.MeshStandardMaterial({
     map: maps.map,
     bumpMap: maps.bumpMap,
     bumpScale: 0.03,
     roughness: 0.96,
-    sheen: 0.4,
-    sheenRoughness: 0.85,
   });
 
   if (modelId === "jute_round") {
@@ -2064,12 +2057,11 @@ export function buildRoomCurtains(
     }
 
     const fMaps = makeFabricMaps(hex, isMobile);
-    const curtainMat = new THREE.MeshPhysicalMaterial({
+    const curtainMat = new THREE.MeshStandardMaterial({
       map: fMaps.map,
       bumpMap: fMaps.bumpMap,
       bumpScale: 0.022,
       roughness: 0.92,
-      sheen: 0.32,
       side: THREE.DoubleSide,
     });
     const tieMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.72 });

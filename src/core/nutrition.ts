@@ -98,11 +98,11 @@ export const HOUSEHOLD_DAILY_NORMS: Record<HouseholdKey, HouseholdDailyNorm> = {
 
 export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
   chicken: {
-    edibleGrams: 1120, // 1.6 кг тушка, ~70% съедобная часть без костей
-    kcalPer100g: 241,
-    proteinPer100g: 18.2,
-    fatPer100g: 18.4,
-    carbsPer100g: 0.7,
+    edibleGrams: 1040, // 1.6 кг тушка, ~65% съедобная часть без костей (МР / Скурихин)
+    kcalPer100g: 190,
+    proteinPer100g: 16.0,
+    fatPer100g: 14.0,
+    carbsPer100g: 0.0,
     sourceItem: "Куры 1 категории (потрошёные)",
   },
   turkey_fillet: {
@@ -179,8 +179,8 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
   },
   cottage_cheese: {
     edibleGrams: 400,
-    kcalPer100g: 145,
-    proteinPer100g: 21.0,
+    kcalPer100g: 121,
+    proteinPer100g: 16.0,
     fatPer100g: 5.0,
     carbsPer100g: 3.0,
     sourceItem: "Творог 5%",
@@ -304,9 +304,16 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
   },
 };
 
+/**
+ * Реалистичный дневной расход растительного масла на 1 человека (~1 ст. ложка)
+ * по ориентирам Роспотребнадзора «Здоровое питание» / МР 2.3.1.0253-21,
+ * чтобы бутылка 1 л (920 г = 8 271 ккал) не искажала 4–5-дневный рацион корзины.
+ */
+export const PANTRY_OIL_DAILY_G_PER_PERSON = 15;
+
 export interface BasketNutritionSummary {
   householdNorm: HouseholdDailyNorm;
-  /** Масса съедобной части 1 набора (кг) */
+  /** Масса съедобной части 1 набора, учтённая в рационе (кг) */
   edibleWeightKg: number;
   /** Энергия 1 набора (ккал) */
   totalKcal: number;
@@ -316,6 +323,16 @@ export interface BasketNutritionSummary {
   totalFatG: number;
   /** Углеводы 1 набора (г) */
   totalCarbsG: number;
+  /** Сколько граммов подсолнечного масла учтено в рацион периода */
+  oilConsumedGrams: number;
+  /** Полная масса масла в корзине (г), например 920 г для бутылки 1 л */
+  oilTotalGrams: number;
+  /** Неиспользованный за этот период остаток бутылки масла (г) */
+  oilReserveGrams: number;
+  /** На сколько дополнительных дней хватит остатка бутылки масла */
+  oilReserveDays: number;
+  /** Пояснение по долгосрочному запасу масла (если остаётся запас) */
+  pantryReserveNote: string | null;
   /** На сколько дней хватит 1 набора по калорийности (округл. до 0.1) */
   daysByEnergy: number;
   /** На сколько дней хватит 1 набора по белку (округл. до 0.1) */
@@ -335,7 +352,7 @@ export interface BasketNutritionSummary {
     fat: number;
     carbs: number;
   };
-  /** Оценка баланса относительно диапазонов МР 2.3.1.0253-21 */
+  /** Спокойная информационная сводка по составу без нравоучений */
   balanceLabel: string;
   /** Есть ли в корзине позиции с оценочной пищевой ценностью */
   hasEstimatedItems: boolean;
@@ -357,11 +374,13 @@ export function calculateBasketNutrition(
   const norm = HOUSEHOLD_DAILY_NORMS[household] ?? HOUSEHOLD_DAILY_NORMS.family_kids;
   const safeCount = Number.isFinite(basketCount) && basketCount > 0 ? Math.floor(basketCount) : 1;
 
-  let totalEdibleGrams = 0;
-  let totalKcal = 0;
-  let totalProteinG = 0;
-  let totalFatG = 0;
-  let totalCarbsG = 0;
+  let coreEdibleGrams = 0;
+  let coreKcal = 0;
+  let coreProteinG = 0;
+  let coreFatG = 0;
+  let coreCarbsG = 0;
+  let oilTotalGrams = 0;
+  let oilNut: ProductNutrition | null = null;
   let hasEstimatedItems = false;
   const missingNutritionIds: string[] = [];
 
@@ -377,12 +396,49 @@ export function calculateBasketNutrition(
     if (nut.estimated) hasEstimatedItems = true;
 
     const grams = Math.max(0, nut.edibleGrams) * qty;
+    if (item.id === "sunflower_oil") {
+      oilTotalGrams += grams;
+      oilNut = nut;
+      continue;
+    }
+
     const factor = grams / 100;
-    totalEdibleGrams += grams;
-    totalKcal += Math.max(0, nut.kcalPer100g) * factor;
-    totalProteinG += Math.max(0, nut.proteinPer100g) * factor;
-    totalFatG += Math.max(0, nut.fatPer100g) * factor;
-    totalCarbsG += Math.max(0, nut.carbsPer100g) * factor;
+    coreEdibleGrams += grams;
+    coreKcal += Math.max(0, nut.kcalPer100g) * factor;
+    coreProteinG += Math.max(0, nut.proteinPer100g) * factor;
+    coreFatG += Math.max(0, nut.fatPer100g) * factor;
+    coreCarbsG += Math.max(0, nut.carbsPer100g) * factor;
+  }
+
+  let oilConsumedGrams = 0;
+  let oilReserveGrams = 0;
+  let oilReserveDays = 0;
+  let totalEdibleGrams = coreEdibleGrams;
+  let totalKcal = coreKcal;
+  let totalProteinG = coreProteinG;
+  let totalFatG = coreFatG;
+  let totalCarbsG = coreCarbsG;
+
+  if (oilTotalGrams > 0 && oilNut) {
+    const dailyOilForHousehold = Math.max(
+      PANTRY_OIL_DAILY_G_PER_PERSON,
+      norm.peopleCount * PANTRY_OIL_DAILY_G_PER_PERSON,
+    );
+    if (coreKcal > 0) {
+      const coreDays = Math.max(1, coreKcal / Math.max(1, norm.dailyKcal));
+      oilConsumedGrams = Math.min(Math.round(oilTotalGrams), Math.round(dailyOilForHousehold * coreDays));
+      oilReserveGrams = Math.max(0, Math.round(oilTotalGrams) - oilConsumedGrams);
+      oilReserveDays = oilReserveGrams > 0 ? Math.max(1, Math.round(oilReserveGrams / dailyOilForHousehold)) : 0;
+    } else {
+      oilConsumedGrams = Math.round(oilTotalGrams);
+    }
+
+    const oilFactor = oilConsumedGrams / 100;
+    totalEdibleGrams += oilConsumedGrams;
+    totalKcal += Math.max(0, oilNut.kcalPer100g) * oilFactor;
+    totalProteinG += Math.max(0, oilNut.proteinPer100g) * oilFactor;
+    totalFatG += Math.max(0, oilNut.fatPer100g) * oilFactor;
+    totalCarbsG += Math.max(0, oilNut.carbsPer100g) * oilFactor;
   }
 
   const roundedKcal = Math.round(totalKcal);
@@ -418,13 +474,18 @@ export function calculateBasketNutrition(
   let balanceLabel = "Корзина пуста — выберите номинал или снимите часть ограничений";
   if (roundedKcal > 0) {
     if (energySharePct.protein >= 12 && energySharePct.fat <= 38) {
-      balanceLabel = "Сбалансированный запас белка и энергии по ориентирам МР 2.3.1.0253-21";
+      balanceLabel = "Сбалансированный набор с полноценным белком и свежими продуктами (ориентир МР 2.3.1.0253-21)";
     } else if (energySharePct.fat > 38) {
-      balanceLabel = "Повышенная доля жиров (масло/сыр/колбаса) — можно добавить крупы, овощи или птицу";
+      balanceLabel = "Сытный праздничный набор — при желании можно добавить крупы, овощи или фрукты";
     } else {
-      balanceLabel = "Базовый рацион — для большей белковой сытности добавьте курицу, рыбу, яйца или творог";
+      balanceLabel = "Базовый набор — для большей сытности можно добавить птицу, рыбу, яйца или творог";
     }
   }
+
+  const pantryReserveNote =
+    oilReserveGrams > 0
+      ? `Масло подсолнечное (запас в бутылке ${Math.round(oilTotalGrams)} г): в расчёт на ${daysByEnergy.toFixed(1).replace(".", ",")} дн. учтено ~${oilConsumedGrams} г (~1 ст. л./чел/сут), остатка ~${oilReserveGrams} г хватит ещё примерно на ~${oilReserveDays} дн.`
+      : null;
 
   return {
     householdNorm: norm,
@@ -433,6 +494,11 @@ export function calculateBasketNutrition(
     totalProteinG: roundedProtein,
     totalFatG: roundedFat,
     totalCarbsG: roundedCarbs,
+    oilConsumedGrams,
+    oilTotalGrams: Math.round(oilTotalGrams),
+    oilReserveGrams,
+    oilReserveDays,
+    pantryReserveNote,
     daysByEnergy,
     daysByProtein,
     totalCertificateDaysByEnergy,
@@ -446,10 +512,27 @@ export function calculateBasketNutrition(
   };
 }
 
+const ANIMAL_PROTEIN_IDS = new Set([
+  "chicken",
+  "turkey_fillet",
+  "eggs",
+  "milk",
+  "cottage_cheese",
+  "cheese",
+  "sour_cream",
+  "sausage",
+  "herring",
+  "baked_fish",
+]);
+
 export interface BaselineComparisonResult {
   budgetRub: number;
   balancedProteinG: number;
   baselineProteinG: number;
+  balancedAnimalProteinG: number;
+  baselineAnimalProteinG: number;
+  balancedAnimalProteinSharePct: number;
+  baselineTotalProteinG: number;
   deltaProteinG: number;
   deltaProteinPct: number;
   balancedDaysByProtein: number;
@@ -462,9 +545,9 @@ export interface BaselineComparisonResult {
 }
 
 /**
- * Сравнение собранной сбалансированной корзины с типовой «углеводно-сладкой» закупкой
- * на ту же сумму (крупы, хлеб, картофель, сладости, подсолнечное масло), в которой
- * достаточно калорий, но не хватает полноценного белка («скрытый голод»).
+ * Честное сравнение собранной сбалансированной корзины с типовой «углеводно-сладкой» закупкой
+ * на ту же сумму (хлеб, крупа, картофель, сладости, подсолнечное масло), в которой
+ * много растительного белка и калорий, но 0 г полноценного животного белка по МР 2.3.1.0253-21 («скрытый голод»).
  */
 export function compareAgainstCarbHeavyBaseline(
   balancedItems: Array<Pick<PricedProduct, "id" | "qty" | "department" | "tags">>,
@@ -474,6 +557,20 @@ export function compareAgainstCarbHeavyBaseline(
 ): BaselineComparisonResult {
   const safeBudget = Math.max(100, Math.round(Number.isFinite(budgetRub) ? budgetRub : 5000));
   const balanced = calculateBasketNutrition(balancedItems, household, 1);
+
+  let rawAnimalProteinG = 0;
+  for (const item of balancedItems) {
+    const qty = Math.max(0, Number(item.qty ?? 1));
+    if (qty <= 0 || !ANIMAL_PROTEIN_IDS.has(item.id)) continue;
+    const nut = PRODUCT_NUTRITION_BY_ID[item.id];
+    if (!nut) continue;
+    rawAnimalProteinG += (nut.edibleGrams / 100) * nut.proteinPer100g * qty;
+  }
+  const balancedAnimalProteinG = Math.round(rawAnimalProteinG);
+  const balancedAnimalProteinSharePct =
+    balanced.totalProteinG > 0
+      ? Math.min(100, Math.round((balancedAnimalProteinG / balanced.totalProteinG) * 100))
+      : 0;
 
   // Типовой дешёвый «сытный» набор: 30% хлеб, 25% крупа, 20% картофель, 15% сладости, 10% масло
   const baselineMix: Array<{ id: string; share: number; fallbackPrice: number }> = [
@@ -490,7 +587,7 @@ export function compareAgainstCarbHeavyBaseline(
     return { id: entry.id, qty };
   });
 
-  // Масштабируем белок/калории базового набора пропорционально фактическому бюджету сбалансированной корзины
+  // Масштабируем макронутриенты базового набора пропорционально фактическому бюджету без скрытых штрафов
   const baselineRaw = calculateBasketNutrition(baselineItems, household, 1);
   const actualBaselineCost = baselineItems.reduce((sum, it, idx) => {
     const unitPrice = Math.max(30, regionPrices?.[it.id] ?? baselineMix[idx].fallbackPrice);
@@ -498,20 +595,18 @@ export function compareAgainstCarbHeavyBaseline(
   }, 0);
   const costRatio = actualBaselineCost > 0 ? safeBudget / actualBaselineCost : 1;
 
-  // Учитываем, что растительный белок круп/хлеба имеет сниженную усвояемость vs животный (птица/рыба/яйца/творог)
-  const baselineProteinG = Math.round(baselineRaw.totalProteinG * costRatio * 0.72);
+  const baselineTotalProteinG = Math.round(baselineRaw.totalProteinG * costRatio);
+  const baselineProteinG = baselineTotalProteinG;
+  const baselineAnimalProteinG = 0;
   const baselineDaysByProtein =
     balanced.householdNorm.dailyProteinG > 0
-      ? round1(baselineProteinG / balanced.householdNorm.dailyProteinG)
+      ? round1(baselineTotalProteinG / balanced.householdNorm.dailyProteinG)
       : 0;
-  const baselineProteinSharePct = Math.max(
-    6,
-    Math.min(11, Math.round(baselineRaw.energySharePct.protein * 0.78)),
-  );
+  const baselineProteinSharePct = baselineRaw.energySharePct.protein;
 
-  const deltaProteinG = balanced.totalProteinG - baselineProteinG;
+  const deltaProteinG = balancedAnimalProteinG - baselineAnimalProteinG;
   const deltaProteinPct =
-    baselineProteinG > 0 ? Math.round((deltaProteinG / baselineProteinG) * 100) : 0;
+    balanced.energySharePct.protein - baselineProteinSharePct;
 
   const produceDepts = new Set(["Овощи и фрукты", "Молочка и яйца"]);
   const balancedProduceAndDairyCount = balancedItems.filter(
@@ -520,14 +615,16 @@ export function compareAgainstCarbHeavyBaseline(
   const baselineProduceAndDairyCount = 1; // только картофель
 
   const summaryText =
-    deltaProteinG > 0
-      ? `На те же ${safeBudget.toLocaleString("ru-RU")} ₽ сбалансированный набор даёт на +${deltaProteinG} г (+${deltaProteinPct}%) больше полноценного белка (${balanced.daysByProtein} дн. нормы против ${baselineDaysByProtein} дн. у закупки «крупы + хлеб + сладкое») и ${balancedProduceAndDairyCount} поз. свежих овощей, фруктов и молочки.`
-      : `Сбалансированный набор включает ${balancedProduceAndDairyCount} поз. овощей, фруктов и молочки по нормам МР 2.3.1.0253-21 (доля белка ${balanced.energySharePct.protein}% ккал).`;
+    `На те же ${safeBudget.toLocaleString("ru-RU")} ₽ сбалансированный набор даёт ${balancedAnimalProteinG} г полноценного животного белка (${balancedAnimalProteinSharePct}% белка при норме МР 2.3.1.0253-21 ≥50%) и ${balanced.energySharePct.protein}% ккал из белка (${balancedProduceAndDairyCount} поз. свежих овощей, фруктов и молочки) против 0 г животного белка и ${baselineProteinSharePct}% ккал в закупке «хлеб + крупа + сладкое» (где все ${baselineTotalProteinG} г — только растительный белок).`;
 
   return {
     budgetRub: safeBudget,
     balancedProteinG: balanced.totalProteinG,
     baselineProteinG,
+    balancedAnimalProteinG,
+    baselineAnimalProteinG,
+    balancedAnimalProteinSharePct,
+    baselineTotalProteinG,
     deltaProteinG,
     deltaProteinPct,
     balancedDaysByProtein: balanced.daysByProtein,

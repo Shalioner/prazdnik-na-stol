@@ -1,6 +1,7 @@
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -177,24 +178,29 @@ function focusCameraOnCategory(catKey: any) {
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
 const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, alpha: true, powerPreference: "high-performance" });
 if (renderer) {
+  const isSoftwareGpu = (() => {
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const glRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+      return /swiftshader|llvmpipe|software/i.test(glRenderer);
+    } catch {
+      return false;
+    }
+  })();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (isMobileGpu || isSoftwareGpu) ? 1.0 : 1.25));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.98;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isSoftwareGpu;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.style.touchAction = "none";
   wrap.appendChild(renderer.domElement);
 
   // Defer PMREM RoomEnvironment cubemap generation on hardware GPUs (skip on software SwiftShader to avoid compositor stalls)
   const schedulePmrem = () => {
-    try {
-      const gl = renderer.getContext();
-      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-      const glRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
-      if (/swiftshader|llvmpipe|software/i.test(glRenderer)) return;
-    } catch {}
+    if (isSoftwareGpu) return;
     void import("three/examples/jsm/environments/RoomEnvironment.js")
       .then(({ RoomEnvironment }) => {
         const pmrem = new THREE.PMREMGenerator(renderer);
@@ -441,9 +447,9 @@ scene.add(trimGroup);
 // Panoramic Window (lazy-loads only the active time-of-day texture to save ~215-274 KB on first screen)
 const texLoader = new THREE.TextureLoader();
 const winTexUrls = {
-  day: "./assets/x5/x5_window_day.jpg",
-  sunset: "./assets/x5/x5_window_sunset.jpg",
-  night: "./assets/x5/x5_window_night.jpg",
+  day: "./assets/x5/x5_window_day.webp",
+  sunset: "./assets/x5/x5_window_sunset.webp",
+  night: "./assets/x5/x5_window_night.webp",
 } as const;
 const winTexCache: Partial<Record<"day" | "sunset" | "night", THREE.Texture>> = {};
 const winMatDay = new THREE.MeshBasicMaterial({ color: 0xcbe2f5, transparent: true, opacity: 0.0, depthWrite: false });
@@ -547,16 +553,7 @@ const wallDecorGroup = new THREE.Group();
 slots.decor.add(wallDecorGroup);
 
 const loader = new GLTFLoader();
-let dracoConfigured = false;
-async function ensureDracoConfigured() {
-  if (!renderer || dracoConfigured) return;
-  const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
-  const draco = new DRACOLoader();
-  draco.setDecoderPath("./draco/");
-  draco.setWorkerLimit(1);
-  loader.setDRACOLoader(draco);
-  dracoConfigured = true;
-}
+loader.setMeshoptDecoder(MeshoptDecoder);
 
 const kit: Record<string, any> = {};
 function popAnim(obj: any) { if (obj) obj.userData.popT = 0.01; }
@@ -564,7 +561,7 @@ function popAnim(obj: any) { if (obj) obj.userData.popT = 0.01; }
 let oakVeneerTex: THREE.Texture | null = null;
 function ensureOakVeneerTex(): THREE.Texture {
   if (!oakVeneerTex) {
-    oakVeneerTex = texLoader.load("./assets/x5/x5_oak_veneer.jpg", (t) => {
+    oakVeneerTex = texLoader.load("./assets/x5/x5_oak_veneer.webp", (t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(2, 2);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -1034,9 +1031,9 @@ const bgDay = new THREE.Color(0xd6e6f4), bgSunset = new THREE.Color(0x28201a), b
 
 function setTimeBlend(dayW: any, sunsetW: any, nightW: any) {
   const cfg = getCfg();
-  if (dayW > 0.01) ensureWindowTex("day");
-  if (sunsetW > 0.01) ensureWindowTex("sunset");
-  if (nightW > 0.01) ensureWindowTex("night");
+  if (dayW > 0.04) ensureWindowTex("day");
+  if (sunsetW > 0.04) ensureWindowTex("sunset");
+  if (nightW > 0.04) ensureWindowTex("night");
   winMatDay.opacity = dayW;
   winMatSunset.opacity = sunsetW;
   winMatNight.opacity = nightW;
@@ -1290,7 +1287,6 @@ function ensureRoomKitLoaded(): Promise<void> {
   if (roomKitPromise) return roomKitPromise;
   roomKitPromise = (async () => {
     try {
-      await ensureDracoConfigured();
       const kitGltf = await loader.loadAsync("./assets/x5/X5_Room_Kit.glb");
       const root = kitGltf?.scene || null;
       if (!root) return;
@@ -2121,7 +2117,7 @@ byId("btn-buy-whitebox").onclick = async () => {
 const PACKAGES_DB: Record<string, any> = {
   tvorog_bulge: {
     title: "Творог 5% · пластиковая баночка",
-    img: "./assets/x5/food/tray_tvorog_bulge.jpg",
+    img: "./assets/x5/food/tray_tvorog_bulge.webp",
     packType: "foil",
     packLabel: "Фольгированная мембрана",
     hx: 43, hy: 22,
@@ -2134,7 +2130,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   eggs_one_crack: {
     title: "Яйца С0 · картонная коробка 6 шт",
-    img: "./assets/x5/food/tray_eggs_one_crack.jpg",
+    img: "./assets/x5/food/tray_eggs_one_crack.webp",
     packType: "carton",
     packLabel: "Закрытая картонная ячейка",
     hx: 70, hy: 68,
@@ -2147,7 +2143,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   eggs_speckled: {
     title: "Яйца С1 · картонная коробка 6 шт",
-    img: "./assets/x5/food/tray_eggs_speckled.jpg",
+    img: "./assets/x5/food/tray_eggs_speckled.webp",
     packType: "carton",
     packLabel: "Закрытая картонная ячейка",
     hx: 27, hy: 35,
@@ -2160,7 +2156,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   flour_web: {
     title: "Мука пшеничная · крафт-пакет 1 кг",
-    img: "./assets/x5/food/tray_flour_web.jpg",
+    img: "./assets/x5/food/tray_flour_web.webp",
     packType: "paper",
     packLabel: "Заклеенный бумажный пакет",
     hx: 65, hy: 29,
@@ -2173,7 +2169,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   chicken_spot: {
     title: "Филе куриной грудки · лоток с подложкой",
-    img: "./assets/x5/food/tray_chicken_spot.jpg",
+    img: "./assets/x5/food/tray_chicken_spot.webp",
     packType: "film",
     packLabel: "Пищевая стрейч-плёнка",
     hx: 71, hy: 69,
@@ -2186,7 +2182,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   mushrooms_peat: {
     title: "Шампиньоны · пластиковый контейнер",
-    img: "./assets/x5/food/tray_mushrooms_peat.jpg",
+    img: "./assets/x5/food/tray_mushrooms_peat.webp",
     packType: "film",
     packLabel: "Перфорированная плёнка",
     hx: 69, hy: 50,
@@ -2199,7 +2195,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   cream_flakes: {
     title: "Сливки 20% · проверка ложкой из пакета",
-    img: "./assets/x5/food/tray_cream_flakes.jpg",
+    img: "./assets/x5/food/tray_cream_flakes.webp",
     packType: "foil",
     packLabel: "Винтовая крышка тетрапака",
     hx: 31, hy: 77,
@@ -2212,7 +2208,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   apples_mold_spot: {
     title: "Яблоки Гала · картонный лоток 4 шт",
-    img: "./assets/x5/food/tray_apples_mold_spot.jpg",
+    img: "./assets/x5/food/tray_apples_mold_spot.webp",
     packType: "film",
     packLabel: "Защитная плёнка лотка",
     hx: 65, hy: 70,
@@ -2225,7 +2221,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   cheese_corner_mold: {
     title: "Сыр полутвёрдый · вакуумный лоток",
-    img: "./assets/x5/food/tray_cheese_corner_mold.jpg",
+    img: "./assets/x5/food/tray_cheese_corner_mold.webp",
     packType: "film",
     packLabel: "Вакуумная плёнка",
     hx: 65, hy: 60,
@@ -2238,7 +2234,7 @@ const PACKAGES_DB: Record<string, any> = {
   },
   tomatoes_one_burst: {
     title: "Томаты черри · пластиковый лоток",
-    img: "./assets/x5/food/tray_tomatoes_one_burst.jpg",
+    img: "./assets/x5/food/tray_tomatoes_one_burst.webp",
     packType: "film",
     packLabel: "Прозрачная крышка-плёнка",
     hx: 34, hy: 53,
@@ -2254,9 +2250,9 @@ const PACKAGES_DB: Record<string, any> = {
 const RECIPES: any[] = [
   {
     id: "syrniki", emoji: "🥞", dishNode: "Dish_Syrniki",
-    dishImg: "./assets/x5/food/dish_syrniki.jpg",
-    rawImg: "./assets/x5/food/dish_syrniki_raw.jpg",
-    burntImg: "./assets/x5/food/dish_syrniki_burnt.jpg",
+    dishImg: "./assets/x5/food/dish_syrniki.webp",
+    rawImg: "./assets/x5/food/dish_syrniki_raw.webp",
+    burntImg: "./assets/x5/food/dish_syrniki_burnt.webp",
     title: "Пышные сырники из творога", time: "15 мин · 240 ккал",
     ingredients: ["tvorog", "eggs", "flour"], ingLabels: { tvorog: "Творог 5%", eggs: "Яйца", flour: "Мука" },
     packages: ["tvorog_bulge", "eggs_one_crack", "flour_web"],
@@ -2267,9 +2263,9 @@ const RECIPES: any[] = [
   },
   {
     id: "pasta-chicken", emoji: "🍝", dishNode: "Dish_Pasta",
-    dishImg: "./assets/x5/food/dish_pasta.jpg",
-    rawImg: "./assets/x5/food/dish_pasta_raw.jpg",
-    burntImg: "./assets/x5/food/dish_pasta_burnt.jpg",
+    dishImg: "./assets/x5/food/dish_pasta.webp",
+    rawImg: "./assets/x5/food/dish_pasta_raw.webp",
+    burntImg: "./assets/x5/food/dish_pasta_burnt.webp",
     title: "Паста с курицей и грибами", time: "20 мин · 380 ккал",
     ingredients: ["pasta", "chicken", "mushrooms", "cream"], ingLabels: { pasta: "Паста", chicken: "Филе", mushrooms: "Шампиньоны", cream: "Сливки" },
     packages: ["chicken_spot", "mushrooms_peat", "cream_flakes"],
@@ -2280,9 +2276,9 @@ const RECIPES: any[] = [
   },
   {
     id: "charlotte", emoji: "🥧", dishNode: "Dish_Charlotte",
-    dishImg: "./assets/x5/food/dish_charlotte.jpg",
-    rawImg: "./assets/x5/food/dish_charlotte_raw.jpg",
-    burntImg: "./assets/x5/food/dish_charlotte_burnt.jpg",
+    dishImg: "./assets/x5/food/dish_charlotte.webp",
+    rawImg: "./assets/x5/food/dish_charlotte_raw.webp",
+    burntImg: "./assets/x5/food/dish_charlotte_burnt.webp",
     title: "Воздушная шарлотка", time: "35 мин · 215 ккал",
     ingredients: ["apples", "eggs", "flour"], ingLabels: { apples: "Яблоки Гала", eggs: "Яйца", flour: "Мука" },
     packages: ["apples_mold_spot", "eggs_speckled", "flour_web"],
@@ -2293,9 +2289,9 @@ const RECIPES: any[] = [
   },
   {
     id: "omelette", emoji: "🍳", dishNode: "Dish_Omelette",
-    dishImg: "./assets/x5/food/dish_omelette.jpg",
-    rawImg: "./assets/x5/food/dish_omelette_raw.jpg",
-    burntImg: "./assets/x5/food/dish_omelette_burnt.jpg",
+    dishImg: "./assets/x5/food/dish_omelette.webp",
+    rawImg: "./assets/x5/food/dish_omelette_raw.webp",
+    burntImg: "./assets/x5/food/dish_omelette_burnt.webp",
     title: "Омлет с черри и сыром", time: "8 мин · 260 ккал",
     ingredients: ["eggs", "tomatoes", "cheese"], ingLabels: { eggs: "Яйца", tomatoes: "Черри", cheese: "Сыр" },
     packages: ["cheese_corner_mold", "tomatoes_one_burst", "eggs_speckled"],
@@ -2441,11 +2437,15 @@ function renderCookModal() {
         ${recipe.packages.map((_: any, idx: any) => `<div class="cook-dot ${pkgStates[idx].decision ? "done" : (idx === pkgIdx ? "active" : "")}"></div>`).join("")}
       </div>
 
-      <div class="tray-viewport ${ps.hotspotInspected ? "zoomed" : ""}" id="tray-viewport">
+      <div class="tray-viewport ${ps.unpacked && !ps.zoomed ? "can-loupe" : ""} ${ps.zoomed ? "zoomed" : ""}" id="tray-viewport" style="--zoom-x:${pkg.hx}%;--zoom-y:${pkg.hy}%;">
         <img class="tray-photo" src="${pkg.img}" alt="${pkg.title}" />
+        <div class="tray-loupe" id="tray-loupe" aria-hidden="true"></div>
         ${ps.unpacked ? `
-          <button type="button" class="defect-hotspot ${ps.hotspotInspected ? "checked" : ""}" id="btn-defect-hotspot" style="left:${pkg.hx}%;top:${pkg.hy}%;" title="Осмотреть ближе">
-            ${ps.hotspotInspected ? "✓" : "🔍"}
+          <button type="button" class="defect-hotspot ${ps.hotspotInspected ? "checked" : ""}" id="btn-defect-hotspot" style="left:${pkg.hx}%;top:${pkg.hy}%;" title="${ps.zoomed ? "Вернуть общий вид 1×" : "Приблизить участок 2.4×"}">
+            ${ps.hotspotInspected ? "" : "🔍"}
+          </button>
+          <button type="button" class="tray-zoom-toggle" id="btn-toggle-tray-zoom">
+            ${ps.zoomed ? "🔍 1× весь лоток" : "🔍 2.4× приблизить"}
           </button>
         ` : ""}
         <div class="pack-overlay pack-${pkg.packType} ${ps.unpacked ? "peeled" : ""}" id="pack-overlay">
@@ -2462,12 +2462,12 @@ function renderCookModal() {
         </div>
       ` : !ps.hotspotInspected ? `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;padding:10px 12px;border-radius:12px;border:1px solid var(--x5-rule);">
-          <span style="font-size:12px;color:var(--x5-secondary);">Нажми на пульсирующую <b>🔍 лупу</b> в лотке, чтобы проверить подозрительный участок вблизи!</span>
-          <button type="button" class="btn-secondary" id="btn-inspect-spot">🔍 Осмотреть ближе</button>
+          <span style="font-size:12px;color:var(--x5-secondary);">Водите <b>🔍 лупой 2.8×</b> по лотку или нажмите на пульсирующую точку, чтобы приблизить подозрительный участок в 2.4×!</span>
+          <button type="button" class="btn-secondary" id="btn-inspect-spot">🔍 Приблизить 2.4×</button>
         </div>
       ` : `
         <div class="hotspot-clues-box">
-          <div><b>👁 Вблизи</b>${pkg.look}</div>
+          <div><b>👁 Вблизи (2.4×)</b>${pkg.look}</div>
           <div><b>👃 Запах</b>${pkg.smell}</div>
           <div><b>✋ На ощупь</b>${pkg.feel}</div>
         </div>
@@ -2513,12 +2513,44 @@ function renderCookModal() {
 
     const doInspect = () => {
       ps.hotspotInspected = true;
+      ps.zoomed = true;
+      renderCookModal();
+    };
+    const toggleZoom = () => {
+      ps.hotspotInspected = true;
+      ps.zoomed = !ps.zoomed;
       renderCookModal();
     };
     const hsBtn = byId("btn-defect-hotspot");
     const inspBtn = byId("btn-inspect-spot");
-    if (hsBtn) hsBtn.onclick = doInspect;
+    const zoomBtn = byId("btn-toggle-tray-zoom");
+    if (hsBtn) hsBtn.onclick = ps.hotspotInspected ? toggleZoom : doInspect;
     if (inspBtn) inspBtn.onclick = doInspect;
+    if (zoomBtn) zoomBtn.onclick = toggleZoom;
+
+    const vpEl = byId("tray-viewport");
+    const loupeEl = byId("tray-loupe");
+    if (vpEl && loupeEl && ps.unpacked && !ps.zoomed) {
+      const LOUPE_ZOOM = 2.8;
+      const LOUPE_HALF = 66;
+      const updateLoupe = (ev: PointerEvent) => {
+        const rect = vpEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const rx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        const ry = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+        const zoomW = rect.width * LOUPE_ZOOM;
+        const zoomH = rect.height * LOUPE_ZOOM;
+        loupeEl.style.left = `${(rx * 100).toFixed(2)}%`;
+        loupeEl.style.top = `${(ry * 100).toFixed(2)}%`;
+        loupeEl.style.backgroundImage = `url("${pkg.img}")`;
+        loupeEl.style.backgroundSize = `${zoomW.toFixed(1)}px ${zoomH.toFixed(1)}px`;
+        loupeEl.style.backgroundPosition = `${(-(rx * zoomW - LOUPE_HALF)).toFixed(1)}px ${(-(ry * zoomH - LOUPE_HALF)).toFixed(1)}px`;
+        loupeEl.classList.add("active");
+      };
+      vpEl.onpointermove = updateLoupe;
+      vpEl.onpointerdown = updateLoupe;
+      vpEl.onpointerleave = () => loupeEl.classList.remove("active");
+    }
 
     cookBodyEl.querySelectorAll("[data-dec]").forEach((btn: any) => {
       btn.onclick = () => {

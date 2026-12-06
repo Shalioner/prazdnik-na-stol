@@ -3,6 +3,7 @@ import { playSfx } from "../core/sound";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
 import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
@@ -75,9 +76,19 @@ window.addEventListener("pointermove", (e) => {
 const isMobileGpu = window.innerWidth < 768 || (navigator.maxTouchPoints || 0) > 0;
 const renderer = createSafeWebGLRenderer({ antialias: !isMobileGpu, powerPreference: "high-performance" });
 if (renderer) {
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGpu ? 1.0 : 1.25));
+  const isSoftwareGpu = (() => {
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const glRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+      return /swiftshader|llvmpipe|software/i.test(glRenderer);
+    } catch {
+      return false;
+    }
+  })();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (isMobileGpu || isSoftwareGpu) ? 1.0 : 1.25));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isSoftwareGpu;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.96;
@@ -422,6 +433,7 @@ showerMat.position.set(2.48, 0.013, -0.82); (showerMat as any).receiveShadow = t
 
 // --- Load Audited Complete 3D Bathroom Kit ---
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
 
 const glassSheenTex = makeGlassSheenTex();
 const mirrorGradTex = makeMirrorGradientTex();

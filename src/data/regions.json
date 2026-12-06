@@ -46,11 +46,11 @@
       "requiresOven": false,
       "allergens": [],
       "nutrition": {
-        "edibleGrams": 1120,
-        "kcalPer100g": 241,
-        "proteinPer100g": 18.2,
-        "fatPer100g": 18.4,
-        "carbsPer100g": 0.7,
+        "edibleGrams": 1040,
+        "kcalPer100g": 190,
+        "proteinPer100g": 16.0,
+        "fatPer100g": 14.0,
+        "carbsPer100g": 0.0,
         "sourceItem": "Куры 1 категории (потрошёные)"
       },
       "priceSource": "rosstat_direct"
@@ -316,8 +316,8 @@
       ],
       "nutrition": {
         "edibleGrams": 400,
-        "kcalPer100g": 145,
-        "proteinPer100g": 21.0,
+        "kcalPer100g": 121,
+        "proteinPer100g": 16.0,
         "fatPer100g": 5.0,
         "carbsPer100g": 3.0,
         "sourceItem": "Творог 5%"

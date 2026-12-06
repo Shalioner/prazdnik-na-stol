@@ -528,6 +528,217 @@
       .qr-status-badge.active { background: #e9f7e8; color: #1b6615; }
       .qr-status-badge.expired { background: #fee2e2; color: #b91c1c; }
       .qr-status-badge.redeemed { background: #e0f2fe; color: #0369a1; }
+
+      .nutrition-summary-details {
+        margin: 10px 0;
+        border-radius: 14px;
+        background: #f5fbf4;
+        border: 1px solid rgba(63, 165, 53, 0.3);
+      }
+      .nutrition-summary-bar {
+        cursor: pointer;
+        list-style: none;
+        padding: 10px 13px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 10px;
+        font-size: calc(12.5px * var(--x5-scale, 1));
+        color: var(--x5-ink);
+      }
+      .nutrition-summary-bar::-webkit-details-marker { display: none; }
+      .nutrition-summary-cta {
+        font-size: calc(11.5px * var(--x5-scale, 1));
+        font-weight: 800;
+        color: #1f6e1b;
+        background: #ffffff;
+        border: 1px solid #c5e3c2;
+        border-radius: 999px;
+        padding: 3px 9px;
+        white-space: nowrap;
+      }
+      .nutrition-summary-details[open] .nutrition-summary-bar {
+        border-bottom: 1px solid rgba(63, 165, 53, 0.2);
+      }
+      .nutrition-details-body {
+        padding: 10px 13px 13px;
+      }
+
+      .meal-planner-box {
+        margin: 8px 0 10px;
+        padding: 10px 11px;
+        border-radius: 12px;
+        background: #ffffff;
+        border: 1px solid #d7ead5;
+      }
+      .meal-planner-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 4px 10px;
+        margin-bottom: 8px;
+        font-size: calc(12px * var(--x5-scale, 1));
+      }
+      .meal-slot-list {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .meal-slot-row {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 6px 10px;
+        align-items: start;
+      }
+      .meal-slot-lbl {
+        font-size: calc(11.5px * var(--x5-scale, 1));
+        font-weight: 800;
+        color: #1f6e1b;
+        padding-top: 5px;
+      }
+      .meal-slot-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        min-width: 0;
+      }
+      .meal-opt-chip {
+        appearance: none;
+        border: 1px solid #d2e0cf;
+        background: #f8fbf7;
+        color: var(--x5-ink);
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-size: calc(11.5px * var(--x5-scale, 1));
+        line-height: 1.25;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        max-width: 100%;
+        text-align: left;
+        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      }
+      .meal-opt-chip:hover {
+        border-color: #6ab55d;
+        background: #eef8ec;
+      }
+      .meal-opt-chip.active {
+        background: #2f8b27;
+        border-color: #2f8b27;
+        color: #ffffff;
+        font-weight: 700;
+      }
+      .meal-opt-kcal {
+        font-size: 10.5px;
+        opacity: 0.78;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .meal-opt-chip.active .meal-opt-kcal {
+        opacity: 0.92;
+      }
+      @media (max-width: 520px) {
+        .meal-slot-row {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 4px;
+        }
+        .meal-slot-lbl {
+          padding-top: 0;
+        }
+      }
+
+      .dishes-collapsible {
+        margin-top: 10px;
+        border-radius: 14px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+      }
+      .dishes-collapsible summary {
+        cursor: pointer;
+        list-style: none;
+        padding: 10px 13px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 10px;
+      }
+      .dishes-collapsible summary::-webkit-details-marker { display: none; }
+      .dishes-collapsible[open] summary {
+        border-bottom: 1px solid #fde68a;
+      }
+      .dishes-collapsible-body {
+        padding: 10px 13px 12px;
+      }
+
+      .sms-phone-panel {
+        display: none;
+        flex-direction: column;
+        gap: 7px;
+        padding-top: 7px;
+        border-top: 1px dashed #d5e5d4;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .sms-phone-panel.active {
+        display: flex;
+      }
+      .sms-phone-screen {
+        background: #13251b;
+        color: #ecfdf5;
+        border-radius: 12px;
+        padding: 9px 10px;
+        font-size: calc(11.5px * var(--x5-scale, 1));
+        line-height: 1.4;
+        border: 1px solid #2b4d39;
+      }
+      .sms-phone-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+        padding-bottom: 6px;
+        margin-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 11px;
+        color: #a7f3d0;
+      }
+      .sms-code-pill {
+        background: #ecfdf5;
+        color: #14532d;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 900;
+        font-size: 12px;
+      }
+      .sms-bubble {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 9px;
+        padding: 6px 8px;
+        margin-bottom: 5px;
+      }
+      .sms-bubble:last-child {
+        margin-bottom: 0;
+      }
+      .sms-bubble-meta {
+        font-size: 10px;
+        color: #93c5fd;
+        font-weight: 700;
+        margin-bottom: 2px;
+      }
+      @media print {
+        .nutrition-summary-details,
+        .dishes-collapsible {
+          display: none !important;
+        }
+      }
       .store-mode-panel {
         display: none;
         flex-direction: column;
@@ -583,6 +794,181 @@
       }
       html.x5-embed .ach-page {
         padding: 0;
+      }
+      .hash-pill {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 7px;
+        background: #eef5ed;
+        border: 1px solid #cfe2cb;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        color: #193022;
+        white-space: nowrap;
+      }
+      .admin-pill-tag {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        background: #eaf6e8;
+        color: #1f6219;
+      }
+      .admin-pill-tag.info {
+        background: #e0f2fe;
+        color: #075985;
+      }
+      .admin-pill-tag.warn {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .admin-pill-tag.danger {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .admin-kpi-label {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--x5-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .admin-bar-track {
+        height: 7px;
+        border-radius: 999px;
+        background: #eaf1e8;
+        overflow: hidden;
+      }
+      .admin-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: #3fa535;
+      }
+      .ledger-table tbody tr.is-selectable {
+        cursor: pointer;
+        transition: background 0.12s;
+      }
+      .ledger-table tbody tr.is-selectable:hover {
+        background: #f3faf2;
+      }
+      .ledger-table tbody tr.is-selected {
+        background: #eaf6e8;
+      }
+      .impact-trace-panel {
+        margin-top: 12px;
+        padding: 13px 14px;
+        border-radius: 12px;
+        border: 1px solid #bfe0bc;
+        background: #f7fbf6;
+      }
+      .impact-trace-panel[hidden] {
+        display: none !important;
+      }
+      .impact-trace-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .impact-steps-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      @media (max-width: 640px) {
+        .impact-steps-row {
+          grid-template-columns: 1fr;
+        }
+      }
+      .impact-step {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 9px;
+        border-radius: 10px;
+        border: 1px solid var(--x5-rule);
+        background: #fff;
+        font-size: 11.5px;
+        color: var(--x5-secondary);
+      }
+      .impact-step span {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        background: #edf2ec;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+      .impact-step.is-done {
+        border-color: #bfe0bc;
+        background: #f1faf0;
+        color: #193022;
+      }
+      .impact-step.is-done span {
+        background: #24842a;
+        color: #fff;
+      }
+      .impact-step.is-current {
+        box-shadow: 0 0 0 1px #24842a inset;
+      }
+      .impact-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 10px;
+      }
+      .impact-meta-box {
+        padding: 10px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--x5-rule);
+        background: #fff;
+        font-size: 12px;
+      }
+      .impact-cat-row {
+        margin-bottom: 6px;
+      }
+      .impact-cat-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11.5px;
+        margin-bottom: 3px;
+      }
+      .impact-pool-box {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px dashed #d5e6d3;
+      }
+      .impact-items-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .impact-item-chip {
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid var(--x5-rule);
+        color: var(--x5-ink);
+      }
+      .impact-honesty-foot {
+        margin-top: 10px;
+        padding-top: 9px;
+        border-top: 1px dashed #cfe2cb;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 11.5px;
       }
     </style>
   </head>
@@ -766,7 +1152,7 @@
                   <button type="button" class="c-chip-btn red active" data-budget="5000">5 000 ₽</button>
                   <button type="button" class="c-chip-btn red" data-budget="15000">15 000 ₽</button>
                   <button type="button" class="c-chip-btn red" data-budget="50000">50 000 ₽</button>
-                  <button type="button" class="c-chip-btn red" data-budget="500000" style="grid-column:span 2;">500 000 ₽ · Меценат</button>
+                  <button type="button" class="c-chip-btn red" data-budget="500000" style="grid-column:span 2;">500 000 ₽ · Расчёт (фонд)</button>
                 </div>
               </div>
 
@@ -821,19 +1207,21 @@
                   <div id="c-card-summary" class="summary-metric-pills"></div>
                   <div id="c-budget-status-pill" class="budget-status-pill ok">Денег хватает</div>
                   <div id="c-chains-status-banner" class="chains-banner ok"></div>
+                  <div class="x5-sub" id="c-free-choice-note" style="margin-top:5px;font-weight:600;">Ориентир-пример на кассу: сертификат не ограничивает выбор — семья сама решает, что взять (кроме алкоголя и табака).</div>
                   <div id="c-diet-card-note" class="diet-summary-tags" style="margin-top:6px;"></div>
                 </div>
-                <div class="qr-box qr-box-v2">
-                  <div class="qr-mode-tabs no-print" id="qr-mode-tabs" role="tablist" aria-label="Режим QR-кода">
+                <div class="qr-box qr-box-v2" style="max-width:340px;">
+                  <div class="qr-mode-tabs no-print" id="qr-mode-tabs" role="tablist" aria-label="Способ получения сертификата">
                     <button type="button" class="qr-mode-btn active" data-qr-mode="checklist">Список (офлайн)</button>
-                    <button type="button" class="qr-mode-btn" data-qr-mode="token">Демо-QR кассы (TTL)</button>
+                    <button type="button" class="qr-mode-btn" data-qr-mode="token">Смартфон · Апельсин</button>
+                    <button type="button" class="qr-mode-btn" data-qr-mode="sms">Кнопочный тел. (SMS)</button>
                   </div>
-                  <div class="qr-main-row">
+                  <div class="qr-main-row" id="c-qr-main-row">
                     <div id="c-qr-wrap"></div>
                     <div class="qr-caption">
                       <div id="c-qr-title"><b>праздникнастол.рф</b></div>
                       <div id="c-qr-hash" style="font-family:monospace;color:var(--x5-green-action);font-weight:700;">Офлайн-чеклист</div>
-                      <div id="c-qr-safety-note" class="x5-sub" style="font-weight:700;max-width:190px;">Только список покупок · не для оплаты на кассе</div>
+                      <div id="c-qr-safety-note" class="x5-sub" style="font-weight:700;max-width:210px;">Только список покупок · не для оплаты на кассе</div>
                     </div>
                   </div>
                   <div class="qr-ttl-controls no-print" id="c-qr-ttl-controls">
@@ -844,7 +1232,7 @@
                     <div class="qr-ttl-row">
                       <span class="x5-sub">Живёт:</span>
                       <button type="button" class="qr-mode-btn active" data-qr-ttl="28800">8 ч</button>
-                      <button type="button" class="qr-mode-btn" data-qr-ttl="86400">24 ч (Ozon)</button>
+                      <button type="button" class="qr-mode-btn" data-qr-ttl="86400">24 ч (сутки)</button>
                       <button type="button" class="qr-mode-btn" data-qr-ttl="60">1 мин</button>
                     </div>
                     <div class="qr-ttl-row">
@@ -852,7 +1240,29 @@
                       <button type="button" class="c-chip-btn" id="btn-test-redeem-qr" style="padding:4px 8px;font-size:11px;">Тест списания (1 раз)</button>
                     </div>
                     <div class="x5-sub" id="c-qr-antifraud-note" style="font-size:10.5px;line-height:1.35;">
-                      Каждый QR уникален (CSPRNG <code>jti</code>) и гасится 1 раз. Боевой токен на кассу подписывает (HMAC/JWS) только сервер X5.
+                      В X5 Клубе / «Апельсине» (X5 ID) остаток не сгорает и переносится на следующий визит или сертификат. Боевой токен подписывает (HMAC/JWS) сервер X5.
+                    </div>
+                  </div>
+                  <div class="sms-phone-panel no-print" id="c-sms-phone-panel">
+                    <div class="sms-phone-screen">
+                      <div class="sms-phone-head">
+                        <span>ДЕМО · Кнопочный тел. · <b id="c-sms-mask-lbl">+7 555 ***-**-55</b></span>
+                        <span class="sms-code-pill" id="c-sms-balance-pill">5 000 ₽</span>
+                      </div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;font-size:11px;">
+                        <span>Демо-код кассиру без QR:</span>
+                        <code class="sms-code-pill" id="c-sms-voucher-code">5555-5555</code>
+                      </div>
+                      <div id="c-sms-thread"></div>
+                    </div>
+                    <div class="qr-ttl-row">
+                      <button type="button" class="c-chip-btn" id="btn-sms-partial-buy" style="padding:4px 8px;font-size:11px;">1. Потратить 4 990 ₽ → 10 ₽</button>
+                      <button type="button" class="c-chip-btn" id="btn-sms-combine-cert" style="padding:4px 8px;font-size:11px;">2. + След. сертификат (+5 000 ₽)</button>
+                      <button type="button" class="c-chip-btn" id="btn-sms-reset-wallet" style="padding:4px 8px;font-size:11px;">Сброс</button>
+                      <button type="button" class="c-chip-btn" id="btn-sms-print-paper" style="padding:4px 8px;font-size:11px;">Бумажная памятка A4 (A+)</button>
+                    </div>
+                    <div class="x5-sub" style="font-size:10.5px;line-height:1.35;">
+                      Без смартфона и без ввода телефона (0-PII, 152-ФЗ). В продакшне SMS шлёт шлюз X5 ID / НКО по согласию семьи; остаток <b>10 ₽ не сгорает</b>.
                     </div>
                   </div>
                 </div>
@@ -862,7 +1272,7 @@
 
               <div class="remainder-route-box" id="c-remainder-box">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span><b>Остаток <span id="c-remainder-amt">60 ₽</span></b> делится поровну между выбранными акциями:</span>
+                  <span><b>Остаток <span id="c-remainder-amt">60 ₽</span> не сгорает</b> — переносится на следующий поход или суммируется со следующим сертификатом. Либо донор может направить остаток в акции:</span>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button type="button" class="c-chip-btn no-print" id="btn-open-prof-campaigns">Выбрать акции</button>
                     <button type="button" class="c-chip-btn no-print" id="btn-route-remainder">Направить остаток →</button>
@@ -872,22 +1282,37 @@
                 <div class="x5-sub" id="c-remainder-print-note" style="font-weight:700;"></div>
               </div>
 
-              <div class="dishes-box">
-                <div class="dishes-box-title">Что получится приготовить (нажмите на блюдо, чтобы открыть шаги)</div>
-                <div class="dishes-list" id="c-dishes-list" style="padding:0;margin:6px 0 0;list-style:none;"></div>
-              </div>
-
-              <!-- Nutrition & Days Coverage per MP 2.3.1.0253-21 -->
-              <section class="nutrition-box" id="c-nutrition-box" aria-label="Запас дней и баланс КБЖУ по МР 2.3.1.0253-21">
-                <div class="nutrition-head">
-                  <div class="nutrition-title">На сколько дней хватит сертификата и баланс КБЖУ</div>
-                  <span class="x5-sub" id="c-nut-household-note" style="font-weight:700;">—</span>
+              <details class="dishes-collapsible" id="c-dishes-details">
+                <summary>
+                  <div>
+                    <div class="dishes-box-title" id="c-dishes-summary-title">Что получится приготовить (8 блюд)</div>
+                    <div class="x5-sub" id="c-dishes-summary-preview">Нажмите, чтобы посмотреть идеи блюд и пошаговые рецепты</div>
+                  </div>
+                  <span class="nutrition-summary-cta">Рецепты ▾</span>
+                </summary>
+                <div class="dishes-collapsible-body">
+                  <div class="dishes-list" id="c-dishes-list" style="padding:0;margin:0;list-style:none;"></div>
                 </div>
-                <div class="nutrition-days-hero" id="c-nut-kpis"></div>
-                <div class="macro-bars" id="c-nut-macros"></div>
-                <div class="ba-compare-box" id="c-nut-before-after"></div>
-                <div class="nutrition-source-note" id="c-nut-source-note"></div>
-              </section>
+              </details>
+
+              <!-- Compact 1-line coverage headline + expandable MP 2.3.1.0253-21 nutrition details -->
+              <details class="nutrition-summary-details" id="c-nut-details" aria-label="Запас дней и баланс КБЖУ по МР 2.3.1.0253-21">
+                <summary class="nutrition-summary-bar">
+                  <span id="c-nut-compact-headline">Примерно на <b>4,3 дн.</b> для семьи · полноценный белок, овощи и фрукты</span>
+                  <span class="nutrition-summary-cta">КБЖУ и «До / После» ▾</span>
+                </summary>
+                <div class="nutrition-details-body" id="c-nutrition-box">
+                  <div class="nutrition-head">
+                    <div class="nutrition-title">Питание на 1 человека в день и запас набора</div>
+                    <span class="x5-sub" id="c-nut-household-note" style="font-weight:700;">—</span>
+                  </div>
+                  <div class="meal-planner-box" id="c-meal-planner"></div>
+                  <div class="nutrition-days-hero" id="c-nut-kpis"></div>
+                  <div class="macro-bars" id="c-nut-macros"></div>
+                  <div class="ba-compare-box" id="c-nut-before-after"></div>
+                  <div class="nutrition-source-note" id="c-nut-source-note"></div>
+                </div>
+              </details>
 
               <!-- Interactive Offline Store Checklist & Cashier Helper (#checklist) -->
               <section class="store-mode-panel no-print" id="c-store-checklist-panel" aria-label="Режим в магазине — чек-лист по отделам">
@@ -902,9 +1327,10 @@
                 <div class="cashier-card">
                   <b>Памятка на кассе (сертификат «Праздник на стол»):</b>
                   <ul style="margin:6px 0 0 18px;padding:0;">
-                    <li>QR на этой странице открывает <b>только список покупок</b> и не подходит для оплаты. На кассе покажите официальный одноразовый динамический QR/штрихкод сертификата X5 из СМС или приложения (живёт 8–24 ч, гасится 1 раз сервером X5).</li>
-                    <li>Сертификат действует на продукты питания в «Пятёрочке» и «Перекрёстке» (без алкоголя и табака).</li>
-                    <li>Если сумма чека чуть выше номинала — разницу можно спокойно доплатить картой или наличными.</li>
+                    <li>QR «Список» на этой странице открывает <b>только список покупок</b>. На кассе используйте официальный QR в X5 Клубе / «Апельсине», код из SMS на кнопочном телефоне или бумажную памятку A4 (крупный шрифт <code>A+</code>).</li>
+                    <li>Сертификат действует на любые продукты в «Пятёрочке» и «Перекрёстке» (без алкоголя и табака) — строгих ограничений по КБЖУ нет.</li>
+                    <li><b>Остаток НЕ сгорает:</b> если потратить 4 990 ₽ из 5 000 ₽, оставшиеся 10 ₽ переносятся на следующий визит или складываются с новым сертификатом (линия баланса: 8-800-555-55-55, демо-пример).</li>
+                    <li>Если чек больше номинала — разницу можно спокойно доплатить картой или наличными.</li>
                   </ul>
                 </div>
               </section>
@@ -912,7 +1338,7 @@
               <div id="c-checklist-wrap"></div>
 
               <div class="x5-sub no-print" style="margin-top:10px;padding-top:8px;border-top:1px dashed #d4e0d4;">
-                Цены: Росстат (октябрь 2026, 85 субъектов РФ) или загруженный прайс CSV. <a href="./fund.html#fund-reality">Что реально, а что демо</a>.
+                Цены: Росстат (октябрь 2026, 85 субъектов РФ) или загруженный прайс CSV. <a href="./fund.html#fund-matrix-section">Что реально, а что демо</a>.
               </div>
 
               <div id="c-meta-footer" class="print-meta-footer print-only-source"></div>
@@ -997,9 +1423,13 @@
           </div>
 
           <div class="card-panel">
-            <div class="ach-section-head" style="margin-bottom:4px;">
-              <h2>Открытый демо-реестр (локально в браузере)</h2>
+            <div class="ach-section-head" style="margin-bottom:6px;">
+              <h2>Открытый демо-реестр и 0-PII «Трек помощи»</h2>
               <span class="x5-sub" id="ledger-shown-note">0-PII (152-ФЗ) · показаны последние 14 записей</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div class="x5-sub" id="ledger-impact-summary">Выберите строку ниже, чтобы увидеть обезличенный путь помощи семье.</div>
+              <input type="search" id="ledger-trace-search" class="c-input" style="max-width:240px;padding:5px 9px;font-size:12px;" placeholder="Поиск: X5D-*, город, кейс…" aria-label="Поиск по реестру добра" />
             </div>
             <div style="overflow-x:auto;">
               <table class="ledger-table">
@@ -1011,11 +1441,14 @@
                     <th>Сеть</th>
                     <th>Город</th>
                     <th>Сумма</th>
+                    <th>Статус</th>
+                    <th>Трек</th>
                   </tr>
                 </thead>
                 <tbody id="ledger-tbody"></tbody>
               </table>
             </div>
+            <div id="donor-impact-panel" class="impact-trace-panel" hidden></div>
           </div>
 
           <div class="bridge-banner">

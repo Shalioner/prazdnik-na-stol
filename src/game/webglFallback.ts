@@ -21,6 +21,10 @@ export function createSafeWebGLRenderer(
       }
       return null;
     }
+    // Disable synchronous gl.getProgramInfoLog / LINK_STATUS stalls in production builds
+    if (import.meta.env.PROD) {
+      renderer.debug.checkShaderErrors = false;
+    }
     return renderer;
   } catch {
     return null;

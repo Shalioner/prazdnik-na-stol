@@ -4,6 +4,8 @@ import {
   buildDemoStorePriceCsv,
   buildHolidayBasket,
   calcItemPrice,
+  decodeChecklistUrlParams,
+  encodeChecklistUrlParams,
   formatFamilyMessengerText,
   getRegionById,
   matchRecipesForBasket,
@@ -189,5 +191,82 @@ describe("Product upgrades: recipes, replacements, custom CSV prices, and family
     });
     expect(ok.payload.success).toBe(true);
     expect(ok.state.x5.family.members.some((m) => m.handle === "@galina_kazan_5ka")).toBe(true);
+  });
+
+  it("encodes and decodes #checklist share URL params with allergies, diets, exclusions, replacements, and qtyOverrides", () => {
+    const params = encodeChecklistUrlParams({
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: {
+        household: "family_kids",
+        noSugar: true,
+        gentleDiet: true,
+        noOven: true,
+        allergies: ["fish", "dairy"],
+      },
+      excludedIds: ["chicken", "potato"],
+      pinnedIds: ["turkey_fillet"],
+      qtyOverrides: { turkey_fillet: 2, eggs: 1 },
+    });
+    const decoded = decodeChecklistUrlParams(params);
+    expect(decoded.noSugar).toBe(true);
+    expect(decoded.gentleDiet).toBe(true);
+    expect(decoded.noOven).toBe(true);
+    expect(decoded.allergies).toEqual(["dairy", "fish"]);
+    expect(decoded.excludedIds).toEqual(["chicken", "potato"]);
+    expect(decoded.pinnedIds).toEqual(["turkey_fillet"]);
+    expect(decoded.qtyOverrides).toEqual({ turkey_fillet: 2, eggs: 1 });
+
+    // Unknown/malicious values must be stripped safely
+    const dirty = new URLSearchParams("ns=1&al=dairy,fake_allergy,<script>&ex=chicken,unknown_id&pn=milk,bad&q=chicken:99,bad:5,eggs:-1");
+    const cleanDecoded = decodeChecklistUrlParams(dirty);
+    expect(cleanDecoded.allergies).toEqual(["dairy"]);
+    expect(cleanDecoded.excludedIds).toEqual(["chicken"]);
+    expect(cleanDecoded.pinnedIds).toEqual(["milk"]);
+    expect(cleanDecoded.qtyOverrides).toEqual({ chicken: 20 });
+
+    // Rebuilt basket preserves allergy safety (no dairy or fish)
+    const rebuilt = buildHolidayBasket({
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: {
+        household: "family_kids",
+        noSugar: decoded.noSugar,
+        gentleDiet: decoded.gentleDiet,
+        noOven: decoded.noOven,
+        allergies: decoded.allergies,
+      },
+      excludedIds: decoded.excludedIds,
+      pinnedIds: decoded.pinnedIds,
+      qtyOverrides: decoded.qtyOverrides,
+    });
+    expect(rebuilt.items.some((i) => ["milk", "cheese", "sour_cream", "cottage_cheese", "herring", "baked_fish"].includes(i.id))).toBe(false);
+    expect(rebuilt.items.some((i) => i.id === "chicken")).toBe(false);
+    expect(rebuilt.items.some((i) => i.id === "sweets")).toBe(false);
+  });
+
+  it("computes suggestReplacements priceDeltaRub against full row cost when qty > 1", () => {
+    const diet = { household: "family_kids" as const, gentleDiet: false, noSugar: false, noOven: false };
+    const basket = buildHolidayBasket({
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet,
+      qtyOverrides: { chicken: 2 },
+    });
+    const chicken = basket.items.find((i) => i.id === "chicken");
+    expect(chicken).toBeDefined();
+    expect(chicken!.qty).toBe(2);
+    const options = suggestReplacements("chicken", basket, diet);
+    expect(options.length).toBeGreaterThan(0);
+    const rowCost = chicken!.discountedPrice * chicken!.qty;
+    for (const opt of options) {
+      expect(opt.priceDeltaRub).toBe(opt.discountedPrice - rowCost);
+    }
   });
 });

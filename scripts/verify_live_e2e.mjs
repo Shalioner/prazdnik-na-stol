@@ -185,6 +185,7 @@ async function main() {
   const pageErrors = [];
   const badResponses = [];
   const apiCalls = [];
+  const externalCalls = [];
 
   try {
     await waitForServer(`${BASE_URL}/index.html`, 15000);
@@ -242,7 +243,11 @@ async function main() {
       if (res.status() >= 400) badResponses.push(`${res.status()} ${res.url()}`);
     });
     page.on("request", (req) => {
-      if (req.url().includes(API_V1_PREFIX)) apiCalls.push(req.url());
+      const u = req.url();
+      if (u.includes(API_V1_PREFIX)) apiCalls.push(u);
+      if ((u.startsWith("http://") || u.startsWith("https://")) && !u.startsWith(BASE_URL)) {
+        externalCalls.push(u);
+      }
     });
 
     // 1. Desktop 1440x900 room.html -> perf, Male & Female waist/chest closeups, donation persistence
@@ -398,6 +403,32 @@ async function main() {
     await page.waitForTimeout(550);
     await page.screenshot({ path: path.join(OUT_DIR, "qa-decor-lamps.png") });
 
+    // Kitchen optical loupe QA: verify real 2.35x zoom on defect hotspot + interactive loupe element
+    await page.click("#btn-open-kitchen");
+    await page.waitForSelector("#cook-modal.open [data-cook-id]:not([disabled])", { timeout: 5000 });
+    await page.locator("#cook-modal.open [data-cook-id]:not([disabled])").first().click();
+    await page.waitForSelector("#btn-peel-pack", { timeout: 5000 });
+    await page.click("#btn-peel-pack");
+    await page.waitForSelector("#btn-defect-hotspot", { timeout: 5000 });
+    await page.click("#btn-defect-hotspot");
+    await page.waitForSelector("#tray-viewport.zoomed", { timeout: 5000 });
+    await page.waitForTimeout(420);
+    const kitchenLoupeAudit = await page.evaluate(() => {
+      const photo = document.querySelector("#tray-viewport .tray-photo");
+      const tf = photo ? getComputedStyle(photo).transform : "";
+      const m = tf.match(/matrix\(([^,]+)/);
+      const scaleX = m ? parseFloat(m[1]) : 1;
+      const hasLoupe = Boolean(document.getElementById("tray-loupe"));
+      const hasToggle = Boolean(document.getElementById("btn-toggle-tray-zoom"));
+      return { scaleX, hasLoupe, hasToggle };
+    });
+    if (!(kitchenLoupeAudit.scaleX > 2.0) || !kitchenLoupeAudit.hasLoupe || !kitchenLoupeAudit.hasToggle) {
+      throw new Error(`Kitchen optical loupe zoom failed: ${JSON.stringify(kitchenLoupeAudit)}`);
+    }
+    await page.locator("#cook-modal .modal-box").screenshot({ path: path.join(OUT_DIR, "qa-room-kitchen-loupe.png") });
+    await page.click("#cook-close");
+    await page.waitForTimeout(200);
+
     // 2. Mobile 390x844 room.html + index.html (Holiday main screen + ?tour=1 + #checklist)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${BASE_URL}/room.html`, { waitUntil: "networkidle" });
@@ -408,15 +439,36 @@ async function main() {
     const roomMobileOverflow = await checkMobileNoOverflow(page, "room.html");
     await page.screenshot({ path: path.join(OUT_DIR, "e2e-room-mobile.png") });
 
-    // 2b. Verify root index.html opens Holiday Constructor immediately with Before/After, #checklist & ?tour=1
+    // 2b. Verify root index.html opens Holiday Constructor immediately with compact coverage bar, expandable Before/After, #checklist & ?tour=1
     await page.goto(`${BASE_URL}/index.html?r=sa&b=5000&h=family_kids&tour=1#checklist`, { waitUntil: "networkidle" });
-    await page.waitForSelector("#c-nut-before-after", { timeout: 10000 });
-    const indexHubAudit = await page.evaluate(() => ({
-      hasBeforeAfter: (document.getElementById("c-nut-before-after")?.innerText || "").includes("До / После"),
-      storePanelOpen: Boolean(document.getElementById("c-store-checklist-panel")?.classList.contains("open")),
-      tourVisible: Boolean(document.getElementById("x5-jury-tour-card")),
-    }));
-    if (!indexHubAudit.hasBeforeAfter || !indexHubAudit.storePanelOpen || !indexHubAudit.tourVisible) {
+    await page.waitForSelector("#c-nut-compact-headline", { state: "visible", timeout: 10000 });
+    await page.click("#c-nut-details summary");
+    await page.waitForSelector("#c-nut-before-after", { state: "visible", timeout: 5000 });
+    await page.waitForSelector("#c-meal-planner [data-meal-slot][data-meal-id]", { state: "visible", timeout: 5000 });
+    const indexHubAudit = await page.evaluate(() => {
+      const regBtn = document.getElementById("x5-btn-region");
+      const regHidden = !regBtn || getComputedStyle(regBtn).display === "none";
+      const ctxRegionTxt = document.getElementById("x5-hud-context-region")?.innerText || "";
+      return {
+        hasCompactDays: (document.getElementById("c-nut-compact-headline")?.innerText || "").includes("дн."),
+        hasBeforeAfter: (document.getElementById("c-nut-before-after")?.innerText || "").includes("До / После"),
+        mealSlotsCount: document.querySelectorAll("#c-meal-planner .meal-slot-row").length,
+        storePanelOpen: Boolean(document.getElementById("c-store-checklist-panel")?.classList.contains("open")),
+        tourVisible: Boolean(document.getElementById("x5-jury-tour-card")),
+        gamingRegionHidden: regHidden,
+        contextRegionMatchesYakutsk: /Якутск/i.test(ctxRegionTxt),
+      };
+    });
+    await page.locator("#c-nut-details").screenshot({ path: path.join(OUT_DIR, "qa-holiday-nutrition-expanded.png") });
+    if (
+      !indexHubAudit.hasCompactDays ||
+      !indexHubAudit.hasBeforeAfter ||
+      indexHubAudit.mealSlotsCount !== 4 ||
+      !indexHubAudit.storePanelOpen ||
+      !indexHubAudit.tourVisible ||
+      !indexHubAudit.gamingRegionHidden ||
+      !indexHubAudit.contextRegionMatchesYakutsk
+    ) {
       throw new Error(`index.html main hub check failed: ${JSON.stringify(indexHubAudit)}`);
     }
     const indexMobileOverflow = await checkMobileNoOverflow(page, "index.html");
@@ -424,12 +476,26 @@ async function main() {
       throw new Error(`index.html mobile overflow: ${JSON.stringify(indexMobileOverflow)}`);
     }
 
-    // 3. Holiday Hub: Searchable settlements (no settlement-type pills), Font Stepper 130% 1-col, 500k cert, Diet Bubble, Equal Split, Smooth Accordion, No Digit Events, Auto-Trigger
+    // 3. Holiday Hub: Interactive meal planner (Завтрак/Обед/Ужин/К чаю), clean screenshot, Searchable settlements, Font Stepper 130% 1-col, 500k cert, Diet Bubble, Equal Split
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "networkidle" });
     await page.waitForSelector("#c-qr-wrap svg rect");
     const qrRectCount = await page.locator("#c-qr-wrap svg rect").count();
     if (qrRectCount <= 100) throw new Error(`Expected >100 QR SVG rects, got ${qrRectCount}`);
+
+    // Test dynamic switching in #c-meal-planner on clean constructor (no ?tour=1 overlay) & capture QA screenshot
+    await page.click("#c-nut-details summary");
+    await page.waitForSelector("#c-meal-planner [data-meal-slot][data-meal-id]", { state: "visible", timeout: 5000 });
+    const kcalBeforeMealSwitch = await page.locator("#c-nut-person-kcal").innerText();
+    await page.locator('#c-meal-planner [data-meal-slot="breakfast"]:not(.active)').first().click();
+    const kcalAfterMealSwitch = await page.locator("#c-nut-person-kcal").innerText();
+    if (kcalBeforeMealSwitch === kcalAfterMealSwitch) {
+      throw new Error(`Expected #c-nut-person-kcal to change after meal switch, remained: ${kcalBeforeMealSwitch}`);
+    }
+    await page.evaluate(() => document.getElementById("c-nut-details")?.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(150);
+    await page.locator("#c-nut-details").screenshot({ path: path.join(OUT_DIR, "qa-holiday-meal-planner.png") });
+    await page.click("#c-nut-details summary");
 
     // Assert settlement-type pills are completely gone
     const settlementCheck = await page.evaluate(() => ({
@@ -494,6 +560,29 @@ async function main() {
     if (dietCount !== "2" || /Мандарины|конфет/i.test(checklistHtml)) {
       throw new Error(`Allergy bubble filtering failed: count=${dietCount}`);
     }
+
+    // Test 3-channel delivery: push-button phone SMS mode & zero-burn 4 990 -> 10 RUB -> 5 010 RUB (strict 0-PII, no phone input)
+    await page.click('[data-qr-mode="sms"]');
+    await page.waitForSelector("#c-sms-phone-panel.active", { state: "visible", timeout: 4000 });
+    const telInputsCount = await page.locator('input[type="tel"]').count();
+    if (telInputsCount !== 0) {
+      throw new Error(`Expected 0 phone inputs for 152-FZ 0-PII compliance, found ${telInputsCount}`);
+    }
+    await page.click("#btn-sms-partial-buy");
+    await page.waitForTimeout(100);
+    const balAfterBuy = await page.locator("#c-sms-balance-pill").innerText();
+    const smsThreadText = await page.locator("#c-sms-thread").innerText();
+    if (!/10\s*₽/.test(balAfterBuy) || !/НЕ сгорает/.test(smsThreadText)) {
+      throw new Error(`Expected 10 RUB zero-burn SMS after 4 990 buy, got bal="${balAfterBuy}", thread="${smsThreadText}"`);
+    }
+    await page.click("#btn-sms-combine-cert");
+    await page.waitForTimeout(100);
+    const balAfterCombine = await page.locator("#c-sms-balance-pill").innerText();
+    if (!/5[\s\u00a0]010\s*₽/.test(balAfterCombine)) {
+      throw new Error(`Expected 5 010 RUB combined balance after adding next certificate, got "${balAfterCombine}"`);
+    }
+    await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-sms-seniors.png") });
+    await page.click('[data-qr-mode="checklist"]');
 
     // Test 500 000 RUB unrestricted certificate amount & equal split across Profile-selected campaigns
     await page.fill("#c-budget-input", "500000");
@@ -621,6 +710,22 @@ async function main() {
       { timeout: 5000 },
     );
 
+    // Verify donor 0-PII Impact Trail panel (#donor-impact-panel) & simulate step progression
+    await page.waitForSelector("#donor-impact-panel", { state: "visible", timeout: 5000 });
+    const donorImpactBefore = await page.locator("#donor-impact-panel").innerText();
+    if (!/X5F-[A-Z0-9-]+/.test(donorImpactBefore) || !/0-PII/i.test(donorImpactBefore)) {
+      throw new Error(`Donor impact panel missing X5F-* case code or 0-PII marker: "${donorImpactBefore}"`);
+    }
+    const advanceBtn = page.locator("#btn-donor-advance-impact");
+    if ((await advanceBtn.count()) > 0 && (await advanceBtn.isVisible())) {
+      await advanceBtn.click();
+      await page.waitForTimeout(150);
+      const donorImpactAfter = await page.locator("#donor-impact-panel").innerText();
+      if (donorImpactAfter === donorImpactBefore) {
+        throw new Error("Clicking #btn-donor-advance-impact did not update donor impact trail status");
+      }
+    }
+
     const [dlJson] = await Promise.all([page.waitForEvent("download"), page.click("#btn-dl-json")]);
     const jsonText = fs.readFileSync(await dlJson.path(), "utf8");
     const parsedJson = JSON.parse(jsonText);
@@ -670,21 +775,33 @@ async function main() {
     if (!/Активен.*прайс/i.test(csvLoadedStatus)) {
       throw new Error(`Expected active CSV status after demo CSV load, got: "${csvLoadedStatus}"`);
     }
+    // Critical regression check: with store CSV active BEFORE reset, 85-region Rosstat affordable vs expensive MUST remain distinct
+    const impactWhileCsvActive = await page.evaluate(() => ({
+      affordable: document.getElementById("fund-impact-affordable")?.innerText?.trim() || "",
+      expensive: document.getElementById("fund-impact-expensive")?.innerText?.trim() || "",
+    }));
+    if (
+      !impactWhileCsvActive.affordable ||
+      !impactWhileCsvActive.expensive ||
+      impactWhileCsvActive.affordable === impactWhileCsvActive.expensive
+    ) {
+      throw new Error(`CSV isolation check failed on Section 5b: ${JSON.stringify(impactWhileCsvActive)}`);
+    }
     await page.click("#btn-reset-custom-csv");
     await page.waitForTimeout(150);
     const csvResetStatus = await page.locator("#fund-csv-status").innerText();
     if (!/Росстат/i.test(csvResetStatus)) {
       throw new Error(`Expected Rosstat status after CSV reset, got: "${csvResetStatus}"`);
     }
-    await page.click('#fund-card-link-mount [data-cl-preset="79000000012"]');
+    await page.click('#fund-card-link-mount [data-cl-preset="75555555555"]');
     await page.waitForSelector("#fund-card-link-mount [data-cl-state='linked']", { timeout: 5000 });
     const cardMaskAndStorage = await page.evaluate(() => ({
       masked: document.querySelector("#fund-card-link-mount #cl-masked-val")?.textContent?.trim() || "",
       rawStorage: localStorage.getItem("x5.cardLink.demo") || "",
     }));
     if (
-      cardMaskAndStorage.masked !== "+7 *** ***-**-12" ||
-      cardMaskAndStorage.rawStorage.includes("79000000012") ||
+      cardMaskAndStorage.masked !== "+7 *** ***-**-55" ||
+      cardMaskAndStorage.rawStorage.includes("75555555555") ||
       !/[0-9a-f]{64}/.test(cardMaskAndStorage.rawStorage)
     ) {
       throw new Error(`Card masking/hashing verification failed: ${JSON.stringify(cardMaskAndStorage)}`);
@@ -710,14 +827,200 @@ async function main() {
         `Simulated auto-receipt UI amount mismatch: status=+${simDisplayedRub} RUB, donationsRub delta=${simDeltaRub} (before=${JSON.stringify(simStateBefore)}, after=${JSON.stringify(simStateAfter)}, status="${simStatusText}")`,
       );
     }
+
+    // Verify Section 0 Two-Tab Organizer Monitoring Dashboard (Fund View -> Pilot Sim -> Analyst Methodology -> 0-backend Coordinator Merge)
+    await page.waitForSelector("#fund-admin-monitor", { timeout: 5000 });
+    await page.waitForSelector("#admin-kpi-donated", { timeout: 5000 });
+
+    const fundViewVisibleByDefault = await page.locator("#admin-view-fund").isVisible();
+    const analystViewHiddenByDefault = !(await page.locator("#admin-view-analyst").isVisible());
+    const liveChecklistCount = await page.locator("#admin-fund-primary-mount .admin-check-step").count();
+    const liveKpiSparklineCount = await page.locator("#admin-kpi-grid svg").count();
+    if (!fundViewVisibleByDefault || !analystViewHiddenByDefault || liveChecklistCount < 5 || liveKpiSparklineCount !== 0) {
+      throw new Error(
+        `Live fund view initial check failed: fundVisible=${fundViewVisibleByDefault}, analystHidden=${analystViewHiddenByDefault}, checklist=${liveChecklistCount}, sparklinesOnLive=${liveKpiSparklineCount}`,
+      );
+    }
+
+    // Verify collapsible Tamagotchi & Games details block starts collapsed and opens cleanly
+    const tamCollapsedInitial = await page.evaluate(() => {
+      const d = document.getElementById("admin-tamagotchi-details");
+      return Boolean(d && d instanceof HTMLDetailsElement && !d.open);
+    });
+    if (!tamCollapsedInitial) {
+      throw new Error("Expected #admin-tamagotchi-details to start collapsed by default");
+    }
+    await page.click("#admin-tamagotchi-details > summary");
+    await page.waitForSelector("#admin-kpi-tamagotchi", { state: "visible", timeout: 3000 });
+    await page.click("#admin-tamagotchi-details > summary");
+    await page.waitForTimeout(80);
+
+    const adminDonatedBefore = await page.locator("#admin-kpi-donated").innerText();
+    await page.click("#btn-admin-sim-rounding");
+    await page.waitForTimeout(150);
+    const adminDonatedAfter = await page.locator("#admin-kpi-donated").innerText();
+    if (adminDonatedAfter === adminDonatedBefore) {
+      throw new Error(`Admin live rounding did not update KPI donated counter: "${adminDonatedBefore}" -> "${adminDonatedAfter}"`);
+    }
+
+    await page.click('[data-admin-mode="pilot_sim"]');
+    await page.waitForTimeout(200);
+    const pilotBannerText = await page.locator("#admin-source-banner").innerText();
+    const dailyTrendPaths = await page.locator("#admin-fund-primary-mount svg path").count();
+    const tiersRects = await page.locator("#admin-tiers-mount svg rect").count();
+    if (!/СИМУЛЯЦИЯ/i.test(pilotBannerText) || dailyTrendPaths < 2 || tiersRects < 8) {
+      throw new Error(
+        `Pilot Fund-tab charts incomplete: banner="${pilotBannerText}", trendPaths=${dailyTrendPaths}, tierRects=${tiersRects}`,
+      );
+    }
+
+    // Verify 9 presets + custom MSK date picker work on Pilot Simulation
+    for (const preset of ["1h", "24h", "7d", "1y", "1m"]) {
+      await page.click(`[data-admin-preset="${preset}"]`);
+      await page.waitForTimeout(80);
+      const hasPaths = await page.locator("#admin-fund-primary-mount svg path").count();
+      const dateVals = await page.evaluate(() => ({
+        from: document.getElementById("admin-date-from")?.value || "",
+        to: document.getElementById("admin-date-to")?.value || "",
+      }));
+      if (hasPaths < 2 || !dateVals.from || !dateVals.to) {
+        throw new Error(`Preset "${preset}" failed to render trend or sync date inputs: paths=${hasPaths}, dates=${JSON.stringify(dateVals)}`);
+      }
+    }
+    await page.fill("#admin-date-from", "2026-11-15");
+    await page.fill("#admin-date-to", "2026-12-01");
+    await page.locator("#admin-date-to").dispatchEvent("change");
+    await page.waitForTimeout(100);
+    const activePresetInCustom = await page.locator(".admin-period-btn.active").count();
+    if (activePresetInCustom !== 0) {
+      throw new Error(`Expected no active preset button when custom date range active, got ${activePresetInCustom}`);
+    }
+    await page.click('[data-admin-preset="1m"]');
+    await page.waitForTimeout(100);
+
+    // Verify clickable chain cross-filter + reset chip
+    await page.click('#admin-breakdown-mount [data-cross-chain="perekrestok"]');
+    await page.waitForTimeout(100);
+    const filteredChainVal = await page.locator("#admin-filter-chain").inputValue();
+    const filterChipVisible = await page.locator("#admin-active-filter-chip").isVisible();
+    if (filteredChainVal !== "perekrestok" || !filterChipVisible) {
+      throw new Error(`Cross-filter click did not set perekrestok or show reset chip: val="${filteredChainVal}", chip=${filterChipVisible}`);
+    }
+    await page.click("#admin-active-filter-chip");
+    await page.waitForTimeout(100);
+    await page.locator("#fund-admin-monitor").screenshot({
+      path: path.join(OUT_DIR, "e2e-fund-monitor-pilot.png"),
+    });
+
+    // Switch to Executive Summary & Analytics Tab 2 -> verify 4 boardroom charts on 1y, then expand X5 Tech methodology
+    await page.click('[data-admin-view="analyst"]');
+    await page.waitForTimeout(200);
+    const analystVisible = await page.locator("#admin-view-analyst").isVisible();
+    await page.click('[data-admin-preset="1y"]');
+    await page.waitForTimeout(200);
+    const execChartCounts = await page.evaluate(() => ({
+      cumSvg: document.querySelectorAll("#admin-exec-cumulative-mount svg").length,
+      barsRects: document.querySelectorAll("#admin-exec-bars-mount svg .admin-tip-target").length,
+      rosstatExecBars: document.querySelectorAll("#admin-exec-rosstat-mount svg .admin-tip-target").length,
+      impactExecBars: document.querySelectorAll("#admin-exec-impact-mount svg .admin-tip-target").length,
+      execKpis: document.querySelectorAll("#admin-exec-kpi-grid .admin-kpi-card").length,
+    }));
+    if (
+      !analystVisible ||
+      execChartCounts.cumSvg !== 1 ||
+      execChartCounts.barsRects !== 12 ||
+      execChartCounts.rosstatExecBars < 5 ||
+      execChartCounts.impactExecBars < 3 ||
+      execChartCounts.execKpis !== 4
+    ) {
+      throw new Error(`Executive boardroom 1y view incomplete: ${JSON.stringify(execChartCounts)}`);
+    }
+    await page.locator("#fund-admin-monitor").screenshot({
+      path: path.join(OUT_DIR, "e2e-fund-executive-1y.png"),
+    });
+    await page.locator("#admin-exec-rosstat-mount").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    await page.locator("#admin-view-analyst > .admin-viz-grid").nth(1).screenshot({
+      path: path.join(OUT_DIR, "e2e-fund-executive-1y-bottom.png"),
+    });
+
+    await page.click('[data-admin-preset="1m"]');
+    await page.waitForTimeout(150);
+    await page.click("#admin-tech-methodology summary");
+    await page.waitForSelector("#admin-spc-mount svg", { state: "visible", timeout: 5000 });
+    const rosstatDotCount = await page.locator("#admin-rosstat-comp-mount svg circle").count();
+    const spcPathCount = await page.locator("#admin-spc-mount svg path").count();
+    const cohortPathCount = await page.locator("#admin-cohort-mount svg path").count();
+    const cohortTipCount = await page.locator("#admin-cohort-mount svg .admin-tip-target").count();
+    if (!analystVisible || rosstatDotCount !== 85 || spcPathCount < 2 || cohortPathCount < 4 || cohortTipCount < 13) {
+      throw new Error(
+        `Analyst tab charts incomplete: visible=${analystVisible}, rosstatDots=${rosstatDotCount}, spcPaths=${spcPathCount}, cohortPaths=${cohortPathCount}, cohortTips=${cohortTipCount}`,
+      );
+    }
+
+    // Verify interactive CUPED slider updates sample size
+    const cupedBefore = await page.locator("#admin-cuped-result").innerText();
+    await page.locator("#cuped-rho-slider").fill("0.80");
+    await page.locator("#cuped-rho-slider").dispatchEvent("input");
+    await page.waitForTimeout(100);
+    const cupedAfter = await page.locator("#admin-cuped-result").innerText();
+    if (cupedAfter === cupedBefore || !/64/.test(cupedAfter)) {
+      throw new Error(`CUPED slider did not update variance reduction (expected 64% at rho=0.80): "${cupedBefore}" -> "${cupedAfter}"`);
+    }
+    await page.locator("#fund-admin-monitor").screenshot({
+      path: path.join(OUT_DIR, "e2e-fund-analyst-pilot.png"),
+    });
+
+    // Return to Fund view and verify 0-backend JSON import deduplication
+    await page.click('[data-admin-view="fund"]');
+    await page.waitForTimeout(120);
+    await page.click('[data-admin-mode="imported"]');
+    await page.waitForSelector("#btn-admin-load-demo-pack", { state: "visible", timeout: 5000 });
+    await page.click("#btn-admin-load-demo-pack");
+    await page.waitForTimeout(150);
+    const importStatusText = await page.locator("#admin-import-status").innerText();
+    if (!/отсеяно дублей.*1/i.test(importStatusText)) {
+      throw new Error(`Expected 1 deduplicated X5D record in coordinator JSON merge, got: "${importStatusText}"`);
+    }
+    // Verify donorsCount <= userOperationsCount on imported KPI Card 3 and interactive 0-PII trace panel
+    const importedDonorsOps = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll("#admin-kpi-grid .admin-kpi-card"));
+      const card = cards.find((c) => /Доноры и операции/i.test(c.textContent || ""));
+      const valText = card?.querySelector(".admin-kpi-val")?.textContent || "";
+      const m = valText.replace(/\u00a0|\s/g, "").match(/^(\d+)\/(\d+)$/);
+      return m ? { donors: Number(m[1]), ops: Number(m[2]), raw: valText } : { donors: -1, ops: -1, raw: valText };
+    });
+    if (
+      importedDonorsOps.ops <= 0 ||
+      importedDonorsOps.donors <= 0 ||
+      importedDonorsOps.donors > importedDonorsOps.ops
+    ) {
+      throw new Error(`Imported donorsCount > opsCount invariant failed: ${JSON.stringify(importedDonorsOps)}`);
+    }
+    await page.click('#admin-ledger-tbody tr[data-trace-hash]');
+    await page.waitForSelector("#admin-trace-panel", { state: "visible", timeout: 4000 });
+    const adminTraceText = await page.locator("#admin-trace-panel").innerText();
+    if (!/X5F-[A-Z0-9-]+/.test(adminTraceText)) {
+      throw new Error(`Admin trace panel missing X5F-* case code: "${adminTraceText}"`);
+    }
+    await page.click('[data-admin-mode="live"]');
+    await page.waitForTimeout(150);
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
-    const fundMobileOverflow = await checkMobileNoOverflow(page, "fund.html");
+    const fundMobileOverflow = await checkMobileNoOverflow(page, "fund.html (fund view)");
+    await page.click('[data-admin-view="analyst"]');
+    await page.waitForTimeout(150);
+    await checkMobileNoOverflow(page, "fund.html (analyst view)");
+    await page.click('[data-admin-view="fund"]');
+    await page.waitForTimeout(100);
 
     // Return to holiday.html (redirects to index.html) to test new interactive features + crossing 3 000 RUB auto-navigates to deeds.html
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "domcontentloaded" });
     await page.waitForURL(/index\.html/i, { timeout: 10000 });
+    await page.waitForSelector("#c-dishes-details summary", { state: "visible", timeout: 5000 });
+    await page.click("#c-dishes-details summary");
     await page.waitForSelector(".recipe-card summary", { state: "visible", timeout: 5000 });
 
     // Verify expandable recipe card, inline replacement, and persisted store checklist
@@ -1131,12 +1434,13 @@ async function main() {
       pageErrors: pageErrors.length,
       badResponses: badResponses.length,
       apiCalls: apiCalls.length,
+      externalCalls: externalCalls.length,
     };
 
     console.log("E2E_VERIFY_OK", JSON.stringify(report));
 
-    if (consoleErrors.length || pageErrors.length || badResponses.length || apiCalls.length) {
-      throw new Error(`Runtime errors detected: ${JSON.stringify({ consoleErrors, pageErrors, badResponses, apiCalls })}`);
+    if (consoleErrors.length || pageErrors.length || badResponses.length || apiCalls.length || externalCalls.length) {
+      throw new Error(`Runtime errors detected: ${JSON.stringify({ consoleErrors, pageErrors, badResponses, apiCalls, externalCalls })}`);
     }
   } finally {
     if (noWebglBrowser) await noWebglBrowser.close();

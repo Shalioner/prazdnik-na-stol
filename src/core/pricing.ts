@@ -13,6 +13,13 @@ export {
   type HouseholdDailyNorm,
   type HouseholdKey,
 } from "./nutrition";
+export {
+  buildMealPlanForBasket,
+  type MealOption,
+  type MealOptionTag,
+  type MealPlanResult,
+  type MealSlot,
+} from "./mealPlanner";
 export { matchRecipesForBasket, type MatchedRecipe } from "./recipes";
 export {
   buildCustomPriceTemplateCsv,
@@ -103,6 +110,30 @@ export function calcItemPrice(
   return { regionalPrice, discountedPrice, edlpPrice };
 }
 
+/**
+ * Возвращает карту эффективных цен всех 25 позиций с теми же условиями
+ * (коэффициент НП, скидка −5% карты X5 Добро, локальный прайс магазина),
+ * чтобы сравнение «До / После» было строго симметричным по цене.
+ */
+export function buildEffectivePriceMap(
+  region: RegionInfo,
+  settlement: SettlementType,
+  x5CharityDiscount: boolean,
+  customPrices?: Record<string, number> | null,
+): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const product of REGIONS_DATASET.products) {
+    map[product.id] = calcItemPrice(
+      product,
+      region,
+      settlement,
+      x5CharityDiscount,
+      customPrices,
+    ).discountedPrice;
+  }
+  return map;
+}
+
 export function filterProductsByDiet(
   products: ProductItem[],
   diet: DietProfile,
@@ -128,67 +159,78 @@ export function filterProductsByDiet(
 export function getPriorityOrder(diet: DietProfile): string[] {
   if (diet.household === "elderly") {
     return [
-      "chicken",
       "turkey_fillet",
+      "chicken",
       "buckwheat",
       "potato",
+      "bread",
       "milk",
       "cottage_cheese",
-      "tangerines",
       "apples",
-      "tea",
-      "zephyr_nosugar",
-      "cheese",
-      "bread",
+      "tangerines",
       "carrot",
       "eggs",
-      "sunflower_oil",
+      "cheese",
+      "tea",
+      "zephyr_nosugar",
       "sour_cream",
+      "sunflower_oil",
+      "beetroot",
+      "onion",
     ];
   }
   if (diet.household === "family_kids") {
     return [
       "chicken",
-      "baked_fish",
       "potato",
+      "buckwheat",
+      "baked_fish",
+      "bread",
+      "eggs",
+      "milk",
+      "cottage_cheese",
       "tangerines",
       "apples",
-      "juice",
-      "eggs",
-      "peas",
       "carrot",
+      "peas",
       "sour_cream",
       "sausage",
+      "cheese",
       "sweets",
       "zephyr_nosugar",
-      "milk",
-      "cheese",
-      "bread",
       "tea",
-      "cottage_cheese",
+      "juice",
       "sunflower_oil",
       "pickles",
+      "beetroot",
+      "onion",
+      "herring",
+      "turkey_fillet",
     ];
   }
   return [
     "turkey_fillet",
     "chicken",
-    "baked_fish",
     "potato",
+    "buckwheat",
+    "bread",
     "eggs",
-    "peas",
+    "baked_fish",
+    "milk",
     "carrot",
-    "sausage",
-    "sour_cream",
-    "tangerines",
     "apples",
+    "tangerines",
+    "peas",
+    "cottage_cheese",
+    "sour_cream",
     "cheese",
+    "sausage",
     "herring",
     "beetroot",
     "tea",
     "sweets",
     "zephyr_nosugar",
-    "bread",
+    "sunflower_oil",
   ];
 }
 
@@ -266,7 +308,7 @@ export function buildHolidayBasket(params: {
   }
 
   if (params.budget >= 4000 && params.diet.household === "family_kids") {
-    const boostIds = ["tangerines", "chicken", "eggs", "milk", "juice"];
+    const boostIds = ["buckwheat", "potato", "bread", "milk", "apples", "tangerines", "cottage_cheese"];
     for (const id of boostIds) {
       if (qtyOverrides[id] !== undefined) continue;
       const target = selected.find((s) => s.id === id);
@@ -399,7 +441,7 @@ export function suggestReplacements(
         basket.x5CharityDiscount,
         customPrices,
       );
-      const priceDeltaRub = priced.discountedPrice - current.discountedPrice;
+      const priceDeltaRub = priced.discountedPrice - currentTotalCost;
       return {
         id: p.id,
         name: p.name,
@@ -570,15 +612,18 @@ export function computeFundRegionalImpact(fundBudgetRub = 1_000_000): FundRegion
   };
 
   const allRegions: FundRegionalImpactRow[] = REGIONS_DATASET.regions.map((region) => {
+    const hasX5 = region.chains.length > 0;
+    // Чистые официальные цены Росстата (без демо-скидки −5%, тем более для 13 регионов без X5)
     const fullTableCostRub = REGIONS_DATASET.products.reduce((sum, p) => {
-      return sum + calcItemPrice(p, region, "city", true).discountedPrice;
+      return sum + calcItemPrice(p, region, "city", false, null).discountedPrice;
     }, 0);
     const cert5000 = buildHolidayBasket({
       regionId: region.id,
       settlement: "city",
       budget: 5000,
-      x5CharityDiscount: true,
+      x5CharityDiscount: false,
       diet: standardDiet,
+      customPrices: null,
     });
     const familiesCoveredByRealCost =
       fullTableCostRub > 0 ? Math.floor(safeFundBudget / fullTableCostRub) : 0;
@@ -588,7 +633,7 @@ export function computeFundRegionalImpact(fundBudgetRub = 1_000_000): FundRegion
       regionName: region.name,
       district: region.district,
       priceIndex: region.priceIndex,
-      hasX5: region.chains.length > 0,
+      hasX5,
       fullTableCostRub,
       familiesCoveredByRealCost,
       itemsPer5000Cert: cert5000.items.length,
@@ -609,6 +654,114 @@ export function computeFundRegionalImpact(fundBudgetRub = 1_000_000): FundRegion
     mostAffordable: sortedByCost.slice(0, 5),
     mostExpensive: sortedByCost.slice(-5).reverse(),
     allRegions: sortedByCost,
+  };
+}
+
+export interface ChecklistShareStateInput {
+  regionId: string;
+  settlement: SettlementType;
+  budget: number;
+  x5CharityDiscount: boolean;
+  diet: DietProfile;
+  excludedIds?: string[];
+  pinnedIds?: string[];
+  qtyOverrides?: Record<string, number>;
+}
+
+export interface DecodedChecklistUrlState {
+  noSugar: boolean;
+  gentleDiet: boolean;
+  noOven: boolean;
+  allergies: AllergenKey[];
+  excludedIds: string[];
+  pinnedIds: string[];
+  qtyOverrides: Record<string, number>;
+}
+
+const VALID_PRODUCT_IDS = new Set(REGIONS_DATASET.products.map((p) => p.id));
+const VALID_ALLERGEN_KEYS = new Set(Object.keys(ALLERGEN_LABELS) as AllergenKey[]);
+
+/**
+ * Кодирует полное 0-PII состояние корзины (включая диеты, аллергии, «Есть дома», замены и количества)
+ * в компактные query-параметры для QR-кода `#checklist` и кнопки «Текст для семьи».
+ */
+export function encodeChecklistUrlParams(input: ChecklistShareStateInput): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("r", input.regionId);
+  params.set("s", input.settlement);
+  params.set("b", String(Math.max(100, Math.min(500_000, Math.round(input.budget || 5000)))));
+  params.set("h", input.diet.household);
+  params.set("d", input.x5CharityDiscount ? "1" : "0");
+
+  if (input.diet.noSugar) params.set("ns", "1");
+  if (input.diet.gentleDiet) params.set("gd", "1");
+  if (input.diet.noOven) params.set("no", "1");
+
+  const allergies = [...new Set((input.diet.allergies || []).filter((a) => VALID_ALLERGEN_KEYS.has(a)))].sort();
+  if (allergies.length > 0) params.set("al", allergies.join(","));
+
+  const excluded = [...new Set((input.excludedIds || []).filter((id) => VALID_PRODUCT_IDS.has(id)))];
+  if (excluded.length > 0) params.set("ex", excluded.join(","));
+
+  const pinned = [...new Set((input.pinnedIds || []).filter((id) => VALID_PRODUCT_IDS.has(id)))];
+  if (pinned.length > 0) params.set("pn", pinned.join(","));
+
+  const qtyPairs: string[] = [];
+  for (const [id, rawQty] of Object.entries(input.qtyOverrides || {})) {
+    if (!VALID_PRODUCT_IDS.has(id)) continue;
+    const num = Number(rawQty);
+    if (!Number.isFinite(num) || num < 1) continue;
+    const clamped = Math.max(1, Math.min(20, Math.round(num)));
+    qtyPairs.push(`${id}:${clamped}`);
+  }
+  if (qtyPairs.length > 0) params.set("q", qtyPairs.join(","));
+
+  return params;
+}
+
+/**
+ * Декодирует и валидирует диеты, аллергии и правки корзины из query-параметров `#checklist`.
+ */
+export function decodeChecklistUrlParams(params: URLSearchParams): DecodedChecklistUrlState {
+  const noSugar = params.get("ns") === "1";
+  const gentleDiet = params.get("gd") === "1";
+  const noOven = params.get("no") === "1";
+
+  const parseIdList = <T extends string>(raw: string | null, allowSet: Set<T>): T[] => {
+    if (!raw) return [];
+    const seen = new Set<T>();
+    for (const part of raw.split(",")) {
+      const clean = part.trim() as T;
+      if (clean && allowSet.has(clean)) seen.add(clean);
+    }
+    return [...seen];
+  };
+
+  const allergies = parseIdList(params.get("al"), VALID_ALLERGEN_KEYS);
+  const excludedIds = parseIdList(params.get("ex"), VALID_PRODUCT_IDS);
+  const pinnedIds = parseIdList(params.get("pn"), VALID_PRODUCT_IDS);
+
+  const qtyOverrides: Record<string, number> = {};
+  const rawQty = params.get("q");
+  if (rawQty) {
+    for (const pair of rawQty.split(",")) {
+      const [idRaw, qtyRaw] = pair.split(":");
+      const id = (idRaw || "").trim();
+      const qtyNum = Number(qtyRaw);
+      if (VALID_PRODUCT_IDS.has(id) && Number.isFinite(qtyNum) && qtyNum >= 1) {
+        qtyOverrides[id] = Math.max(1, Math.min(20, Math.round(qtyNum)));
+      }
+    }
+  }
+
+  return {
+    noSugar,
+    gentleDiet,
+    noOven,
+    allergies,
+    excludedIds,
+    pinnedIds,
+    qtyOverrides,
   };
 }
 

@@ -96,10 +96,10 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
       `
       : `
         <div class="cl-form" data-cl-form>
-          <div class="cl-field-lbl">Синтетический демо-идентификатор (без ввода реальных ПДн)</div>
+          <div class="cl-field-lbl">ДЕМО · 0-PII — синтетический идентификатор (без ввода реальных ПДн)</div>
           <div class="cl-input-row" style="flex-wrap:wrap;">
-            <button type="button" class="btn-primary" data-cl-preset="79000000012">Тестовый телефон (…12)</button>
-            <button type="button" class="btn-secondary" data-cl-preset="4276000000000048">Тестовая карта (**** **48)</button>
+            <button type="button" class="btn-primary" data-cl-preset="75555555555">Тестовый телефон (…55 · ДЕМО)</button>
+            <button type="button" class="btn-secondary" data-cl-preset="5555000000005555">Тестовая карта (5555 **** 5555 · ДЕМО)</button>
           </div>
           <div class="x5-sub">Ввод реальных телефонов и карт отключён на статическом демо-домене (152-ФЗ и антифишинг). В продакшене привязка выполняется только через официальный <b>X5 ID OAuth</b> и серверную HMAC-токенизацию.</div>
         </div>
@@ -182,7 +182,7 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
 
     container.querySelectorAll<HTMLButtonElement>("[data-cl-preset]").forEach((btn) => {
       btn.onclick = async () => {
-        const preset = btn.dataset.clPreset || "79000000012";
+        const preset = btn.dataset.clPreset || "75555555555";
         btn.disabled = true;
         try {
           const rec = await linkCardDemo(selectedPartnerId, preset);

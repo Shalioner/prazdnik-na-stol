@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createInitialRootState, dispatchX5Action, formatMskDateTime } from "../src/core/engine";
+import { buildImpactTrail } from "../src/core/impactTrail";
 import {
   buildHolidayApiResponse,
   buildHolidayBasket,
@@ -716,11 +717,12 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(badPromo.status).toBe(400);
     expect(badPromo.state.x5.claimedPromos).toEqual(s0.x5.claimedPromos);
 
-    // operationId: invalid ignored, valid stored
+    // operationId: invalid rejected with 400 (no silent idempotency bypass), valid stored
     const badOpRes = dispatchX5Action(s0, "POST", "/x5/wash", {
       operationId: "+7 912 345-67-89 ivan@mail.ru",
     });
-    expect(badOpRes.status).toBe(200);
+    expect(badOpRes.status).toBe(400);
+    expect(badOpRes.state).toEqual(s0);
     expect(badOpRes.state.processedOpIds).not.toContain("+7 912 345-67-89 ivan@mail.ru");
 
     const goodOpRes = dispatchX5Action(s0, "POST", "/x5/wash", {
@@ -734,38 +736,39 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     const pii = "+7 912 345-67-89 ivan@mail.ru";
     const poolId = createInitialRootState().x5.family.pools[0]?.id || "pool_1";
     const cases: Array<[string, Record<string, unknown>]> = [
-      ["/x5/mascot", { gender: pii, operationId: pii }],
-      ["/x5/wardrobe/buy", { category: pii, itemId: pii, operationId: pii }],
-      ["/x5/wardrobe/equip", { category: pii, itemId: pii, operationId: pii }],
-      ["/x5/decor/buy", { slot: pii, itemId: pii, operationId: pii }],
-      ["/x5/decor/equip", { slot: pii, itemId: pii, operationId: pii }],
-      ["/x5/decor/color", { slot: pii, modelId: pii, colorId: pii, operationId: pii }],
-      ["/x5/apartment/buy", { apartmentId: pii, operationId: pii }],
-      ["/x5/apartment/switch", { apartmentId: pii, operationId: pii }],
-      ["/x5/region", { homeRegionId: pii, supportedRegionId: pii, supportNote: `Заметка ${pii}`, operationId: pii }],
-      ["/x5/family/add", { name: `Имя ${pii}`, relation: `Брат ${pii}`, cityId: pii, operationId: pii }],
-      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: 1000, note: `Подарок ${pii}`, operationId: pii }],
-      ["/x5/family/pool/create", { targetMemberId: pii, targetName: `Цель ${pii}`, slot: "tv", itemId: "tv_modern", operationId: pii }],
-      ["/x5/family/pool/contribute", { poolId, amount: 50, contributorName: `Гость ${pii}`, operationId: pii }],
-      ["/x5/event-donate", { amountRub: 50, chain: "5ka", source: `Чек ${pii}`, operationId: pii }],
-      ["/x5/event-complete", { eventId: pii, operationId: pii }],
-      ["/x5/city/project/propose", { cityId: "c_kzn", title: `Проект ${pii}`, summary: `Описание ${pii}`, category: pii, author: `Автор ${pii}`, operationId: pii }],
-      ["/x5/city/project/vote", { cityId: pii, projectId: pii, league: pii, operationId: pii }],
-      ["/x5/roulette/spin", { league: pii, candidateIds: [pii], operationId: pii }],
+      ["/x5/mascot", { gender: pii }],
+      ["/x5/wardrobe/buy", { category: pii, itemId: pii }],
+      ["/x5/wardrobe/equip", { category: pii, itemId: pii }],
+      ["/x5/decor/buy", { slot: pii, itemId: pii }],
+      ["/x5/decor/equip", { slot: pii, itemId: pii }],
+      ["/x5/decor/color", { slot: pii, modelId: pii, colorId: pii }],
+      ["/x5/apartment/buy", { apartmentId: pii }],
+      ["/x5/apartment/switch", { apartmentId: pii }],
+      ["/x5/region", { homeRegionId: pii, supportedRegionId: pii, supportNote: `Заметка ${pii}` }],
+      ["/x5/family/add", { name: `Имя ${pii}`, relation: `Брат ${pii}`, cityId: pii }],
+      ["/x5/family/gift-food", { memberId: "fam_mom", amountRub: 1000, note: `Подарок ${pii}` }],
+      ["/x5/family/pool/create", { targetMemberId: pii, targetName: `Цель ${pii}`, slot: "tv", itemId: "tv_modern" }],
+      ["/x5/family/pool/contribute", { poolId, amount: 50, contributorName: `Гость ${pii}` }],
+      ["/x5/event-donate", { amountRub: 50, chain: "5ka", source: `Чек ${pii}` }],
+      ["/x5/event-complete", { eventId: pii }],
+      ["/x5/city/project/propose", { cityId: "c_kzn", title: `Проект ${pii}`, summary: `Описание ${pii}`, category: pii, author: `Автор ${pii}` }],
+      ["/x5/city/project/vote", { cityId: pii, projectId: pii, league: pii }],
+      ["/x5/roulette/spin", { league: pii, candidateIds: [pii] }],
+      ["/x5/wash", {}],
+      ["/x5/cook", { recipeId: pii, title: `Блюдо ${pii}`, outcome: "ideal" }],
+      ["/x5/cook", { recipeId: "olivier", title: `Оливье ${pii}`, outcome: "ideal" }],
+      ["/x5/receipt", { items: [{ id: `id_${pii}`, name: `Товар ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}`, qty: 1 }] }],
+      ["/x5/profile", { username: `Ник ${pii}`, birthday: pii, selectedCampaignIds: [pii] }],
+      ["/x5/visit", { section: pii }],
+      ["/x5/achievements/claim", { id: pii }],
+      ["/x5/charity/brand-purchase", { brandId: pii, amountRub: 100 }],
+      ["/x5/brand/claim", { brandId: pii }],
+      ["/x5/charity/suspend", { chain: "5ka", amountRub: 100, productName: `Продукт ${pii}`, remainderCampaignId: pii }],
+      ["/x5/challenges/complete", { taskId: pii, deckId: pii }],
+      ["/x5/promo/claim", { promoId: pii }],
+      ["/x5/leaderboard/reset", {}],
+      ["/x5/game-finish", { gameId: pii, score: 150, won: true, pantryDrop: { id: `drop ${pii}`, name: `Приз ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}` } }],
       ["/x5/wash", { operationId: pii }],
-      ["/x5/cook", { recipeId: pii, title: `Блюдо ${pii}`, outcome: "ideal", operationId: pii }],
-      ["/x5/cook", { recipeId: "olivier", title: `Оливье ${pii}`, outcome: "ideal", operationId: pii }],
-      ["/x5/receipt", { items: [{ id: `id_${pii}`, name: `Товар ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}`, qty: 1 }], operationId: pii }],
-      ["/x5/profile", { username: `Ник ${pii}`, birthday: pii, selectedCampaignIds: [pii], operationId: pii }],
-      ["/x5/visit", { section: pii, operationId: pii }],
-      ["/x5/achievements/claim", { id: pii, operationId: pii }],
-      ["/x5/charity/brand-purchase", { brandId: pii, amountRub: 100, operationId: pii }],
-      ["/x5/brand/claim", { brandId: pii, operationId: pii }],
-      ["/x5/charity/suspend", { chain: "5ka", amountRub: 100, productName: `Продукт ${pii}`, remainderCampaignId: pii, operationId: pii }],
-      ["/x5/challenges/complete", { taskId: pii, deckId: pii, operationId: pii }],
-      ["/x5/promo/claim", { promoId: pii, operationId: pii }],
-      ["/x5/leaderboard/reset", { operationId: pii }],
-      ["/x5/game-finish", { gameId: pii, score: 150, won: true, pantryDrop: { id: `drop ${pii}`, name: `Приз ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}` }, operationId: pii }],
     ];
 
     const fixedNow = Date.UTC(2026, 11, 6, 10, 0, 0);
@@ -1130,5 +1133,35 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(basketRes.status).toBe(200);
     expect(basketRes.payload.success).toBe(true);
     expect(basketRes.state).toBe(s0);
+  });
+
+  it("Трек помощи (buildImpactTrail + simulate-step) соблюдает 0-PII и не сохраняет вычисляемые товары/цены в X5State", () => {
+    let st = createInitialRootState(1_765_000_000_000);
+    const donated = dispatchX5Action(st, "POST", "/x5/event-donate", {
+      amountRub: 1200,
+      chain: "5ka",
+      regionId: "sa",
+      dietHousehold: "family_kids",
+      operationId: "sec_impact_trail_1",
+    });
+    expect(donated.status).toBe(200);
+    st = donated.state;
+    const hash = donated.payload.data.receiptHash as string;
+
+    const entry = st.x5.charityLedger.find((e) => e.receiptHash === hash)!;
+    const trail = buildImpactTrail(entry);
+    const trailStr = JSON.stringify(trail);
+    expect(trailStr).not.toMatch(/\+7\s*\d{3}|@\w+\.|ул\.|д\.\s*\d+|кв\.\s*\d+|Иванов|Петров|Сидоров/i);
+    expect(trail.restrictionsNote).toMatch(/алкогол|табак/i);
+
+    const stepped = dispatchX5Action(st, "POST", "/x5/charity/impact/simulate-step", {
+      receiptHash: hash,
+      targetStatus: "issued",
+    });
+    expect(stepped.status).toBe(200);
+    const stateJson = JSON.stringify(stepped.state);
+    expect(stateJson).not.toContain("X5F-");
+    expect(stateJson).not.toContain("unitPriceRub");
+    expect(stepped.state.x5.impactStatusOverrides).toEqual({ [hash]: "issued" });
   });
 });

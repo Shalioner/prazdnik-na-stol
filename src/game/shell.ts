@@ -109,7 +109,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   // Defer sibling route prefetch until idle after load so initial page load is never contended
   const schedulePrefetch = () => {
     const run = () => {
-      for (const href of ["./index.html", "./room.html", "./games.html", "./learn.html", "./fund.html"]) {
+      for (const href of ["./index.html", "./room.html", "./bathroom.html", "./games.html", "./learn.html", "./fund.html"]) {
         if (!document.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
           const l = document.createElement("link");
           l.rel = "prefetch";
@@ -170,26 +170,32 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     headerEl.className = "game-top";
     document.body.prepend(headerEl);
   }
+  const isUtilityPage = activePage === "holiday" || activePage === "fund";
+  const gameOnlyStyle = isUtilityPage ? ' style="display:none;"' : "";
+  const utilityRegionHtml = isUtilityPage
+    ? `<span class="hud-ghost" id="x5-hud-context-region" title="Активный регион расчёта">${activePage === "fund" ? "БФ «Выручаем» · 85 регионов" : "г. Москва"}</span>`
+    : "";
   headerEl.innerHTML = `
     <div class="game-top-group">
       <a class="hud-ghost" href="./index.html" title="X5 · Выручаем — Праздник на стол">
         <span class="x5-mark">X5</span>
       </a>
-      <button type="button" class="hud-ghost" id="x5-btn-profile" title="Профиль, персонаж и регион">
+      ${utilityRegionHtml}
+      <button type="button" class="hud-ghost" id="x5-btn-profile" title="Профиль, персонаж и регион"${gameOnlyStyle}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
         <span id="x5-hud-mascot">Пятёрик</span>
       </button>
-      <div class="hud-ghost" title="Баллы X5 Клуба">
+      <div class="hud-ghost" title="Баллы X5 Клуба"${gameOnlyStyle}>
         <span class="hud-coin">★</span>
         <span id="x5-hud-points">2400</span>
       </div>
-      <button type="button" class="hud-ghost region-pill" id="x5-btn-region" title="Регион поддержки и городские команды">
+      <button type="button" class="hud-ghost region-pill" id="x5-btn-region" title="Регион поддержки и городские команды"${gameOnlyStyle}>
         <span class="region-dot"></span>
         <span id="x5-hud-region">За Казань</span>
       </button>
     </div>
     <div class="game-top-group">
-      <button type="button" class="hud-ghost" id="x5-btn-family" title="Семья, подарки на продукты и общий сбор на декор">
+      <button type="button" class="hud-ghost" id="x5-btn-family" title="Семья, подарки на продукты и общий сбор на декор"${gameOnlyStyle}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span>Семья</span>
         <span class="hud-badge" id="x5-family-badge" style="display:none">1</span>
@@ -1157,6 +1163,11 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   if (params.get("modal") === "family") openFamily();
   if (params.get("modal") === "card") openCardLinkModal();
 
+  const setContextRegionLabel = (label: string) => {
+    const ctxEl = document.getElementById("x5-hud-context-region");
+    if (ctxEl && label.trim()) ctxEl.textContent = label.trim();
+  };
+
   return {
     getState: () => state,
     refreshState,
@@ -1166,6 +1177,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     openFamily,
     openCardLinkModal,
     renderTopHud,
+    setContextRegionLabel,
     navigateSeamless,
     maybeTriggerAutoMilestone,
   };

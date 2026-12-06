@@ -5,8 +5,10 @@ import {
   NUTRITION_TABLE_SOURCE,
   PRODUCT_NUTRITION_BY_ID,
   REGIONS_DATASET,
+  buildEffectivePriceMap,
   buildHolidayBasket,
   calculateBasketNutrition,
+  compareAgainstCarbHeavyBaseline,
 } from "../src/core/pricing";
 
 describe("Расчёт дней и КБЖУ по МР 2.3.1.0253-21", () => {
@@ -129,5 +131,96 @@ describe("Расчёт дней и КБЖУ по МР 2.3.1.0253-21", () => {
     const nut50k = calculateBasketNutrition(b50k.items, "family_kids", b50k.basketCount);
     expect(b50k.basketCount).toBeGreaterThan(5);
     expect(nut50k.totalCertificateDaysByEnergy).toBeGreaterThan(nut5k.daysByEnergy * 5);
+  });
+
+  it("учитывает реалистичную порцию подсолнечного масла в 4–5-дневном рационе и честно показывает остаток бутылки", () => {
+    const basket = buildHolidayBasket({
+      regionId: "mo",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+      customPrices: null,
+    });
+    const nut = calculateBasketNutrition(basket.items, "family_kids", basket.basketCount);
+    expect(nut.oilTotalGrams).toBe(920);
+    expect(nut.oilConsumedGrams).toBeGreaterThan(100);
+    expect(nut.oilConsumedGrams).toBeLessThan(350);
+    expect(nut.oilReserveGrams).toBe(920 - nut.oilConsumedGrams);
+    expect(nut.oilReserveDays).toBeGreaterThan(10);
+    expect(nut.pantryReserveNote).toContain("Масло подсолнечное");
+
+    // Краевой случай: если в корзине ТОЛЬКО масло, возвращаем его полную калорийность без занижения
+    const onlyOil = calculateBasketNutrition([{ id: "sunflower_oil", qty: 1 }], "couple", 1);
+    expect(onlyOil.totalKcal).toBe(Math.round(920 * 8.99));
+    expect(onlyOil.oilReserveGrams).toBe(0);
+
+    // Во всех 7 базовых сценариях доля жиров не превышает 38% и корзина сбалансирована
+    for (const [r, s, h, b] of [
+      ["mow", "megapolis", "family_kids", 5000],
+      ["mo", "city", "family_kids", 5000],
+      ["kda", "village", "family_kids", 5000],
+      ["sa", "city", "family_kids", 5000],
+      ["mow", "megapolis", "elderly", 3500],
+      ["mow", "megapolis", "couple", 3000],
+      ["mow", "megapolis", "family_kids", 1000],
+    ] as const) {
+      const bk = buildHolidayBasket({
+        regionId: r,
+        settlement: s,
+        budget: b,
+        x5CharityDiscount: true,
+        diet: { household: h, gentleDiet: false, noSugar: false, noOven: false },
+        customPrices: null,
+      });
+      const res = calculateBasketNutrition(bk.items, h, bk.basketCount);
+      expect(res.energySharePct.fat, `${r}/${s}/${h}/${b} fat%`).toBeLessThanOrEqual(38);
+      expect(res.balanceLabel, `${r}/${s}/${h}/${b} label`).toContain("Сбалансированный набор");
+    }
+  });
+
+  it("синхронизирует актуальные значения курицы и творога 5% между PRODUCT_NUTRITION_BY_ID и regions.json", () => {
+    expect(PRODUCT_NUTRITION_BY_ID.chicken.kcalPer100g).toBe(190);
+    expect(PRODUCT_NUTRITION_BY_ID.chicken.edibleGrams).toBe(1040);
+    expect(PRODUCT_NUTRITION_BY_ID.chicken.proteinPer100g).toBe(16.0);
+    expect(PRODUCT_NUTRITION_BY_ID.chicken.fatPer100g).toBe(14.0);
+    expect(PRODUCT_NUTRITION_BY_ID.chicken.carbsPer100g).toBe(0.0);
+
+    expect(PRODUCT_NUTRITION_BY_ID.cottage_cheese.kcalPer100g).toBe(121);
+    expect(PRODUCT_NUTRITION_BY_ID.cottage_cheese.proteinPer100g).toBe(16.0);
+
+    for (const product of REGIONS_DATASET.products) {
+      const ref = PRODUCT_NUTRITION_BY_ID[product.id];
+      expect(ref, `missing PRODUCT_NUTRITION_BY_ID for ${product.id}`).toBeDefined();
+      expect(product.nutrition?.edibleGrams, `${product.id}.edibleGrams`).toBe(ref.edibleGrams);
+      expect(product.nutrition?.kcalPer100g, `${product.id}.kcalPer100g`).toBe(ref.kcalPer100g);
+      expect(product.nutrition?.proteinPer100g, `${product.id}.proteinPer100g`).toBe(ref.proteinPer100g);
+      expect(product.nutrition?.fatPer100g, `${product.id}.fatPer100g`).toBe(ref.fatPer100g);
+      expect(product.nutrition?.carbsPer100g, `${product.id}.carbsPer100g`).toBe(ref.carbsPer100g);
+    }
+  });
+
+  it("симметрично рассчитывает контрольный пример Якутии на 5 000 ₽ для заявки", () => {
+    const basket = buildHolidayBasket({
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+      customPrices: null,
+    });
+    const effPrices = buildEffectivePriceMap(basket.region, "city", false, null);
+    const ba = compareAgainstCarbHeavyBaseline(
+      basket.items,
+      "family_kids",
+      basket.singleBasketFinal || 5000,
+      effPrices,
+    );
+    expect(ba.balancedAnimalProteinG).toBe(593);
+    expect(ba.balancedAnimalProteinSharePct).toBe(70);
+    expect(ba.balancedProteinSharePct).toBe(20);
+    expect(ba.baselineProteinSharePct).toBe(13);
+    expect(ba.balancedProduceAndDairyCount).toBe(9);
+    expect(ba.baselineProduceAndDairyCount).toBe(1);
   });
 });

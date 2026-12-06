@@ -5,7 +5,7 @@
 ## Программные библиотеки (Open Source)
 
 - **Three.js** — лицензия MIT. Используется для 3D-рендеринга сцены в браузере.
-- **Google Draco** (`public/draco/draco_decoder.js`, `draco_decoder.wasm`, `draco_wasm_wrapper.js`) — лицензия Apache-2.0. Локальный декодер геометрии glTF/GLB без обращения к внешним CDN.
+- **meshoptimizer** (`meshopt_decoder.module.js`, поставляется в составе Three.js) — лицензия MIT. Локальный WASM-декодер геометрии и анимаций glTF/GLB (`EXT_meshopt_compression`) без обращения к внешним CDN.
 - **Vite** — лицензия MIT. Сборщик статического веб-приложения.
 - **Vitest** — лицензия MIT. Фреймворк модульного тестирования.
 - **Playwright** — лицензия Apache-2.0 (`devDependencies`). Автоматизированная сквозная проверка (E2E) статической сборки.

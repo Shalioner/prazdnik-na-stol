@@ -331,7 +331,7 @@ function renderCityLeaderboard() {
         </div>
         <div style="text-align:right;">
           <div class="lb-score">${c.fairnessPoints.toLocaleString("ru-RU")}</div>
-          <div class="lb-sub">Шанс: <b>${c.winProbabilityPct}%</b></div>
+          <div class="lb-sub">Доля гранта: <b>${c.winProbabilityPct}%</b></div>
         </div>
       </div>
       <div class="x5-sub">Топ-проект: <b>${escapeHtml(c.proposedProject)}</b></div>
@@ -393,7 +393,7 @@ function renderCityLeaderboard() {
   if (!isSpinning && cityLeaderboard.lastRouletteWinner) {
     const w = cityLeaderboard.lastRouletteWinner;
     byId("roulette-result").innerHTML = `
-      Грант добра: <b>${escapeHtml(w.name)}</b> (вес ${w.winProbabilityPct}% · ${escapeHtml(w.spunAt)})<br/>
+      Лидер квоты гранта: <b>${escapeHtml(w.name)}</b> (доля по честным очкам: ${w.winProbabilityPct}% · остальные города получают доли пропорционально вкладу · ${escapeHtml(w.spunAt)})<br/>
       Проект: <b>${escapeHtml(w.proposedProject)}</b><br/>
       <button type="button" class="btn-secondary" id="btn-inspect-winner-proj" style="margin-top:6px;">Смотреть проекты и сводки</button>
     `;
@@ -490,7 +490,7 @@ byId("btn-spin-roulette").onclick = async () => {
       pointerDeg,
       targetAngleDeg: res?.data?.targetAngleDeg ?? targetDeg,
     };
-    say(`🎉 Грант добра направлен в город ${winner.name}! Смотри проекты и еженедельные сводки`);
+    say(`🎉 Лидер распределения квоты: ${winner.name} (доля ${winner.winProbabilityPct}%). Все города лиги получают доли пропорционально очкам`);
   }, 3450);
 };
 

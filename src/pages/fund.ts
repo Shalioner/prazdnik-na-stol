@@ -1,6 +1,34 @@
+import {
+  attachChartTooltipDelegation,
+  renderAbForestPlotSvg,
+  renderCumulativeGrowthSvg,
+  renderDailyTrendSvg,
+  renderDonationTiersChartSvg,
+  renderExecutiveImpactBarsSvg,
+  renderExecutiveRosstatBarsSvg,
+  renderPeriodBarsChartSvg,
+  renderRetentionCurveSvg,
+  renderRosstatRangeComparisonSvg,
+  renderSpcControlChartSvg,
+  renderUnitConsistentFunnelSvg,
+} from "../components/analyticsCharts";
+import { renderImpactStatusBadge, renderImpactTrailCard } from "../components/impactTrailView";
 import { mountCardLinkWidget } from "../components/cardLinkWidget";
 import { startInteractiveTour } from "../components/tour";
+import {
+  buildDemoCoordinatorPack,
+  buildOrganizerReportCsv,
+  buildOrganizerReportJson,
+  buildPilotSimulationAnalytics,
+  DONATION_CHANNEL_LABELS,
+  GAME_LABELS,
+  inferChannelFromSource,
+  mergeCoordinatorReports,
+  type CoordinatorJsonInput,
+} from "../core/analytics";
+import { computeCupedMde } from "../core/analyticsStats";
 import { CAMPAIGNS, CHAIN_LABELS } from "../core/catalogs";
+import { buildImpactSummary, buildImpactTrail, resolveEffectiveImpactStatus } from "../core/impactTrail";
 import {
   buildCustomPriceTemplateCsv,
   buildDemoStorePriceCsv,
@@ -12,9 +40,24 @@ import {
   REGIONS_DATASET,
   saveCustomPriceOverride,
 } from "../core/pricing";
+import { escapeHtml } from "../core/sanitize";
 import { playSfx } from "../core/sound";
+import { bucketUnitLabel, formatMskDateInput, resolveAdminDateRange } from "../core/timeWindow";
+import { apiClient } from "../core/transport";
+import type {
+  AdminAnalyticsSnapshot,
+  AdminDataMode,
+  AdminDateRange,
+  AdminRangePreset,
+  AdminViewTab,
+  DonationChannelKey,
+  ImpactStatus,
+  ImpactTrailRecord,
+  QrAuditEventType,
+} from "../core/types";
 import { DEMO_CONDITIONS_DISCLAIMER, PARTNERS_CONFIG } from "../data/partners";
-import { initX5Shell } from "../game/shell";
+import { initX5Shell, attachSlidingPill } from "../game/shell";
+import { loadLearnProgress } from "../learn/engine";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -48,6 +91,7 @@ function renderFundRegionComparisons() {
       budget: 5000,
       x5CharityDiscount: true,
       diet: defaultDiet,
+      customPrices: null,
     });
     const valEl = document.getElementById(`fund-cmp-${c.key}`);
     const edlpEl = document.getElementById(`fund-cmp-${c.key}-edlp`);
@@ -66,19 +110,28 @@ let activeFundBudget = 1_000_000;
 function renderFundImpact(budgetRub: number) {
   activeFundBudget = budgetRub;
   const summary = computeFundRegionalImpact(budgetRub);
+  const activeCsv = loadCustomPriceOverride();
   const medianNote = document.getElementById("fund-impact-median-note");
+  const fixedCertsCount = Math.floor(budgetRub / 5000);
   if (medianNote) {
-    medianNote.textContent = `Медиана полной корзины (25 поз., −5%) по 85 субъектам РФ: ${summary.medianTableCostRub.toLocaleString("ru-RU")} ₽ → ~${summary.familiesAtMedian} семей на ${budgetRub.toLocaleString("ru-RU")} ₽ (${summary.dataPeriod})`;
+    const csvSuffix = activeCsv
+      ? ` · Прайс «${activeCsv.fileName}» применён только в конструкторе`
+      : "";
+    medianNote.textContent = `На ${budgetRub.toLocaleString("ru-RU")} ₽ при номинале 5 000 ₽ — ${fixedCertsCount.toLocaleString("ru-RU")} сертификатов. Медиана полного стола (25 поз., чистый Росстат без скидок) по 85 субъектам: ${summary.medianTableCostRub.toLocaleString("ru-RU")} ₽ (~${summary.familiesAtMedian} полных столов · ${summary.dataPeriod})${csvSuffix}`;
   }
   const renderRows = (rows: typeof summary.mostAffordable) =>
     rows
-      .map(
-        (r) =>
-          `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed rgba(0,0,0,0.08);">
-            <span><b>${r.regionName}</b> <span class="x5-sub">(${r.fullTableCostRub.toLocaleString("ru-RU")} ₽ · ${r.hasX5 ? "X5" : "без X5"})</span></span>
-            <b style="white-space:nowrap;">${r.familiesCoveredByRealCost} семей</b>
-          </div>`,
-      )
+      .map((r) => {
+        const topUpRub = Math.max(0, r.fullTableCostRub - 5000);
+        const topUpBadge =
+          topUpRub > 0
+            ? `<span style="color:#b45309;font-weight:700;">+${topUpRub.toLocaleString("ru-RU")}&nbsp;₽ к 5 000 ₽</span>`
+            : `<span style="color:#15803d;font-weight:700;">5 000 ₽ хватает полностью</span>`;
+        return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px dashed rgba(0,0,0,0.08);">
+            <span><b>${escapeHtml(r.regionName)}</b> <span class="x5-sub">(${r.fullTableCostRub.toLocaleString("ru-RU")}&nbsp;₽ · ${r.hasX5 ? "X5" : "без X5"} · ${topUpBadge})</span></span>
+            <b style="white-space:nowrap;">${r.familiesCoveredByRealCost} полн. столов</b>
+          </div>`;
+      })
       .join("");
   const affEl = document.getElementById("fund-impact-affordable");
   const expEl = document.getElementById("fund-impact-expensive");
@@ -113,13 +166,14 @@ document.getElementById("btn-export-fund-impact-csv")?.addEventListener("click",
 });
 
 // Section 5c: Client-side CSV price override (0 backend, instant 1-click demo + file upload)
+let adminMonitorReady = false;
 function refreshCustomCsvStatus() {
   const active = loadCustomPriceOverride();
   const statusEl = document.getElementById("fund-csv-status");
   const resetBtn = document.getElementById("btn-reset-custom-csv") as HTMLButtonElement | null;
   if (active) {
     if (statusEl) {
-      statusEl.textContent = `Активен загруженный прайс «${active.fileName}» (${active.matchedCount} товаров, ${active.uploadedAt}). Все расчёты на сайте пересчитаны локально.`;
+      statusEl.textContent = `Активен локальный прайс «${active.fileName}» (${active.matchedCount} товаров, ${active.uploadedAt}) для конструктора корзины. Расчёт 85 субъектов Росстата (разделы 0 и 5b) изолирован и не искажается.`;
     }
     if (resetBtn) resetBtn.style.display = "inline-flex";
   } else {
@@ -130,6 +184,9 @@ function refreshCustomCsvStatus() {
   }
   renderFundRegionComparisons();
   renderFundImpact(activeFundBudget);
+  if (adminMonitorReady) {
+    void renderAdminMonitor();
+  }
 }
 refreshCustomCsvStatus();
 
@@ -181,9 +238,9 @@ if (new URLSearchParams(window.location.search).get("tour") === "5") {
   startInteractiveTour(
     [
       {
-        title: "Кабинет БФ «Выручаем» и план на 180 дней",
-        body: "Здесь собраны реальные цены Росстата (октябрь 2026) по 85 регионам, расчёт охвата семей на 1 млн ₽ с CSV-выгрузкой, честная таблица «реально vs демо», iframe-вставка (?embed=1) и OpenAPI с OAuth2.",
-        selector: "#fund-impact-section",
+        title: "Пульт организатора БФ «Выручаем» × X5 Tech",
+        body: "Живая 0-PII телеметрия тамагочи, мини-игр, обучения, пожертвований и закрытых семей (по Росстату), антифрод-монитор QR, модель 4-недельного пилота, 0-backend импорт JSON координаторов, план на 180 дней и OpenAPI.",
+        selector: "#fund-admin-monitor",
         actionLabel: "К конструктору →",
         actionHref: "./index.html",
       },
@@ -240,11 +297,1214 @@ const shell = await initX5Shell({
   activePage: "fund",
 });
 
+// --- Section 0: Organizer Two-Tab Monitoring Dashboard (Fund View vs Analyst Methodology) ---
+let adminMode: AdminDataMode = "live";
+let adminViewTab: AdminViewTab = "fund";
+let activeRange: AdminDateRange = { preset: "1m" };
+let importedFiles: CoordinatorJsonInput[] | null = null;
+let importedSnapshot: AdminAnalyticsSnapshot | null = null;
+let currentAdminSnapshot: AdminAnalyticsSnapshot | null = null;
+let selectedAdminImpactHash: string | null = null;
+let liveImpactOverrides: Record<string, ImpactStatus> = {};
+
+attachSlidingPill(document.querySelector<HTMLElement>(".admin-view-tabs"), "button", "active");
+attachSlidingPill(document.querySelector<HTMLElement>(".admin-mode-bar"), "button", "active");
+
+const CHAIN_COLORS: Record<string, string> = {
+  "5ka": "#3fa535",
+  perekrestok: "#166534",
+  chizhik: "#eab308",
+};
+
+const QR_EVENT_BADGES: Record<QrAuditEventType, { label: string; cls: string }> = {
+  issued: { label: "Выпущен", cls: "" },
+  redeemed: { label: "Погашен (200)", cls: "" },
+  revoked: { label: "Отозван", cls: "warn" },
+  blocked_410: { label: "Блок (410 Gone)", cls: "danger" },
+};
+
+function downloadTextFile(content: string, fileName: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function mergeLearnIntoLiveSnapshot(snap: AdminAnalyticsSnapshot): AdminAnalyticsSnapshot {
+  const lp = loadLearnProgress();
+  const learnStepsCompleted = lp.completedStepIds.length;
+  const learnModulesCompleted = lp.completedModuleIds.length;
+  const shelfInspectorPlays = lp.shelfGamePlays;
+  const shelfInspectorBestScore = lp.shelfGameBestScore;
+
+  const nextPlaysByGame: Record<string, number> = {
+    ...snap.gamesAndLearn.playsByGame,
+    shelf_inspector: Math.max(snap.gamesAndLearn.playsByGame.shelf_inspector || 0, shelfInspectorPlays),
+  };
+
+  const next: AdminAnalyticsSnapshot = {
+    ...snap,
+    gamesAndLearn: {
+      ...snap.gamesAndLearn,
+      playsByGame: nextPlaysByGame,
+      learnStepsCompleted,
+      learnModulesCompleted,
+      shelfInspectorPlays,
+      shelfInspectorBestScore,
+    },
+  };
+
+  if (snap.mode === "live") {
+    const tamTouches = snap.tamagotchi.totalTouches;
+    const stageConstructor =
+      next.gamesAndLearn.basketsBuilt > 0 ||
+      next.gamesAndLearn.checklistToggles > 0 ||
+      next.gamesAndLearn.memosPrinted > 0
+        ? 1
+        : 0;
+    const stageEngagement =
+      tamTouches > 0 || next.gamesAndLearn.miniGamesPlayed > 0 || learnStepsCompleted > 0 ? 1 : 0;
+    const stageDonation = snap.userOperationsCount > 0 ? 1 : 0;
+    const stageAntifraud =
+      snap.antifraud.qrIssued > 0 || snap.antifraud.qrRedeemed > 0 || next.gamesAndLearn.memosPrinted > 0
+        ? 1
+        : 0;
+    next.funnel = [
+      {
+        id: "session_active",
+        label: "1. Сессия открыта (0-PII)",
+        count: 1,
+        pctOfTop: 100,
+        sublabel: "Активный браузер в локальном контуре",
+      },
+      {
+        id: "stage_constructor",
+        label: "2. Расчёт корзины / чек-лист (Росстат)",
+        count: stageConstructor,
+        pctOfTop: stageConstructor * 100,
+        sublabel: `Корзин: ${next.gamesAndLearn.basketsBuilt} · Чек-лист: ${next.gamesAndLearn.checklistToggles} · Памяток: ${next.gamesAndLearn.memosPrinted}`,
+      },
+      {
+        id: "stage_engagement",
+        label: "3. Вовлечение: тамагочи / игры / Школа",
+        count: stageEngagement,
+        pctOfTop: stageEngagement * 100,
+        sublabel: `Тамагочи: ${tamTouches} · Игры: ${next.gamesAndLearn.miniGamesPlayed} · Уроки: ${learnStepsCompleted}`,
+      },
+      {
+        id: "stage_donation",
+        label: "4. Пожертвование семьям (X5D-*)",
+        count: stageDonation,
+        pctOfTop: stageDonation * 100,
+        sublabel: `${snap.userOperationsCount} опер. на ${snap.userDonatedRub.toLocaleString("ru-RU")} ₽ (медиана ${snap.medianDonationRub} ₽)`,
+      },
+      {
+        id: "stage_antifraud",
+        label: "5. Проверка QR-антифрода / памятка",
+        count: stageAntifraud,
+        pctOfTop: stageAntifraud * 100,
+        sublabel: `QR выпущено: ${snap.antifraud.qrIssued} · погашено: ${snap.antifraud.qrRedeemed} · блок 410: ${snap.antifraud.qrBlocked410}`,
+      },
+    ];
+  }
+  return next;
+}
+
+function syncPeriodControls(resolved: ReturnType<typeof resolveAdminDateRange>) {
+  document.querySelectorAll<HTMLButtonElement>("[data-admin-preset]").forEach((btn) => {
+    const isAct = activeRange.preset !== "custom" && btn.dataset.adminPreset === activeRange.preset;
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+  });
+  const fromEl = document.getElementById("admin-date-from") as HTMLInputElement | null;
+  const toEl = document.getElementById("admin-date-to") as HTMLInputElement | null;
+  if (fromEl && document.activeElement !== fromEl) {
+    fromEl.value = formatMskDateInput(resolved.fromMs);
+  }
+  if (toEl && document.activeElement !== toEl) {
+    toEl.value = formatMskDateInput(resolved.toMs);
+  }
+}
+
+async function resolveAdminSnapshot(): Promise<AdminAnalyticsSnapshot | null> {
+  const medianRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
+  if (adminMode === "pilot_sim") {
+    return buildPilotSimulationAnalytics(medianRub, undefined, activeRange);
+  }
+  if (adminMode === "imported") {
+    if (importedFiles && importedFiles.length > 0) {
+      const res = mergeCoordinatorReports(importedFiles, medianRub, undefined, activeRange);
+      if (res.ok && res.snapshot) {
+        importedSnapshot = res.snapshot;
+      }
+    }
+    return importedSnapshot;
+  }
+  const params = new URLSearchParams({ preset: activeRange.preset });
+  if (activeRange.preset === "custom" && activeRange.fromIso && activeRange.toIso) {
+    params.set("from", activeRange.fromIso);
+    params.set("to", activeRange.toIso);
+  }
+  const [res, stateRes] = await Promise.all([
+    apiClient.get<{ analytics?: AdminAnalyticsSnapshot }>(`/x5/admin/analytics?${params.toString()}`),
+    apiClient.get<{ x5?: { impactStatusOverrides?: Record<string, ImpactStatus> } }>("/x5/state"),
+  ]);
+  liveImpactOverrides =
+    stateRes.success && stateRes.data?.x5?.impactStatusOverrides
+      ? stateRes.data.x5.impactStatusOverrides
+      : {};
+  if (!res.success || !res.data?.analytics) return null;
+  return mergeLearnIntoLiveSnapshot(res.data.analytics);
+}
+
+const IMPACT_FILTER_LABELS: Record<string, string> = {
+  pooled: "В пуле сбора",
+  issued: "Сертификат выдан семье",
+  redeemed: "Погашен на кассе ✓",
+};
+
+function updateActiveFilterChip() {
+  const chip = document.getElementById("admin-active-filter-chip");
+  if (!chip) return;
+  const chainVal = (document.getElementById("admin-filter-chain") as HTMLSelectElement | null)?.value || "all";
+  const channelVal = (document.getElementById("admin-filter-channel") as HTMLSelectElement | null)?.value || "all";
+  const impactVal = (document.getElementById("admin-filter-impact-status") as HTMLSelectElement | null)?.value || "all";
+  const query = ((document.getElementById("admin-filter-query") as HTMLInputElement | null)?.value || "").trim();
+
+  const parts: string[] = [];
+  if (chainVal !== "all") {
+    parts.push(`Сеть: ${CHAIN_LABELS[chainVal as keyof typeof CHAIN_LABELS]?.name || chainVal}`);
+  }
+  if (channelVal !== "all") {
+    parts.push(`Канал: ${DONATION_CHANNEL_LABELS[channelVal as DonationChannelKey] || channelVal}`);
+  }
+  if (impactVal !== "all") {
+    parts.push(`Статус: ${IMPACT_FILTER_LABELS[impactVal] || impactVal}`);
+  }
+  if (query) parts.push(`Поиск: ${query}`);
+
+  if (parts.length === 0) {
+    chip.hidden = true;
+    chip.textContent = "";
+  } else {
+    chip.hidden = false;
+    chip.textContent = `Сбросить фильтр (${parts.join(" · ")}) ✕`;
+  }
+}
+
+function renderAdminBreakdownHtml(snap: AdminAnalyticsSnapshot): string {
+  const activeChain = (document.getElementById("admin-filter-chain") as HTMLSelectElement | null)?.value || "all";
+  const activeChannel = (document.getElementById("admin-filter-channel") as HTMLSelectElement | null)?.value || "all";
+
+  const chainsHtml = snap.chains
+    .map((c) => {
+      const color = CHAIN_COLORS[c.chain] || "#3fa535";
+      const isSelected = activeChain === c.chain;
+      const barPct = c.amountRub > 0 ? Math.max(3, c.sharePct) : 0;
+      return `
+        <button type="button" class="admin-bar-btn ${isSelected ? "is-filtered" : ""}" data-cross-chain="${escapeHtml(c.chain)}" title="Нажмите, чтобы отфильтровать реестр по сети ${escapeHtml(c.label)}">
+          <div class="admin-bar-head">
+            <span><b>${escapeHtml(c.label)}</b> <span class="x5-sub">(${c.opsCount.toLocaleString("ru-RU")} опер.)</span></span>
+            <b>${c.amountRub.toLocaleString("ru-RU")} ₽ · ${c.sharePct}%</b>
+          </div>
+          <div class="admin-bar-track">
+            ${barPct > 0 ? `<div class="admin-bar-fill" style="width:${barPct}%;background:${color};"></div>` : ""}
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  const activeChannels = snap.channels.filter((ch) => ch.amountRub > 0 || ch.opsCount > 0);
+  const channelsHtml = activeChannels.length
+    ? activeChannels
+        .map((ch) => {
+          const isSelected = activeChannel === ch.channel;
+          const barPct = ch.amountRub > 0 ? Math.max(3, ch.sharePct) : 0;
+          return `
+            <button type="button" class="admin-bar-btn ${isSelected ? "is-filtered" : ""}" data-cross-channel="${escapeHtml(ch.channel)}" title="Нажмите, чтобы отфильтровать реестр по каналу">
+              <div class="admin-bar-head">
+                <span>${escapeHtml(ch.label)} <span class="x5-sub">(${ch.opsCount.toLocaleString("ru-RU")})</span></span>
+                <b>${ch.amountRub.toLocaleString("ru-RU")} ₽ · ${ch.sharePct}%</b>
+              </div>
+              <div class="admin-bar-track">
+                ${barPct > 0 ? `<div class="admin-bar-fill" style="width:${barPct}%;background:#2b7a3d;"></div>` : ""}
+              </div>
+            </button>`;
+        })
+        .join("")
+    : `<div class="x5-sub" style="padding:4px 0;">Пользовательских операций пока нет — нажмите «+1 округление чека» выше или сделайте взнос на главной (демо-сиды изолированы).</div>`;
+
+  const citiesHtml = snap.topCities.length
+    ? `<div class="admin-games-chips">${snap.topCities
+        .slice(0, 5)
+        .map(
+          (city) =>
+            `<span>${escapeHtml(city.cityName)}: ${city.amountRub.toLocaleString("ru-RU")} ₽ (${city.familiesEq} сем.)</span>`,
+        )
+        .join("")}</div>`
+    : "";
+
+  return `
+    <div style="margin-bottom:8px;">
+      <div class="admin-kpi-label" style="margin-bottom:4px;">Торговые сети X5 (клик → фильтр реестра)</div>
+      ${chainsHtml}
+    </div>
+    <div>
+      <div class="admin-kpi-label" style="margin-bottom:4px;">Каналы поступлений (клик → фильтр реестра)</div>
+      ${channelsHtml}
+    </div>
+    ${citiesHtml ? `<div style="margin-top:8px;"><div class="admin-kpi-label">Топ городов</div>${citiesHtml}</div>` : ""}
+  `;
+}
+
+function renderFundPrimaryPanel(snap: AdminAnalyticsSnapshot) {
+  const titleEl = document.getElementById("admin-fund-primary-title");
+  const subEl = document.getElementById("admin-fund-primary-sub");
+  const mountEl = document.getElementById("admin-fund-primary-mount");
+  if (!mountEl) return;
+
+  if (snap.mode === "live") {
+    if (titleEl) titleEl.textContent = "Живая сессия: 5 шагов пути участника";
+    if (subEl) {
+      subEl.textContent =
+        "Отображаются только фактические действия в этом браузере — симуляция пилота сюда не подмешивается.";
+    }
+    const listHtml = snap.funnel
+      .map((step) => {
+        const done = step.count > 0;
+        return `
+          <li class="admin-check-step ${done ? "is-done" : ""}">
+            <div>
+              <div style="font-weight:800;color:var(--x5-ink);">${escapeHtml(step.label)}</div>
+              <div class="x5-sub">${escapeHtml(step.sublabel)}</div>
+            </div>
+            <span class="admin-check-badge">${done ? "✓ Выполнено" : "Ожидает"}</span>
+          </li>
+        `;
+      })
+      .join("");
+    mountEl.innerHTML = `<ul class="admin-checklist">${listHtml}</ul>`;
+    return;
+  }
+
+  const pts = snap.spcSeries.points;
+  const maxDayVal = pts.length ? Math.max(...pts.map((p) => p.value)) : 0;
+  const unitLbl = bucketUnitLabel(snap.dateRange?.bucketUnit || "day");
+  const periodSuffix = snap.dateRange?.label ? ` (${snap.dateRange.label})` : "";
+  if (titleEl) titleEl.textContent = `Динамика сборов (${unitLbl})${periodSuffix}`;
+  if (subEl) {
+    const unitNoun = pts.length === 1 ? "интервал" : "интерв.";
+    subEl.textContent = `${pts.length} ${unitNoun} · Среднее ${Math.round(snap.spcSeries.mean).toLocaleString("ru-RU")} ${unitLbl} · Максимум: ${Math.round(maxDayVal).toLocaleString("ru-RU")} ₽`;
+  }
+  mountEl.innerHTML = renderDailyTrendSvg(snap.spcSeries, unitLbl);
+}
+
+function renderRosstatPanel(snap: AdminAnalyticsSnapshot) {
+  const mount = document.getElementById("admin-rosstat-comp-mount");
+  if (!mount) return;
+  const comp = snap.rosstatComparison;
+  const x5Grp = comp.groups.find((g) => g.group === "x5_present");
+  const noX5Grp = comp.groups.find((g) => g.group === "no_x5");
+
+  const summaryHtml =
+    x5Grp && noX5Grp
+      ? `
+        <div class="admin-chart-meta" style="margin-top:8px;">
+          <span><i style="background:${x5Grp.color};"></i>Регионы X5 (${x5Grp.n}): медиана <b>${x5Grp.median.toLocaleString("ru-RU")} ₽</b> (${x5Grp.familiesAtMedian.toFixed(1)} сем./1 млн ₽)</span>
+          <span><i style="background:${noX5Grp.color};"></i>Без X5 (${noX5Grp.n}): медиана <b>${noX5Grp.median.toLocaleString("ru-RU")} ₽</b> (${noX5Grp.familiesAtMedian.toFixed(1)} сем./1 млн ₽)</span>
+          <span>Разница медиан Росстата (72 рег. с X5 vs 13 отдалённых без X5): <b>${Math.round(noX5Grp.median - x5Grp.median).toLocaleString("ru-RU")} ₽/стол</b> (+${(x5Grp.familiesAtMedian - noX5Grp.familiesAtMedian).toFixed(1)} семей на 1 млн ₽ · география и логистика)</span>
+        </div>
+      `
+      : "";
+
+  mount.innerHTML = `${renderRosstatRangeComparisonSvg(comp)}${summaryHtml}`;
+}
+
+function renderSpcPanel(snap: AdminAnalyticsSnapshot) {
+  const spcEl = document.getElementById("admin-spc-mount");
+  if (!spcEl) return;
+
+  if (snap.spcSeries.points.length < 7) {
+    const modeHint =
+      snap.mode === "live"
+        ? "Переключите источник на <b>«Модель пилота (симуляция)»</b> или загрузите многодневные JSON-отчёты."
+        : "Выберите более широкий временной период выше (например, <b>7 д</b>, <b>1 мес</b> или <b>1 год</b>).";
+    spcEl.innerHTML = `
+      <div class="admin-banner" style="margin:6px 0 0;">
+        <b>Недостаточно интервалов для SPC I-MR (сейчас ${snap.spcSeries.points.length} из ≥ 7):</b>
+        контрольная карта Шухарта (μ ± 2σ / 3σ) статистически осмыслена начиная с 7+ временных интервалов.
+        ${modeHint}
+      </div>
+    `;
+    return;
+  }
+
+  const maW = snap.spcMaWindow || 7;
+  spcEl.innerHTML = `
+    ${renderSpcControlChartSvg(snap.spcSeries, maW)}
+    <div class="admin-chart-meta">
+      <span><i style="background:#2d8625;"></i>Факт (₽)</span>
+      <span><i style="background:#0e7490;"></i>MA-${maW}</span>
+      <span><i style="background:#d97706;"></i>Сигнал |z| ≥ 2σ: <b>${snap.spcSeries.warningCount}</b></span>
+      <span><i style="background:#e30613;"></i>Аномалия |z| ≥ 3σ: <b>${snap.spcSeries.anomalyCount}</b></span>
+    </div>
+  `;
+}
+
+function renderCupedCalculator() {
+  const mdeSlider = document.getElementById("cuped-mde-slider") as HTMLInputElement | null;
+  const rhoSlider = document.getElementById("cuped-rho-slider") as HTMLInputElement | null;
+  const powerSel = document.getElementById("cuped-power-select") as HTMLSelectElement | null;
+  const mdeValEl = document.getElementById("cuped-mde-val");
+  const rhoValEl = document.getElementById("cuped-rho-val");
+  const resEl = document.getElementById("admin-cuped-result");
+  if (!mdeSlider || !rhoSlider || !powerSel || !resEl) return;
+
+  const mdeRel = Number(mdeSlider.value || 20);
+  const rho = Number(rhoSlider.value || 0.6);
+  const power = Number(powerSel.value || 0.8);
+  if (mdeValEl) mdeValEl.textContent = `${mdeRel}%`;
+  if (rhoValEl) rhoValEl.textContent = rho.toFixed(2);
+
+  const calc = computeCupedMde({
+    baselineRate: 0.183,
+    mdeRelativePct: mdeRel,
+    alpha: 0.05,
+    power,
+    cupedRho: rho,
+  });
+
+  resEl.innerHTML = `
+    <span>База (контроль): <b>18,3%</b> → цель: <b>+${calc.mdeAbsolutePp} п.п.</b></span>
+    <span>Без CUPED: <b>${calc.nPerGroupRaw.toLocaleString("ru-RU")}</b> уч./группу</span>
+    <span style="color:#166534;">С CUPED (1−ρ²): <b>${calc.nPerGroupCuped.toLocaleString("ru-RU")}</b> уч./группу</span>
+    <span>Снижение дисперсии: <b>−${calc.varianceReductionPct}%</b> (экономия сроков пилота ~${calc.daysSavedPct}%)</span>
+  `;
+}
+
+function renderExecutiveSummaryTab(snap: AdminAnalyticsSnapshot) {
+  const execKpiEl = document.getElementById("admin-exec-kpi-grid");
+  const cumSubEl = document.getElementById("admin-exec-cum-sub");
+  const cumMount = document.getElementById("admin-exec-cumulative-mount");
+  const barsSubEl = document.getElementById("admin-exec-bars-sub");
+  const barsMount = document.getElementById("admin-exec-bars-mount");
+  const rosstatExecMount = document.getElementById("admin-exec-rosstat-mount");
+  const impactSubEl = document.getElementById("admin-exec-impact-sub");
+  const impactMount = document.getElementById("admin-exec-impact-mount");
+
+  const pts = snap.spcSeries.points;
+  const x5Grp = snap.rosstatComparison.groups.find((g) => g.group === "x5_present");
+  const noX5Grp = snap.rosstatComparison.groups.find((g) => g.group === "no_x5");
+  const famAdv =
+    x5Grp && noX5Grp ? Math.round(x5Grp.familiesAtMedian - noX5Grp.familiesAtMedian) : 21;
+  const cc = snap.cohortComparison;
+  const convLift = cc
+    ? (cc.gamifiedDonorConvPct / Math.max(0.1, cc.nonGamifiedDonorConvPct)).toFixed(1).replace(".", ",")
+    : "2,9";
+
+  if (execKpiEl) {
+    const periodName = snap.dateRange?.label || "период";
+    execKpiEl.innerHTML = `
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Итого за период</div>
+        <div class="admin-kpi-val">${snap.userDonatedRub.toLocaleString("ru-RU")}&nbsp;₽</div>
+        <div class="admin-kpi-sub">${escapeHtml(periodName)} · ${snap.userOperationsCount.toLocaleString("ru-RU")} опер.</div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Закрыто семей</div>
+        <div class="admin-kpi-val">${Math.round(snap.familiesClosedReal).toLocaleString("ru-RU")}</div>
+        <div class="admin-kpi-sub">По медиане Росстата (${snap.medianTableCostRub.toLocaleString("ru-RU")}&nbsp;₽/стол)</div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Разрыв регионов РФ</div>
+        <div class="admin-kpi-val">+${famAdv} семей</div>
+        <div class="admin-kpi-sub">Медиана Росстата: 72 рег. с X5 vs 13 отдалённых (география и логистика)</div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Эффект маскота и игр</div>
+        <div class="admin-kpi-val">×${convLift}</div>
+        <div class="admin-kpi-sub">${cc ? "Чаще помогают (модель 4-нед. пилота)" : "Ориентир гипотезы пилота"}</div>
+      </div>
+    `;
+  }
+
+  const switchPilotBtnHtml = `
+    <div style="margin-top:8px;">
+      <button type="button" class="btn-primary" data-exec-switch-pilot style="padding:6px 12px;font-size:12px;">Показать модель пилота за 1 год (1 клик)</button>
+    </div>
+  `;
+
+  if (cumMount) {
+    if (pts.length === 0) {
+      if (cumSubEl) {
+        cumSubEl.textContent = "В живой сессии пока нет накопленных взносов — сделайте +1 округление или включите модель пилота.";
+      }
+      cumMount.innerHTML = `<div class="admin-banner" style="margin:4px 0 0;">Пока нет операций для графика роста.${switchPilotBtnHtml}</div>`;
+    } else {
+      if (cumSubEl) {
+        const bUnit = snap.dateRange?.bucketUnit || "day";
+        const shortUnit =
+          bUnit === "month"
+            ? "мес."
+            : bUnit === "week"
+              ? "нед."
+              : bUnit === "day"
+                ? "дн."
+                : bUnit === "hour"
+                  ? "ч."
+                  : "интерв.";
+        cumSubEl.textContent = `Накоплено ${snap.userDonatedRub.toLocaleString("ru-RU")} ₽ (≈${Math.round(snap.familiesClosedReal)} семей) за ${pts.length} ${shortUnit}`;
+      }
+      cumMount.innerHTML = renderCumulativeGrowthSvg(snap.spcSeries, snap.medianTableCostRub);
+    }
+  }
+
+  if (barsMount) {
+    const unitLbl = bucketUnitLabel(snap.dateRange?.bucketUnit || "day");
+    if (pts.length === 0) {
+      if (barsSubEl) barsSubEl.textContent = "Столбцы появятся после первой операции или при переключении на модель пилота.";
+      barsMount.innerHTML = `<div class="admin-banner" style="margin:4px 0 0;">Нет данных для столбцов периода.${switchPilotBtnHtml}</div>`;
+    } else {
+      if (barsSubEl) {
+        barsSubEl.textContent = `Шаг: ${unitLbl.replace("₽ / ", "")} · Среднее: ${Math.round(snap.spcSeries.mean).toLocaleString("ru-RU")} ${unitLbl}`;
+      }
+      barsMount.innerHTML = renderPeriodBarsChartSvg(snap.spcSeries, unitLbl);
+    }
+  }
+
+  if (rosstatExecMount) {
+    rosstatExecMount.innerHTML = renderExecutiveRosstatBarsSvg(snap.rosstatComparison);
+  }
+
+  if (impactMount) {
+    if (!cc) {
+      if (impactSubEl) {
+        impactSubEl.textContent =
+          snap.mode === "pilot_sim"
+            ? "Сравнение когорт доступно на периодах от 7 дней (7 д, 1 мес, 1 год)."
+            : "В живом браузере нет контрольной группы — посмотрите модель пилота за 1 год в 1 клик.";
+      }
+      impactMount.innerHTML = `<div class="admin-banner" style="margin:4px 0 0;">Режим без A/B-разделения.${switchPilotBtnHtml}</div>`;
+    } else {
+      if (impactSubEl) {
+        impactSubEl.textContent = `Симуляция пилота (n = ${(cc.gamifiedUsers + cc.nonGamifiedUsers).toLocaleString("ru-RU")} чел.): в игровой группе закрыто ${cc.gamifiedFamiliesClosed} семей против ${cc.nonGamifiedFamiliesClosed}.`;
+      }
+      impactMount.innerHTML = renderExecutiveImpactBarsSvg(cc);
+    }
+  }
+}
+
+function renderAdminCohortSection(snap: AdminAnalyticsSnapshot) {
+  const cohortMount = document.getElementById("admin-cohort-mount");
+  const badgeEl = document.getElementById("admin-ab-badge");
+  if (!cohortMount) return;
+
+  const cc = snap.cohortComparison;
+  const retention = snap.retentionCurve;
+  const abTests = snap.abTests;
+
+  if (!cc || !retention || !abTests) {
+    if (badgeEl) {
+      badgeEl.textContent = snap.mode === "pilot_sim" ? "Нужен период ≥ 7 дней" : "Нужна выборка пилота";
+    }
+    const reasonHtml =
+      snap.mode === "pilot_sim"
+        ? `<b>Короткий срез (&lt; 7 дн.) для A/B-когорт D1–D28:</b> удержание D7/D14/D28 требует окна наблюдения от 7 дней. Выберите период <b>7 д</b>, <b>1 мес</b> или <b>1 год</b> выше.`
+        : `<b>Режим без A/B-рандомизации:</b> в текущем источнике («${escapeHtml(snap.sourceLabel)}») нет разделения на контрольную и игровую когорты, поэтому p-value и Wilson 95% CI не подменяются синтетикой. Переключите источник на <b>«Модель пилота (симуляция)»</b> для просмотра гипотезы эксперимента или рассчитайте размер выборки ниже.`;
+    cohortMount.innerHTML = `
+      <div class="admin-banner" style="margin:4px 0 8px;">
+        ${reasonHtml}
+      </div>
+    `;
+    renderCupedCalculator();
+    return;
+  }
+
+  if (badgeEl) {
+    badgeEl.textContent = `СИМУЛЯЦИЯ ПИЛОТА (n = ${(cc.gamifiedUsers + cc.nonGamifiedUsers).toLocaleString("ru-RU")} · 28 дн.)`;
+  }
+
+  const retLift = (cc.gamifiedD7RetentionPct / Math.max(0.1, cc.nonGamifiedD7RetentionPct)).toFixed(1);
+  const convLift = (cc.gamifiedDonorConvPct / Math.max(0.1, cc.nonGamifiedDonorConvPct)).toFixed(1);
+
+  cohortMount.innerHTML = `
+    <div class="admin-viz-grid" style="margin-bottom:8px;">
+      <div style="min-width:0;">
+        <div class="admin-kpi-label" style="margin-bottom:4px;">Кривые удержания D1–D28 (Wilson 95% CI)</div>
+        ${renderRetentionCurveSvg(retention)}
+      </div>
+      <div style="min-width:0;">
+        <div class="admin-kpi-label" style="margin-bottom:4px;">Forest Plot прироста (95% CI, z-тест, p-value)</div>
+        ${renderAbForestPlotSvg(abTests)}
+      </div>
+    </div>
+    <div class="admin-cohort-grid">
+      <div class="admin-cohort-card">
+        <b>Когорта A · Тамагочи + игры (${cc.gamifiedUsers.toLocaleString("ru-RU")} уч.)</b>
+        <div style="margin-top:5px;">D7 удержание: <b>${cc.gamifiedD7RetentionPct}%</b> <span class="admin-pill-tag">×${retLift}</span> · Конверсия: <b>${cc.gamifiedDonorConvPct}%</b> <span class="admin-pill-tag">×${convLift}</span></div>
+        <div>Медиана вклада: <b>${cc.gamifiedMedianRub.toLocaleString("ru-RU")} ₽</b> · Суммарно на донора: <b>${cc.gamifiedAvgRub.toLocaleString("ru-RU")} ₽</b> за 28 дн. (серия частых округлений закрывает <b>${cc.gamifiedFamiliesClosed} семей</b>)</div>
+      </div>
+      <div class="admin-cohort-card baseline">
+        <b>Когорта B · Контроль без игры (${cc.nonGamifiedUsers.toLocaleString("ru-RU")} уч.)</b>
+        <div style="margin-top:5px;">D7 удержание: <b>${cc.nonGamifiedD7RetentionPct}%</b> · Конверсия: <b>${cc.nonGamifiedDonorConvPct}%</b> · Повтор ≥2×: <b>${cc.nonGamifiedRepeatDonorPct}%</b></div>
+        <div>Медиана вклада: <b>${cc.nonGamifiedMedianRub.toLocaleString("ru-RU")} ₽</b> · Суммарно на донора: <b>${cc.nonGamifiedAvgRub.toLocaleString("ru-RU")} ₽</b> (разовые взносы дают редкие сертификаты, суммарно закрыто <b>${cc.nonGamifiedFamiliesClosed} семей</b>)</div>
+      </div>
+    </div>
+  `;
+  renderCupedCalculator();
+}
+
+function renderAdminTracePanel(
+  snap: AdminAnalyticsSnapshot,
+  visibleEntries: AdminAnalyticsSnapshot["ledgerEntries"],
+) {
+  const tracePanel = document.getElementById("admin-trace-panel");
+  if (!tracePanel) return;
+  if (!selectedAdminImpactHash) {
+    tracePanel.hidden = true;
+    tracePanel.innerHTML = "";
+    return;
+  }
+  const target = visibleEntries.find((e) => e.receiptHash === selectedAdminImpactHash);
+  if (!target) {
+    tracePanel.hidden = true;
+    tracePanel.innerHTML = "";
+    return;
+  }
+  const override = snap.mode === "live" ? liveImpactOverrides[target.receiptHash] : undefined;
+  const trail = buildImpactTrail(target, override, snap.medianTableCostRub);
+  tracePanel.hidden = false;
+  tracePanel.innerHTML = renderImpactTrailCard(trail, {
+    allowSimulate: snap.mode === "live",
+    buttonId: "btn-admin-advance-impact",
+  });
+}
+
+function renderAdminLedgerRows(snap: AdminAnalyticsSnapshot) {
+  const tbody = document.getElementById("admin-ledger-tbody");
+  if (!tbody) return;
+
+  const chainVal = (document.getElementById("admin-filter-chain") as HTMLSelectElement | null)?.value || "all";
+  const channelVal = (document.getElementById("admin-filter-channel") as HTMLSelectElement | null)?.value || "all";
+  const impactVal = (document.getElementById("admin-filter-impact-status") as HTMLSelectElement | null)?.value || "all";
+  const query = ((document.getElementById("admin-filter-query") as HTMLInputElement | null)?.value || "")
+    .trim()
+    .toLowerCase();
+  const showDemo = Boolean((document.getElementById("admin-filter-show-demo") as HTMLInputElement | null)?.checked);
+
+  updateActiveFilterChip();
+
+  const filtered = snap.ledgerEntries.filter((entry) => {
+    if (!showDemo && entry.demo) return false;
+    if (chainVal !== "all" && entry.chain !== chainVal) return false;
+    if (channelVal !== "all" && inferChannelFromSource(entry.source) !== channelVal) return false;
+    const override = snap.mode === "live" ? liveImpactOverrides[entry.receiptHash] : undefined;
+    if (impactVal !== "all" && resolveEffectiveImpactStatus(entry, override) !== impactVal) return false;
+    if (query) {
+      const summary = buildImpactSummary(entry, override, snap.medianTableCostRub);
+      const hay = `${entry.receiptHash} ${entry.cityName} ${entry.source} ${summary.caseCode} ${summary.recipientLabel}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="x5-sub" style="text-align:center;padding:14px;">Нет записей по выбранному фильтру (сбросьте фильтр, расширьте период, включите «Демо-сиды» или нажмите «+1 округление чека»).</td></tr>`;
+    renderAdminTracePanel(snap, filtered);
+    return;
+  }
+
+  tbody.innerHTML = filtered
+    .slice(0, 30)
+    .map((e) => {
+      const chainLabel = CHAIN_LABELS[e.chain as keyof typeof CHAIN_LABELS]?.name || e.chain;
+      const demoTag = e.demo ? ` <span class="admin-pill-tag warn">демо-сид</span>` : "";
+      const override = snap.mode === "live" ? liveImpactOverrides[e.receiptHash] : undefined;
+      const summary = buildImpactSummary(e, override, snap.medianTableCostRub);
+      const isSelected = selectedAdminImpactHash === e.receiptHash;
+      return `
+        <tr class="is-selectable ${isSelected ? "is-selected" : ""}" data-trace-hash="${escapeHtml(e.receiptHash)}">
+          <td><span class="hash-pill">${escapeHtml(e.receiptHash)}</span></td>
+          <td style="white-space:nowrap;">${escapeHtml(e.date)}</td>
+          <td>${escapeHtml(chainLabel)}</td>
+          <td>${escapeHtml(e.source)}${demoTag}</td>
+          <td>${escapeHtml(e.cityName)}</td>
+          <td style="white-space:nowrap;"><b>${Number(e.amountRub || 0).toLocaleString("ru-RU")}&nbsp;₽</b></td>
+          <td>
+            <div style="font-weight:700;color:var(--x5-ink);line-height:1.25;">${escapeHtml(summary.recipientLabel)}</div>
+            <div class="x5-sub">${escapeHtml(summary.caseCode)}</div>
+          </td>
+          <td style="white-space:nowrap;">
+            ${renderImpactStatusBadge(summary.status, true)}
+            <button type="button" class="btn-secondary" data-open-trace="${escapeHtml(e.receiptHash)}" style="padding:2px 8px;font-size:11px;margin-left:4px;">Путь</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  renderAdminTracePanel(snap, filtered);
+}
+
+function renderAdminAntifraudHtml(snap: AdminAnalyticsSnapshot): string {
+  const af = snap.antifraud;
+
+  const qrRows = af.recentQrEvents.length
+    ? af.recentQrEvents
+        .slice(0, 6)
+        .map((ev) => {
+          const badge = QR_EVENT_BADGES[ev.event] || { label: ev.event, cls: "" };
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px dashed rgba(0,0,0,0.08);font-size:11.5px;">
+              <span><code>${escapeHtml(ev.jti)}</code> · ${ev.amountRub.toLocaleString("ru-RU")}&nbsp;₽</span>
+              <span class="admin-pill-tag ${badge.cls}">${escapeHtml(badge.label)}</span>
+            </div>
+          `;
+        })
+        .join("")
+    : `<div class="x5-sub" style="margin-top:6px;">Событий QR в этой сессии пока нет — выпустите и проверьте одноразовый QR на <a href="./index.html">главной</a> (вкладка «Демо-QR кассы (TTL)»).</div>`;
+
+  return `
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px;">
+      <div style="background:#f5faf4;border:1px solid var(--x5-rule);border-radius:10px;padding:8px 10px;font-size:12px;">
+        <div class="x5-sub">QR выпущено / погашено</div>
+        <b style="font-size:15px;">${af.qrIssued.toLocaleString("ru-RU")} / ${af.qrRedeemed.toLocaleString("ru-RU")}</b>
+      </div>
+      <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px;font-size:12px;">
+        <div class="x5-sub">Отозвано / повтор 410</div>
+        <b style="font-size:15px;color:#9a3412;">${af.qrRevoked.toLocaleString("ru-RU")} / ${af.qrBlocked410.toLocaleString("ru-RU")}</b>
+      </div>
+    </div>
+    <div class="x5-sub" style="margin-bottom:8px;">
+      Уникальных операций: <b>${af.idempotentOpsProcessed.toLocaleString("ru-RU")}</b> · Лимит: <b>≤ ${af.maxDonationLimitRub.toLocaleString("ru-RU")}&nbsp;₽</b> · Персональных данных: <b>${af.piiViolationsCount}</b> (152-ФЗ)
+    </div>
+    <div class="admin-kpi-label" style="margin-bottom:4px;">Последние события одноразовых QR (X5Q-*)</div>
+    <div>${qrRows}</div>
+  `;
+}
+
+function renderAdminTamagotchiDetails(snap: AdminAnalyticsSnapshot) {
+  const mount = document.getElementById("admin-tamagotchi-details-mount");
+  const summaryEl = document.getElementById("admin-tamagotchi-summary-metrics");
+  const gl = snap.gamesAndLearn;
+  if (summaryEl) {
+    summaryEl.textContent = `Тамагочи: ${snap.tamagotchiActiveCount.toLocaleString("ru-RU")} (${snap.tamagotchi.totalTouches.toLocaleString("ru-RU")} действ.) · Игры: ${gl.miniGamesPlayed.toLocaleString("ru-RU")} · Школа: ${gl.learnStepsCompleted} · Раскрыть ▾`;
+  }
+  if (!mount) return;
+  const gameChips = Object.entries(GAME_LABELS)
+    .map(([id, title]) => {
+      const cnt =
+        id === "shelf_inspector"
+          ? Math.max(gl.playsByGame[id] || 0, gl.shelfInspectorPlays)
+          : gl.playsByGame[id] || 0;
+      return `<span>${escapeHtml(title)}: <b>${cnt.toLocaleString("ru-RU")}</b></span>`;
+    })
+    .join("");
+
+  mount.innerHTML = `
+    <div class="admin-details-grid">
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Тамагочи и 3D-уход</div>
+        <div class="admin-kpi-val" id="admin-kpi-tamagotchi">${snap.tamagotchiActiveCount.toLocaleString("ru-RU")} акт. · ${snap.tamagotchi.totalTouches.toLocaleString("ru-RU")} действ.</div>
+        <div class="admin-kpi-sub">
+          Визиты в 3D: <b>${snap.tamagotchi.visits.toLocaleString("ru-RU")}</b> · Уход: <b>${snap.tamagotchi.washCount.toLocaleString("ru-RU")}</b> · Готовка: <b>${snap.tamagotchi.cookCount.toLocaleString("ru-RU")}</b><br/>
+          Покупки: <b>${(snap.tamagotchi.wardrobePurchases + snap.tamagotchi.decorPurchases).toLocaleString("ru-RU")}</b> · Блюд на столе: <b>${snap.tamagotchi.holidayTableDishesUnlocked}/6</b>
+        </div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Игры, Школа и Конструктор</div>
+        <div class="admin-kpi-val">${gl.miniGamesPlayed.toLocaleString("ru-RU")} игр · ${gl.learnStepsCompleted.toLocaleString("ru-RU")} уроков</div>
+        <div class="admin-kpi-sub">
+          Побед: <b>${gl.miniGamesWon.toLocaleString("ru-RU")}</b> · Модулей: <b>${gl.learnModulesCompleted}</b> · Ревизор: <b>${gl.shelfInspectorPlays}</b> (${gl.shelfInspectorBestScore} ★)<br/>
+          Корзин: <b>${gl.basketsBuilt.toLocaleString("ru-RU")}</b> · Памяток: <b>${gl.memosPrinted.toLocaleString("ru-RU")}</b>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:10px;">
+      <div class="admin-kpi-label">Партии по мини-играм и «Ревизору полки»</div>
+      <div class="admin-games-chips">${gameChips}</div>
+    </div>
+  `;
+}
+
+function applyAdminViewVisibility() {
+  const fundViewEl = document.getElementById("admin-view-fund");
+  const analystViewEl = document.getElementById("admin-view-analyst");
+  const liveActionsEl = document.getElementById("admin-live-actions");
+
+  document.querySelectorAll<HTMLButtonElement>("[data-admin-view]").forEach((btn) => {
+    const isAct = btn.dataset.adminView === adminViewTab;
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-selected", isAct ? "true" : "false");
+  });
+
+  if (fundViewEl) fundViewEl.hidden = adminViewTab !== "fund";
+  if (analystViewEl) analystViewEl.hidden = adminViewTab !== "analyst";
+  if (liveActionsEl) {
+    liveActionsEl.style.display = adminMode === "live" && adminViewTab === "fund" ? "flex" : "none";
+  }
+}
+
+async function renderAdminMonitor() {
+  const bannerEl = document.getElementById("admin-source-banner");
+  const importPanel = document.getElementById("admin-import-panel");
+  const kpiEl = document.getElementById("admin-kpi-grid");
+  const fundPrimaryEl = document.getElementById("admin-fund-primary-mount");
+  const tiersEl = document.getElementById("admin-tiers-mount");
+  const funnelEl = document.getElementById("admin-funnel-mount");
+  const breakdownEl = document.getElementById("admin-breakdown-mount");
+  const antifraudEl = document.getElementById("admin-antifraud-mount");
+
+  document.querySelectorAll<HTMLButtonElement>("[data-admin-mode]").forEach((btn) => {
+    const isAct = btn.dataset.adminMode === adminMode;
+    btn.classList.toggle("active", isAct);
+    btn.setAttribute("aria-selected", isAct ? "true" : "false");
+  });
+
+  if (importPanel) importPanel.style.display = adminMode === "imported" ? "block" : "none";
+  applyAdminViewVisibility();
+
+  const snap = await resolveAdminSnapshot();
+  currentAdminSnapshot = snap;
+
+  if (!snap) {
+    syncPeriodControls(resolveAdminDateRange(activeRange, Date.now(), "now"));
+    if (bannerEl) {
+      bannerEl.className = "admin-banner";
+      bannerEl.innerHTML = `<b>Режим сводного импорта (0-backend):</b> загрузите 1 или несколько 0-PII JSON-отчётов координаторов выше или нажмите «Демо-пакет 3 регионов (1 клик)».`;
+    }
+    if (kpiEl) kpiEl.innerHTML = "";
+    const tamSummaryEl = document.getElementById("admin-tamagotchi-summary-metrics");
+    if (tamSummaryEl) tamSummaryEl.textContent = "Ожидание JSON-файлов";
+    const tamMountEl = document.getElementById("admin-tamagotchi-details-mount");
+    if (tamMountEl) tamMountEl.innerHTML = "";
+    const primaryTitle = document.getElementById("admin-fund-primary-title");
+    const primarySub = document.getElementById("admin-fund-primary-sub");
+    if (primaryTitle) primaryTitle.textContent = "Динамика сборов по периоду";
+    if (primarySub) primarySub.textContent = "";
+    if (fundPrimaryEl) fundPrimaryEl.innerHTML = `<div class="x5-sub">Ожидание JSON-файлов для построения динамики сборов.</div>`;
+    if (tiersEl) tiersEl.innerHTML = `<div class="x5-sub">Ожидание JSON-файлов для анализа ступеней взноса.</div>`;
+    if (funnelEl) {
+      funnelEl.innerHTML = "";
+      funnelEl.hidden = true;
+    }
+    if (breakdownEl) breakdownEl.innerHTML = `<div class="x5-sub">Ожидание JSON-файлов для агрегации.</div>`;
+    if (antifraudEl) antifraudEl.innerHTML = `<div class="x5-sub">После импорта здесь появятся сводные метрики защиты QR.</div>`;
+    const chipEl = document.getElementById("admin-active-filter-chip");
+    if (chipEl) {
+      chipEl.hidden = true;
+      chipEl.textContent = "";
+    }
+    const traceEl = document.getElementById("admin-trace-panel");
+    if (traceEl) {
+      traceEl.hidden = true;
+      traceEl.innerHTML = "";
+    }
+    const tbody = document.getElementById("admin-ledger-tbody");
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="x5-sub" style="text-align:center;padding:14px;">Загрузите файлы JSON или демо-пакет 3 регионов.</td></tr>`;
+    const spcEl = document.getElementById("admin-spc-mount");
+    if (spcEl) spcEl.innerHTML = `<div class="x5-sub">Ожидание JSON-файлов для контрольной карты.</div>`;
+    const cohortEl = document.getElementById("admin-cohort-mount");
+    if (cohortEl) cohortEl.innerHTML = `<div class="x5-sub">Загрузите JSON-файлы или выберите «Модель пилота (симуляция)» для оценки A/B-метрик.</div>`;
+    const fallbackSim = buildPilotSimulationAnalytics(
+      computeFundRegionalImpact(1_000_000).medianTableCostRub,
+      undefined,
+      activeRange,
+    );
+    renderExecutiveSummaryTab(fallbackSim);
+    renderRosstatPanel(fallbackSim);
+    renderCupedCalculator();
+    return;
+  }
+
+  syncPeriodControls(snap.dateRange || resolveAdminDateRange(activeRange, Date.now(), "now"));
+
+  if (bannerEl) {
+    bannerEl.className = snap.isSimulation ? "admin-banner is-sim" : "admin-banner";
+    const simPrefix = snap.isSimulation
+      ? `<span class="admin-pill-tag warn" style="margin-right:6px;">СИМУЛЯЦИЯ</span>`
+      : `<span class="admin-pill-tag" style="margin-right:6px;">РЕАЛЬНЫЕ ДАННЫЕ</span>`;
+    bannerEl.innerHTML = `${simPrefix}<b>${escapeHtml(snap.sourceLabel)}</b> — ${escapeHtml(snap.disclaimer)}`;
+  }
+
+  if (kpiEl) {
+    const avgStr = snap.userOperationsCount > 0 ? `${snap.avgDonationRub.toLocaleString("ru-RU")}&nbsp;₽` : "—";
+    const medStr = snap.userOperationsCount > 0 ? `${snap.medianDonationRub.toLocaleString("ru-RU")}&nbsp;₽` : "—";
+    kpiEl.innerHTML = `
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Собрано в фонд</div>
+        <div class="admin-kpi-val" id="admin-kpi-donated">${snap.userDonatedRub.toLocaleString("ru-RU")}&nbsp;₽</div>
+        <div class="admin-kpi-sub">
+          Операций: <b>${snap.userOperationsCount.toLocaleString("ru-RU")}</b><br/>
+          Медиана: <b>${medStr}</b> · Среднее: <b>${avgStr}</b>
+        </div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Семей обеспечено столом</div>
+        <div class="admin-kpi-val">${snap.familiesClosedReal.toLocaleString("ru-RU")}</div>
+        <div class="admin-kpi-sub">
+          По Росстату (окт. 2026): <b>${snap.medianTableCostRub.toLocaleString("ru-RU")}&nbsp;₽</b>/стол<br/>
+          Пайков / наборов (300&nbsp;₽): <b>${snap.foodSetsEq.toLocaleString("ru-RU")}</b>
+        </div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Доноры и операции</div>
+        <div class="admin-kpi-val">${snap.donorsCount.toLocaleString("ru-RU")} / ${snap.userOperationsCount.toLocaleString("ru-RU")}</div>
+        <div class="admin-kpi-sub">
+          Уникальных доноров (0-PII) / операций<br/>
+          Сессий: <b>${snap.participantsCount.toLocaleString("ru-RU")}</b> · Ср. на донора: <b>${snap.donorsCount > 0 ? (snap.userOperationsCount / snap.donorsCount).toFixed(1) : "0"} опер.</b>
+        </div>
+      </div>
+      <div class="admin-kpi-card">
+        <div class="admin-kpi-label">Защита QR и 152-ФЗ</div>
+        <div class="admin-kpi-val">${snap.antifraud.qrRedeemed.toLocaleString("ru-RU")} / ${snap.antifraud.qrIssued.toLocaleString("ru-RU")} QR</div>
+        <div class="admin-kpi-sub">
+          Блок 410 Gone: <b>${snap.antifraud.qrBlocked410}</b> · Отозвано: <b>${snap.antifraud.qrRevoked}</b><br/>
+          Уникальных оп.: <b>${snap.antifraud.idempotentOpsProcessed.toLocaleString("ru-RU")}</b> · ПДн: <b>${snap.antifraud.piiViolationsCount}</b> (0-PII)
+        </div>
+      </div>
+    `;
+  }
+
+  renderAdminTamagotchiDetails(snap);
+
+  // Вкладка 1: Оперативный пульт фонда
+  renderFundPrimaryPanel(snap);
+  if (tiersEl) {
+    tiersEl.innerHTML = `
+      ${renderDonationTiersChartSvg(snap.donationTiers)}
+      <div class="admin-chart-meta" style="margin-top:6px;">
+        <span>Операций: <b>${snap.donationDistribution.n.toLocaleString("ru-RU")}</b></span>
+        <span>Медиана чека: <b>${snap.donationDistribution.n > 0 ? snap.medianDonationRub.toLocaleString("ru-RU") : 0} ₽</b></span>
+        <span>Средний чек: <b>${snap.donationDistribution.n > 0 ? snap.avgDonationRub.toLocaleString("ru-RU") : 0} ₽</b></span>
+      </div>
+    `;
+  }
+  if (funnelEl) {
+    if (snap.mode === "live") {
+      funnelEl.innerHTML = "";
+      funnelEl.hidden = true;
+    } else {
+      funnelEl.hidden = false;
+      funnelEl.innerHTML = renderUnitConsistentFunnelSvg(snap.funnel, snap.funnelUnitLabel);
+    }
+  }
+  if (breakdownEl) breakdownEl.innerHTML = renderAdminBreakdownHtml(snap);
+  renderAdminLedgerRows(snap);
+  if (antifraudEl) antifraudEl.innerHTML = renderAdminAntifraudHtml(snap);
+
+  // Вкладка 2: Понятный отчёт для руководства + сворачиваемая методика X5 Tech
+  renderExecutiveSummaryTab(snap);
+  renderRosstatPanel(snap);
+  renderSpcPanel(snap);
+  renderAdminCohortSection(snap);
+}
+
+document.getElementById("admin-view-analyst")?.addEventListener("click", (ev) => {
+  const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-exec-switch-pilot]");
+  if (!btn) return;
+  adminMode = "pilot_sim";
+  activeRange = { preset: "1y" };
+  selectedAdminImpactHash = null;
+  playSfx("click");
+  void renderAdminMonitor();
+  showToast("Включена модель пилота за 1 год");
+});
+
+const adminRootEl = document.getElementById("fund-admin-monitor");
+const adminTooltipEl = document.getElementById("admin-chart-tooltip");
+if (adminRootEl && adminTooltipEl) {
+  attachChartTooltipDelegation(adminRootEl, adminTooltipEl);
+}
+
+document.querySelectorAll<HTMLButtonElement>("[data-admin-view]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const nextView = btn.dataset.adminView === "analyst" ? "analyst" : "fund";
+    adminViewTab = nextView;
+    playSfx("click");
+    applyAdminViewVisibility();
+    window.dispatchEvent(new Event("resize"));
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>("[data-admin-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const next = btn.dataset.adminMode as AdminDataMode;
+    if (next === "live" || next === "pilot_sim" || next === "imported") {
+      adminMode = next;
+      selectedAdminImpactHash = null;
+      playSfx("click");
+      void renderAdminMonitor();
+    }
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>("[data-admin-preset]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const preset = btn.dataset.adminPreset as AdminRangePreset;
+    if (!preset || preset === "custom") return;
+    activeRange = { preset };
+    playSfx("click");
+    void renderAdminMonitor();
+  });
+});
+
+function handleCustomDateChange() {
+  const fromEl = document.getElementById("admin-date-from") as HTMLInputElement | null;
+  const toEl = document.getElementById("admin-date-to") as HTMLInputElement | null;
+  const fromIso = (fromEl?.value || "").trim();
+  const toIso = (toEl?.value || "").trim();
+  if (!fromIso || !toIso) return;
+  if (fromIso > toIso) {
+    showToast("Дата «с» не может быть позже даты «по»");
+    return;
+  }
+  activeRange = { preset: "custom", fromIso, toIso };
+  playSfx("click");
+  void renderAdminMonitor();
+}
+
+document.getElementById("admin-date-from")?.addEventListener("change", handleCustomDateChange);
+document.getElementById("admin-date-to")?.addEventListener("change", handleCustomDateChange);
+
+document.getElementById("admin-active-filter-chip")?.addEventListener("click", () => {
+  const chainSel = document.getElementById("admin-filter-chain") as HTMLSelectElement | null;
+  const channelSel = document.getElementById("admin-filter-channel") as HTMLSelectElement | null;
+  const impactSel = document.getElementById("admin-filter-impact-status") as HTMLSelectElement | null;
+  const queryIn = document.getElementById("admin-filter-query") as HTMLInputElement | null;
+  if (chainSel) chainSel.value = "all";
+  if (channelSel) channelSel.value = "all";
+  if (impactSel) impactSel.value = "all";
+  if (queryIn) queryIn.value = "";
+  playSfx("click");
+  if (currentAdminSnapshot) {
+    const breakdownEl = document.getElementById("admin-breakdown-mount");
+    if (breakdownEl) breakdownEl.innerHTML = renderAdminBreakdownHtml(currentAdminSnapshot);
+    renderAdminLedgerRows(currentAdminSnapshot);
+  }
+});
+
+// Кросс-фильтрация: клик по полосе сети/канала фильтрует 0-PII реестр операций
+document.getElementById("admin-breakdown-mount")?.addEventListener("click", (ev) => {
+  const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-cross-chain],[data-cross-channel]");
+  if (!btn || !currentAdminSnapshot) return;
+  if (btn.dataset.crossChain) {
+    const sel = document.getElementById("admin-filter-chain") as HTMLSelectElement | null;
+    if (sel) {
+      sel.value = sel.value === btn.dataset.crossChain ? "all" : btn.dataset.crossChain;
+    }
+  }
+  if (btn.dataset.crossChannel) {
+    const sel = document.getElementById("admin-filter-channel") as HTMLSelectElement | null;
+    if (sel) {
+      sel.value = sel.value === btn.dataset.crossChannel ? "all" : btn.dataset.crossChannel;
+    }
+  }
+  playSfx("click");
+  const breakdownEl = document.getElementById("admin-breakdown-mount");
+  if (breakdownEl) breakdownEl.innerHTML = renderAdminBreakdownHtml(currentAdminSnapshot);
+  renderAdminLedgerRows(currentAdminSnapshot);
+});
+
+for (const cid of ["cuped-mde-slider", "cuped-rho-slider", "cuped-power-select"]) {
+  document.getElementById(cid)?.addEventListener("input", renderCupedCalculator);
+  document.getElementById(cid)?.addEventListener("change", renderCupedCalculator);
+}
+
+document.getElementById("btn-admin-sim-rounding")?.addEventListener("click", async () => {
+  const res = await apiClient.post<{ amountRub?: number; receiptHash?: string }>("/x5/event-donate", {
+    receiptTotal: 847,
+    step: 50,
+    chain: "5ka",
+    operationId: `admin_round_${Date.now()}`,
+  });
+  if (res.success) {
+    await shell.refreshState();
+    await renderAdminMonitor();
+    playSfx("success");
+    showToast(`Живое округление +${res.data.amountRub ?? 3} ₽ отражено в пульте (${res.data.receiptHash || "X5D"})`);
+  }
+});
+
+document.getElementById("btn-admin-refresh")?.addEventListener("click", () => {
+  playSfx("click");
+  void renderAdminMonitor();
+  showToast("Срез телеметрии обновлён");
+});
+
+document.getElementById("btn-admin-load-demo-pack")?.addEventListener("click", () => {
+  const medianRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
+  const pack = buildDemoCoordinatorPack();
+  const res = mergeCoordinatorReports(pack, medianRub, undefined, activeRange);
+  const statusEl = document.getElementById("admin-import-status");
+  if (res.ok && res.snapshot) {
+    importedFiles = pack;
+    importedSnapshot = res.snapshot;
+    adminMode = "imported";
+    selectedAdminImpactHash = null;
+    if (statusEl && res.snapshot.importedMeta) {
+      statusEl.textContent = `Объединено ${res.snapshot.importedMeta.filesCount} файла (${res.snapshot.importedMeta.fileNames.join(", ")}), отсеяно дублей X5D: ${res.snapshot.importedMeta.duplicatesSkipped}.`;
+    }
+    playSfx("success");
+    void renderAdminMonitor().then(() => window.dispatchEvent(new Event("resize")));
+    showToast("Сводный демо-пакет 3 регионов объединён локально");
+  }
+});
+
+document.getElementById("admin-json-files")?.addEventListener("change", async (ev) => {
+  const input = ev.target as HTMLInputElement;
+  const files = Array.from(input.files || []);
+  input.value = "";
+  if (files.length === 0) return;
+  const statusEl = document.getElementById("admin-import-status");
+  if (files.length > 20) {
+    const msg = "За один раз можно объединить не более 20 JSON-файлов.";
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
+    return;
+  }
+  const oversized = files.find((f) => f.size > 2 * 1024 * 1024);
+  if (oversized) {
+    const msg = `Файл «${oversized.name.slice(0, 60)}» превышает лимит 2 МБ.`;
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
+    return;
+  }
+  const payload: CoordinatorJsonInput[] = await Promise.all(
+    files.map(async (f) => ({ fileName: f.name, rawText: await f.text() })),
+  );
+  const medianRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
+  const res = mergeCoordinatorReports(payload, medianRub, undefined, activeRange);
+  if (res.ok && res.snapshot) {
+    importedFiles = payload;
+    importedSnapshot = res.snapshot;
+    adminMode = "imported";
+    selectedAdminImpactHash = null;
+    if (statusEl && res.snapshot.importedMeta) {
+      statusEl.textContent = `Объединено ${res.snapshot.importedMeta.filesCount} файл(ов), отсеяно дублей X5D: ${res.snapshot.importedMeta.duplicatesSkipped}.`;
+    }
+    playSfx("success");
+    void renderAdminMonitor();
+    showToast(`Загружено и объединено файлов: ${files.length}`);
+  } else {
+    if (statusEl) statusEl.textContent = res.error || "Ошибка импорта JSON";
+    showToast(res.error || "Не удалось объединить JSON-отчёты");
+  }
+});
+
+document.getElementById("admin-ledger-tbody")?.addEventListener("click", (ev) => {
+  const row = (ev.target as HTMLElement | null)?.closest<HTMLElement>("tr[data-trace-hash]");
+  if (!row || !currentAdminSnapshot) return;
+  const hash = (row.dataset.traceHash || "").trim();
+  if (!hash) return;
+  const openBtn = (ev.target as HTMLElement | null)?.closest("[data-open-trace]");
+  selectedAdminImpactHash = selectedAdminImpactHash === hash && !openBtn ? null : hash;
+  playSfx("click");
+  renderAdminLedgerRows(currentAdminSnapshot);
+});
+
+document.getElementById("admin-trace-panel")?.addEventListener("click", async (ev) => {
+  const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("#btn-admin-advance-impact");
+  if (!btn || adminMode !== "live") return;
+  const hash = (btn.dataset.impactHash || selectedAdminImpactHash || "").trim();
+  if (!hash) return;
+  const res = await apiClient.post<{
+    impactStatus?: ImpactStatus;
+    impact?: ImpactTrailRecord;
+    receiptHash?: string;
+  }>("/x5/charity/impact/simulate-step", {
+    receiptHash: hash,
+  });
+  const nextStatus = res.data?.impact?.status ?? res.data?.impactStatus;
+  if (res.success && nextStatus) {
+    liveImpactOverrides = { ...liveImpactOverrides, [hash]: nextStatus };
+    selectedAdminImpactHash = hash;
+    await shell.refreshState();
+    await renderAdminMonitor();
+    playSfx("success");
+    showToast(`Трек помощи ${hash} обновлён`);
+  } else {
+    showToast(res.error || "Не удалось обновить статус трека");
+  }
+});
+
+for (const filterId of [
+  "admin-filter-chain",
+  "admin-filter-channel",
+  "admin-filter-impact-status",
+  "admin-filter-query",
+  "admin-filter-show-demo",
+]) {
+  document.getElementById(filterId)?.addEventListener("input", () => {
+    if (currentAdminSnapshot) {
+      const breakdownEl = document.getElementById("admin-breakdown-mount");
+      if (breakdownEl) breakdownEl.innerHTML = renderAdminBreakdownHtml(currentAdminSnapshot);
+      renderAdminLedgerRows(currentAdminSnapshot);
+    }
+  });
+  document.getElementById(filterId)?.addEventListener("change", () => {
+    if (currentAdminSnapshot) {
+      const breakdownEl = document.getElementById("admin-breakdown-mount");
+      if (breakdownEl) breakdownEl.innerHTML = renderAdminBreakdownHtml(currentAdminSnapshot);
+      renderAdminLedgerRows(currentAdminSnapshot);
+    }
+  });
+}
+
+let liveRefreshTimer: number | null = null;
+function scheduleLiveRefresh() {
+  if (adminMode !== "live") return;
+  if (liveRefreshTimer) window.clearTimeout(liveRefreshTimer);
+  liveRefreshTimer = window.setTimeout(() => {
+    liveRefreshTimer = null;
+    if (adminMode === "live") void renderAdminMonitor();
+  }, 120);
+}
+
+document.getElementById("btn-admin-export-csv")?.addEventListener("click", () => {
+  if (!currentAdminSnapshot) {
+    showToast("Сначала загрузите данные для выгрузки");
+    return;
+  }
+  const csv = buildOrganizerReportCsv(currentAdminSnapshot);
+  downloadTextFile(csv, `x5-organizer-report-${currentAdminSnapshot.mode}.csv`, "text/csv;charset=utf-8;");
+  playSfx("click");
+  showToast("Управленческий отчёт организатора (0-PII CSV) скачан");
+});
+
+document.getElementById("btn-admin-export-json")?.addEventListener("click", () => {
+  if (!currentAdminSnapshot) {
+    showToast("Сначала загрузите данные для выгрузки");
+    return;
+  }
+  const json = buildOrganizerReportJson(currentAdminSnapshot);
+  downloadTextFile(json, `x5-organizer-report-${currentAdminSnapshot.mode}.json`, "application/json;charset=utf-8;");
+  playSfx("click");
+  showToast("Управленческий отчёт организатора (0-PII JSON) скачан");
+});
+
+try {
+  if (typeof BroadcastChannel !== "undefined") {
+    const syncChannel = new BroadcastChannel("x5_vyruchaem_sync_v2");
+    syncChannel.onmessage = () => scheduleLiveRefresh();
+  }
+} catch {
+  // ignore in restricted environments
+}
+window.addEventListener("storage", () => scheduleLiveRefresh());
+
+await renderAdminMonitor();
+adminMonitorReady = true;
+
 mountCardLinkWidget({
   container: byId("fund-card-link-mount"),
   compact: false,
   onDonationCredited: async ({ receipt, receiptHash }) => {
     await shell.refreshState();
+    await renderAdminMonitor();
     showToast(`Демо-чек: +${receipt.charityRub} ₽ зачислено в фонд (${receiptHash})`);
   },
 });

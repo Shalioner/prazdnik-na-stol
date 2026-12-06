@@ -123,6 +123,130 @@ components:
           minimum: 0
         cityName:
           type: string
+        regionId:
+          type: string
+        household:
+          type: string
+          enum: [single, couple, family_kids, elderly, big_family]
+    ImpactStatus:
+      type: string
+      enum: [pooled, issued, redeemed]
+      description: Жизненный цикл благотворительного вклада (в пуле сбора / сертификат выдан семье / погашен на кассе)
+    ImpactPurchasedItem:
+      type: object
+      required: [productId, name, unit, department, qty, unitPriceRub, totalRub]
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        unit:
+          type: string
+        department:
+          type: string
+        qty:
+          type: number
+        unitPriceRub:
+          type: number
+        totalRub:
+          type: number
+    ImpactCategoryBreakdown:
+      type: object
+      required: [department, totalRub, sharePct, itemsCount]
+      properties:
+        department:
+          type: string
+        totalRub:
+          type: number
+        sharePct:
+          type: number
+        itemsCount:
+          type: integer
+    ImpactTrailRecord:
+      type: object
+      description: Oбезличенный 0-PII «Трек помощи» семье (k-анонимизация НП, продуктовая раскладка по Росстату окт. 2026)
+      required:
+        [receiptHash, caseCode, status, statusLabel, recipientLabel, locationLabel, regionId, isPooledContribution, poolSharePct, basketBudgetRub, isDemoModel, amountRub, chain, date, source, dietNote, linkedQrJtiMasked, statusHonestyNote, compositionTitle, restrictionsNote, categories, items]
+      properties:
+        receiptHash:
+          type: string
+          pattern: "^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$"
+        caseCode:
+          type: string
+          pattern: "^X5F-[A-Z0-9-]+$"
+        status:
+          $ref: "#/components/schemas/ImpactStatus"
+        statusLabel:
+          type: string
+        recipientLabel:
+          type: string
+        locationLabel:
+          type: string
+        regionId:
+          type: string
+        isPooledContribution:
+          type: boolean
+        poolSharePct:
+          type: number
+        basketBudgetRub:
+          type: number
+        isDemoModel:
+          type: boolean
+        amountRub:
+          type: number
+        chain:
+          type: string
+        date:
+          type: string
+        source:
+          type: string
+        dietNote:
+          type: string
+        linkedQrJtiMasked:
+          type: string
+        statusHonestyNote:
+          type: string
+        compositionTitle:
+          type: string
+        restrictionsNote:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactCategoryBreakdown"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactPurchasedItem"
+    AdminRangePreset:
+      type: string
+      enum: ["1h", "24h", "3d", "7d", "1m", "3m", "6m", "9m", "1y", "custom"]
+    AdminDateRangeInfo:
+      type: object
+      required: [preset, fromMs, toMs, fromIso, toIso, anchorMs, anchorSource, bucketUnit, maWindow, label]
+      properties:
+        preset:
+          $ref: "#/components/schemas/AdminRangePreset"
+        fromMs:
+          type: integer
+        toMs:
+          type: integer
+        fromIso:
+          type: string
+        toIso:
+          type: string
+        anchorMs:
+          type: integer
+        anchorSource:
+          type: string
+          enum: [now, latest_entry, custom]
+        bucketUnit:
+          type: string
+          enum: ["5m", hour, day, week, month]
+        maWindow:
+          type: integer
+        label:
+          type: string
     RouletteSpinResponse:
       type: object
       required: [winner, winnerIndex, sectorStartDeg, sectorEndDeg, targetAngleDeg]
@@ -145,6 +269,65 @@ components:
         targetAngleDeg:
           type: number
           description: Clockwise angle [0..360) locked strictly inside winner sector
+    AdminAnalyticsSnapshot:
+      type: object
+      description: 0-PII organizer monitoring snapshot aggregating donations, family coverage (Rosstat), Tamagotchi/games/learning engagement, and QR/idempotency antifraud counters
+      required:
+        [mode, isSimulation, generatedAtIso, medianTableCostRub, userDonatedRub, familiesClosedReal, tamagotchi, gamesAndLearn, antifraud, chains, channels, funnel]
+      properties:
+        mode:
+          type: string
+          enum: [live, pilot_sim, imported]
+        isSimulation:
+          type: boolean
+        sourceLabel:
+          type: string
+        generatedAtIso:
+          type: string
+          format: date-time
+        dateRange:
+          $ref: "#/components/schemas/AdminDateRangeInfo"
+        spcMaWindow:
+          type: integer
+        medianTableCostRub:
+          type: integer
+        participantsCount:
+          type: integer
+        tamagotchiActiveCount:
+          type: integer
+        donorsCount:
+          type: integer
+        userDonatedRub:
+          type: number
+        totalDonatedRub:
+          type: number
+        userOperationsCount:
+          type: integer
+        familiesClosedReal:
+          type: number
+        foodSetsEq:
+          type: integer
+        tamagotchi:
+          type: object
+          additionalProperties: true
+        gamesAndLearn:
+          type: object
+          additionalProperties: true
+        antifraud:
+          type: object
+          additionalProperties: true
+        chains:
+          type: array
+          items:
+            type: object
+        channels:
+          type: array
+          items:
+            type: object
+        funnel:
+          type: array
+          items:
+            type: object
 paths:
   /x5/state:
     get:
@@ -327,6 +510,12 @@ paths:
                       type: integer
                       minimum: 40
                       maximum: 50000
+                    regionId:
+                      type: string
+                      description: Optional Rosstat subject id (e.g. mow, ta, sa) for 0-PII Impact Trail localization
+                    dietHousehold:
+                      type: string
+                      enum: [single, couple, family_kids, elderly, big_family]
       responses:
         "200":
           description: Suspended basket recorded in ledger
@@ -693,6 +882,12 @@ paths:
                       $ref: "#/components/schemas/ChainId"
                     source:
                       type: string
+                    regionId:
+                      type: string
+                      description: Optional Rosstat subject id (e.g. mow, ta, sa) for 0-PII Impact Trail localization
+                    dietHousehold:
+                      type: string
+                      enum: [single, couple, family_kids, elderly, big_family]
       responses:
         "200":
           description: Donation recorded with deterministic X5D receipt hash
@@ -1051,6 +1246,12 @@ paths:
                       type: integer
                       minimum: 40
                       maximum: 50000
+                    regionId:
+                      type: string
+                      description: Optional Rosstat subject id (e.g. mow, ta, sa) for 0-PII Impact Trail localization
+                    dietHousehold:
+                      type: string
+                      enum: [single, couple, family_kids, elderly, big_family]
       responses:
         "200":
           description: Suspended basket recorded in ledger
@@ -1153,3 +1354,147 @@ paths:
           description: Invalid cryptographic signature (forged or tampered QR)
         "410":
           description: Token expired (TTL exceeded), already redeemed, or revoked on reissue
+  /x5/charity/impact/{receiptHash}:
+    get:
+      tags: [FundCore]
+      operationId: getCharityImpactTrail
+      summary: Retrieve 0-PII «Трек помощи» traceability record for a ledger entry (X5D-*)
+      parameters:
+        - name: receiptHash
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$"
+      responses:
+        "200":
+          description: 0-PII recipient and Rosstat food breakdown trail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          impact:
+                            $ref: "#/components/schemas/ImpactTrailRecord"
+        "400":
+          description: Invalid X5D receiptHash format
+        "404":
+          description: Ledger entry not found
+  /x5/charity/impact/simulate-step:
+    post:
+      tags: [FundCore]
+      operationId: simulateCharityImpactStep
+      summary: Advance or set demo 0-PII impact lifecycle status (pooled -> issued -> redeemed)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [receiptHash]
+                  properties:
+                    receiptHash:
+                      type: string
+                      pattern: "^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$"
+                    targetStatus:
+                      $ref: "#/components/schemas/ImpactStatus"
+      responses:
+        "200":
+          description: Updated impact trail lifecycle status
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          receiptHash:
+                            type: string
+                          impactStatus:
+                            $ref: "#/components/schemas/ImpactStatus"
+                          impact:
+                            $ref: "#/components/schemas/ImpactTrailRecord"
+        "400":
+          description: Invalid receiptHash or targetStatus
+        "404":
+          description: Ledger entry not found
+  /x5/admin/analytics:
+    get:
+      tags: [FundCore]
+      operationId: getOrganizerAnalytics
+      summary: Retrieve 0-PII organizer monitoring snapshot (families helped, chain/channel breakdown, Tamagotchi/games/learning engagement, and QR antifraud audit)
+      security:
+        - X5IdOAuth: []
+      parameters:
+        - name: preset
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AdminRangePreset"
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Start date in MSK (YYYY-MM-DD or YYYY-MM-DDTHH:mm), used when preset=custom
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+          description: End date in MSK (YYYY-MM-DD or YYYY-MM-DDTHH:mm), used when preset=custom
+      responses:
+        "200":
+          description: Current 0-PII organizer monitoring snapshot
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          analytics:
+                            $ref: "#/components/schemas/AdminAnalyticsSnapshot"
+  /x5/admin/telemetry:
+    post:
+      tags: [FundCore]
+      operationId: recordOrganizerTelemetryEvent
+      summary: Record an anonymized 0-PII client telemetry event (basket built, memo printed, store checklist toggle, or dynamic QR issue/redeem/revoke/410-block)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventType]
+              properties:
+                eventType:
+                  type: string
+                  enum: [basket_built, checklist_toggle, memo_printed, qr_issued, qr_redeemed, qr_revoked, qr_blocked_410]
+                jti:
+                  type: string
+                  pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+                amountRub:
+                  type: integer
+                  minimum: 0
+                  maximum: 500000
+                regionId:
+                  type: string
+      responses:
+        "200":
+          description: Event recorded and updated organizer analytics returned
+        "400":
+          description: Unknown telemetry eventType

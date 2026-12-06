@@ -16,8 +16,23 @@ import {
   isDecorModelOwned,
   resolveDecorSelection,
 } from "./catalogs";
+import {
+  buildLiveAdminAnalytics,
+  createInitialTelemetryState,
+  normalizeTelemetryState,
+} from "./analytics";
+import { buildImpactTrail, resolveEffectiveImpactStatus } from "./impactTrail";
 import { computeLiveFairness, spinGrantRoulette } from "./leagues";
-import { REGIONS_DATASET, buildHolidayApiResponse } from "./pricing";
+import {
+  DEFAULT_QR_TTL_SECONDS,
+  MAX_QR_TTL_SECONDS,
+  MIN_QR_TTL_SECONDS,
+  encodeDemoQrPayload,
+  issueDemoQrToken,
+  redeemDemoQrToken,
+} from "./qrToken";
+import { formatMskDateRu } from "./timeWindow";
+import { REGIONS_DATASET, buildHolidayApiResponse, computeFundRegionalImpact } from "./pricing";
 import {
   FOOD_SET_UNIT_RUB,
   calculateRounding,
@@ -27,9 +42,12 @@ import {
   ledgerToJsonExport,
   VALID_ROUNDING_STEPS,
 } from "./rounding";
+import { INITIAL_COMMUNITIES } from "../data/campaigns";
 import { stripPiiFromText } from "./sanitize";
 import type {
   AchievementDef,
+  AdminDateRange,
+  AdminRangePreset,
   ApartmentState,
   ApiEnvelope,
   CampaignId,
@@ -40,7 +58,9 @@ import type {
   CityLeaderboardResponse,
   CityProjectDef,
   ComputedPromo,
+  DietProfile,
   HolidayTableMilestone,
+  ImpactStatus,
   LiveRootState,
   MascotGender,
   ProjectNewsDigestItem,
@@ -262,6 +282,7 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
         rivals: buildWeeklyRivals(weekKey),
         lastWeek: null,
       },
+      telemetry: createInitialTelemetryState(nowMs),
     },
   };
 }
@@ -427,6 +448,23 @@ export function normalizeRootState(
     charityLedger: Array.isArray(rx5.charityLedger)
       ? rx5.charityLedger
       : base.x5.charityLedger,
+    telemetry: normalizeTelemetryState(rx5.telemetry, nowMs),
+    ...(rx5.impactStatusOverrides && typeof rx5.impactStatusOverrides === "object"
+      ? (() => {
+          const cleanOverrides: Record<string, ImpactStatus> = {};
+          for (const [k, v] of Object.entries(rx5.impactStatusOverrides).slice(0, 60)) {
+            if (
+              /^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(k) &&
+              (v === "pooled" || v === "issued" || v === "redeemed")
+            ) {
+              cleanOverrides[k] = v;
+            }
+          }
+          return Object.keys(cleanOverrides).length
+            ? { impactStatusOverrides: cleanOverrides }
+            : {};
+        })()
+      : {}),
   };
   if (!x5.activeApartment || !x5.apartments[x5.activeApartment]?.unlocked) {
     x5.activeApartment = "studio";
@@ -832,6 +870,43 @@ function applyDonationAndCheckMilestones(
   return { newlyUnlockedEvents, autoTriggerEvent };
 }
 
+const VALID_REGION_IDS = new Set(REGIONS_DATASET.regions.map((r) => r.id));
+const VALID_HOUSEHOLDS = new Set<DietProfile["household"]>(["family_kids", "elderly", "couple"]);
+const VALID_RANGE_PRESETS = new Set<AdminRangePreset>([
+  "1h",
+  "24h",
+  "3d",
+  "7d",
+  "1m",
+  "3m",
+  "6m",
+  "9m",
+  "1y",
+  "custom",
+]);
+
+function normalizeOptionalRegionId(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const s = raw.trim();
+  return VALID_REGION_IDS.has(s) ? s : undefined;
+}
+
+function normalizeOptionalHousehold(raw: unknown): DietProfile["household"] | undefined {
+  if (typeof raw !== "string") return undefined;
+  const s = raw.trim() as DietProfile["household"];
+  return VALID_HOUSEHOLDS.has(s) ? s : undefined;
+}
+
+function resolveCityNameForRegionHint(x5: X5State, regionId?: string): string {
+  if (regionId) {
+    const comm = INITIAL_COMMUNITIES.find((c) => c.regionId === regionId);
+    if (comm) return comm.name;
+    const reg = REGIONS_DATASET.regions.find((r) => r.id === regionId);
+    if (reg) return reg.name;
+  }
+  return getCityById(x5.supportedRegionId).name;
+}
+
 function appendSplitCampaignLedger(
   x5: X5State,
   {
@@ -842,6 +917,8 @@ function appendSplitCampaignLedger(
     basketsEqTotal,
     nowMs,
     operationId,
+    regionId,
+    household,
   }: {
     prefix: string;
     chain: string;
@@ -850,6 +927,8 @@ function appendSplitCampaignLedger(
     basketsEqTotal: number;
     nowMs: number;
     operationId?: string;
+    regionId?: string;
+    household?: DietProfile["household"];
   },
 ): CharityLedgerEntry[] {
   const shares = splitAmountEqually(totalRub, campaignIds);
@@ -867,6 +946,8 @@ function appendSplitCampaignLedger(
         basketsEq: shareBaskets,
         nowMs,
         operationId: operationId ? `${operationId}_${s.campaignId}` : undefined,
+        regionId,
+        household,
       }),
     );
   });
@@ -882,6 +963,8 @@ function appendLedgerEntry(
     basketsEq,
     nowMs,
     operationId,
+    regionId,
+    household,
   }: {
     source: string;
     chain: string;
@@ -889,14 +972,19 @@ function appendLedgerEntry(
     basketsEq: number;
     nowMs: number;
     operationId?: string;
+    regionId?: string;
+    household?: DietProfile["household"];
   },
 ): CharityLedgerEntry {
+  const safeRegionId = normalizeOptionalRegionId(regionId);
+  const safeHousehold = normalizeOptionalHousehold(household);
   const city = getCityById(x5.supportedRegionId);
+  const cityName = resolveCityNameForRegionHint(x5, safeRegionId);
   const receiptHash = computeReceiptHash(
     new Date(nowMs).toISOString(),
     chain,
     amountRub,
-    city.id,
+    safeRegionId || city.id,
     operationId || `${source}:${x5.donationsRub}`,
   );
   const entry: CharityLedgerEntry = {
@@ -906,7 +994,9 @@ function appendLedgerEntry(
     chain,
     amountRub: Math.round(amountRub),
     basketsEq: Math.max(0, Math.round(basketsEq)),
-    cityName: city.name,
+    cityName,
+    ...(safeRegionId ? { regionId: safeRegionId } : {}),
+    ...(safeHousehold ? { household: safeHousehold } : {}),
   };
   x5.charityLedger = [entry, ...(x5.charityLedger || [])].slice(0, 60);
   return entry;
@@ -996,6 +1086,7 @@ function buildProjectWeeklyNews(
   cityName: string,
   votes: number,
   weekNum: number,
+  nowMs = Date.now(),
 ): ProjectNewsEntry[] {
   const hash = fnv1aHash(`${p.id}:${cityName}`);
   const basePct = 18 + (hash % 24) + Math.min(28, Math.round(votes / 25));
@@ -1027,11 +1118,10 @@ function buildProjectWeeklyNews(
     },
   ];
   return stages.map((st, idx) => {
-    const day = Math.max(1, 28 - idx * 7);
-    const month = idx === 2 ? "11" : "12";
+    const entryMs = nowMs - idx * 7 * 86_400_000;
     return {
       weekLabel: `Неделя ${Math.max(1, simWeek + st.offset)}`,
-      date: `${String(day).padStart(2, "0")}.${month}.2026`,
+      date: formatMskDateRu(entryMs),
       status: st.status,
       progressPct: st.pct,
       headline: st.headline,
@@ -1092,7 +1182,7 @@ export function buildCityLeaderboardResponse(
         const votes = (p.baseVotes || 0) + Number(votesMap[p.id] || 0);
         const news = Array.isArray(p.news) && p.news.length
           ? p.news
-          : buildProjectWeeklyNews(p, c.name, votes, weekNum);
+          : buildProjectWeeklyNews(p, c.name, votes, weekNum, nowMs);
         return {
           ...p,
           votes,
@@ -1224,6 +1314,8 @@ const OP_FINGERPRINT_KEYS = [
   "recipeId",
   "gameId",
   "id",
+  "receiptHash",
+  "targetStatus",
 ] as const;
 
 function buildOperationFingerprint(pathname: string, body?: Record<string, unknown>): string {
@@ -1272,16 +1364,37 @@ export function dispatchX5Action(
     method.toUpperCase() !== "GET" &&
     pathname !== "/x5/charity/holiday-basket" &&
     pathname !== "/x5/leaderboard" &&
-    pathname !== "/x5/city-leaderboard";
+    pathname !== "/x5/city-leaderboard" &&
+    pathname !== "/x5/admin/analytics" &&
+    pathname !== "/x5/charity/impact";
 
   const state = normalizeRootState(
     JSON.parse(JSON.stringify(prevState)) as Partial<LiveRootState>,
     nowMs,
   );
   const x5 = state.x5;
+  const tel = (x5.telemetry = normalizeTelemetryState(x5.telemetry, nowMs));
+  const touchTel = () => {
+    tel.lastUpdatedAt = new Date(nowMs).toISOString();
+  };
 
-  const rawOpId = typeof body?.operationId === "string" ? body.operationId.trim() : "";
-  const opId = /^[\w:.-]{1,128}$/.test(rawOpId) ? rawOpId : "";
+  let opId = "";
+  if (isMutation && body?.operationId !== undefined && body?.operationId !== null) {
+    if (typeof body.operationId !== "string") {
+      return {
+        state: prevState,
+        ...fail("Некорректный формат operationId (допустимы латиница, цифры и _ : . - до 128 символов)"),
+      };
+    }
+    const trimmedOpId = body.operationId.trim();
+    if (trimmedOpId.length > 0 && !/^[\w:.-]{1,128}$/.test(trimmedOpId)) {
+      return {
+        state: prevState,
+        ...fail("Некорректный формат operationId (допустимы латиница, цифры и _ : . - до 128 символов)"),
+      };
+    }
+    opId = trimmedOpId;
+  }
   if (isMutation && opId) {
     const opFp = buildOperationFingerprint(pathname, body);
     const prevFpMap = state.processedOpFingerprints || {};
@@ -1351,6 +1464,8 @@ export function dispatchX5Action(
       }
       x5.x5Points -= item.price || 0;
       x5.wardrobe.owned.push(itemId);
+      tel.wardrobePurchases += 1;
+      touchTel();
     }
     x5.wardrobe.equipped[category] = itemId;
     return {
@@ -1406,6 +1521,8 @@ export function dispatchX5Action(
         return { state: prevState, ...fail("Недостаточно баллов X5 Клуба") };
       }
       x5.x5Points -= price;
+      tel.decorPurchases += 1;
+      touchTel();
     }
     if (!apt.ownedDecor.includes(token)) {
       apt.ownedDecor.push(token);
@@ -1881,7 +1998,9 @@ export function dispatchX5Action(
       ? `Авточек (демо) · ${CHAIN_LABELS[chain] || "X5"}`
       : validReceiptTotal !== null
         ? `Округление чека · ${CHAIN_LABELS[chain] || "X5"}`
-        : `Округление / взнос · ${CHAIN_LABELS[chain] || "X5"}`;
+        : `Прямой взнос · ${CHAIN_LABELS[chain] || "X5"}`;
+    const regionHint = normalizeOptionalRegionId(body?.regionId);
+    const householdHint = normalizeOptionalHousehold(body?.dietHousehold);
     const entries = appendSplitCampaignLedger(x5, {
       prefix,
       chain,
@@ -1890,8 +2009,16 @@ export function dispatchX5Action(
       basketsEqTotal: addBaskets,
       nowMs,
       operationId: opId,
+      regionId: regionHint,
+      household: householdHint,
     });
     const entry = entries[0];
+    const donateChannel = isAutoCheck ? "auto_receipt" : validReceiptTotal !== null ? "rounding" : "direct";
+    tel.donationsByChannel[donateChannel].count += 1;
+    tel.donationsByChannel[donateChannel].rub = Number(
+      (tel.donationsByChannel[donateChannel].rub + amountRub).toFixed(2),
+    );
+    touchTel();
     const { lb } = ensureWeeklyLeaderboard(x5, nowMs);
     lb.userScore = (lb.userScore || 0) + ratingEarned;
 
@@ -1923,6 +2050,8 @@ export function dispatchX5Action(
     if (!x5.events.playedAutoEventIds.includes(ev.id)) x5.events.playedAutoEventIds.push(ev.id);
     if (x5.events.pendingAutoEventId === ev.id) x5.events.pendingAutoEventId = null;
     x5.events.lastPlayed = ev.id;
+    tel.deedsCompleted += 1;
+    touchTel();
     x5.events.history = [
       { id: ev.id, title: ev.title, rewardPoints: ev.rewardPoints, at: formatMskDateTime(nowMs) },
       ...(x5.events.history || []),
@@ -2016,6 +2145,8 @@ export function dispatchX5Action(
       x5.x5Points = (x5.x5Points || 0) + 15;
       bonus = 15;
       creditRegionalScore(x5, 15, city.id);
+      tel.cityVotesCast += 1;
+      touchTel();
     }
     const league = String(body?.league || "all");
     return {
@@ -2042,7 +2173,7 @@ export function dispatchX5Action(
     const roll =
       typeof body?.roll === "number" && Number.isFinite(body.roll)
         ? body.roll
-        : ((fnv1aHash(`${nowMs}:${league}:${ranked.length}`) % 10000) / 10000);
+        : 0.001;
     const spin = spinGrantRoulette(ranked, roll);
     if (!spin) return { state: prevState, ...fail("Нет городов в выбранной лиге") };
 
@@ -2058,6 +2189,8 @@ export function dispatchX5Action(
       winnerIndex: spin.winnerIndex,
       targetAngleDeg: spin.targetAngleDeg,
     };
+    tel.grantSpins += 1;
+    touchTel();
     return {
       state,
       ...ok({
@@ -2081,6 +2214,8 @@ export function dispatchX5Action(
       x5.mood = Math.min(100, x5.mood + 18);
       x5.x5Points = (x5.x5Points || 0) + 15;
       creditRegionalScore(x5, 15);
+      tel.washCount += 1;
+      touchTel();
     }
     return {
       state,
@@ -2162,6 +2297,8 @@ export function dispatchX5Action(
     }
     x5.x5Points = (x5.x5Points || 0) + ptsEarned;
     creditRegionalScore(x5, ptsEarned);
+    tel.cookCount += 1;
+    touchTel();
     return {
       state,
       ...ok({
@@ -2256,6 +2393,10 @@ export function dispatchX5Action(
     const valid = new Set(["room", "bathroom", "games", "deeds", "achievements"]);
     const newlyVisited = valid.has(section) && !x5.visitedSections.includes(section);
     if (newlyVisited) x5.visitedSections.push(section);
+    if (section === "room" || section === "bathroom") {
+      tel.tamagotchiVisits += 1;
+      touchTel();
+    }
     return {
       state,
       ...ok({
@@ -2286,25 +2427,12 @@ export function dispatchX5Action(
     }
     x5.claimedAchievements.push(id);
     x5.x5Points = (x5.x5Points || 0) + ach.bonusPoints;
-    let autoTriggerEvent: CharityEventDef | null = null;
-    if (ach.charityMatchRub > 0) {
-      autoTriggerEvent = applyDonationAndCheckMilestones(x5, ach.charityMatchRub).autoTriggerEvent;
-      x5.basketsDonated = (x5.basketsDonated || 0) + 1;
-      appendSplitCampaignLedger(x5, {
-        prefix: `Достижение «${ach.title}»`,
-        chain: "5ka",
-        totalRub: ach.charityMatchRub,
-        campaignIds: x5.selectedCampaignIds,
-        basketsEqTotal: 1,
-        nowMs,
-        operationId: opId,
-      });
-    }
+    const autoTriggerEvent: CharityEventDef | null = null;
     creditRegionalScore(x5, Math.round(ach.bonusPoints / 2));
     return {
       state,
       ...ok({
-        claimed: ach,
+        claimed: { ...ach, charityMatchRub: 0 },
         autoTriggerEvent,
         x5: decorateX5State(x5),
         promos: computeX5Promos(x5, nowMs),
@@ -2359,18 +2487,24 @@ export function dispatchX5Action(
       x5.x5Points = (x5.x5Points || 0) + milestoneBonusPts;
       if (milestoneCharityRub > 0) {
         totalCharityAdd += milestoneCharityRub;
-        x5.basketsDonated = (x5.basketsDonated || 0) + 1;
+        const milestoneBasketsEq = Math.floor(milestoneCharityRub / FOOD_SET_UNIT_RUB);
+        x5.basketsDonated = (x5.basketsDonated || 0) + milestoneBasketsEq;
         appendLedgerEntry(x5, {
           source: `Бонус марки ${brand.brand} за месяц`,
           chain: brand.chain,
           amountRub: milestoneCharityRub,
-          basketsEq: 1,
+          basketsEq: milestoneBasketsEq,
           nowMs,
           operationId: opId ? `${opId}_bonus` : undefined,
         });
       }
     }
     const { autoTriggerEvent, newlyUnlockedEvents } = applyDonationAndCheckMilestones(x5, totalCharityAdd);
+    tel.donationsByChannel.brand.count += 1;
+    tel.donationsByChannel.brand.rub = Number(
+      (tel.donationsByChannel.brand.rub + totalCharityAdd).toFixed(2),
+    );
+    touchTel();
     x5.brandProgress[brand.id] = cur;
     const basePts = Math.round(amountRub / 25);
     x5.x5Points = (x5.x5Points || 0) + basePts;
@@ -2404,12 +2538,13 @@ export function dispatchX5Action(
       cur.claimed = true;
       x5.x5Points = (x5.x5Points || 0) + brand.bonusPoints;
       autoTriggerEvent = applyDonationAndCheckMilestones(x5, brand.charityMatchRub).autoTriggerEvent;
-      x5.basketsDonated += 1;
+      const brandBasketsEq = Math.floor((brand.charityMatchRub || 0) / FOOD_SET_UNIT_RUB);
+      x5.basketsDonated += brandBasketsEq;
       appendLedgerEntry(x5, {
         source: `Бонус марки ${brand.brand}`,
         chain: brand.chain,
         amountRub: brand.charityMatchRub,
-        basketsEq: 1,
+        basketsEq: brandBasketsEq,
         nowMs,
         operationId: opId,
       });
@@ -2510,11 +2645,18 @@ export function dispatchX5Action(
 
     x5.suspendedItemsCount = (x5.suspendedItemsCount || 0) + 1;
     const { newlyUnlockedEvents, autoTriggerEvent } = applyDonationAndCheckMilestones(x5, amountRub + remainderRub);
+    tel.donationsByChannel.shelf.count += 1;
+    tel.donationsByChannel.shelf.rub = Number(
+      (tel.donationsByChannel.shelf.rub + amountRub + remainderRub).toFixed(2),
+    );
+    touchTel();
     const basketsEq = amountRub > 0 ? Math.floor(amountRub / FOOD_SET_UNIT_RUB) : 0;
     const remainderBasketsEq = remainderRub > 0 ? Math.floor(remainderRub / FOOD_SET_UNIT_RUB) : 0;
     x5.basketsDonated = (x5.basketsDonated || 0) + basketsEq + remainderBasketsEq;
     const mult = chain === "chizhik" ? 1.1 : 1.0;
     creditRegionalScore(x5, Math.round(((amountRub + remainderRub) / 4) * mult));
+    const regionHint = normalizeOptionalRegionId(body?.regionId);
+    const householdHint = normalizeOptionalHousehold(body?.dietHousehold);
     const entry = amountRub > 0
       ? appendLedgerEntry(x5, {
           source: usePoints ? `Конверсия ${pointsCost} ★ · ${productName}` : `Полка добра · ${productName}`,
@@ -2523,6 +2665,8 @@ export function dispatchX5Action(
           basketsEq,
           nowMs,
           operationId: opId,
+          regionId: regionHint,
+          household: householdHint,
         })
       : null;
     const remainderEntries =
@@ -2535,6 +2679,8 @@ export function dispatchX5Action(
             basketsEqTotal: remainderBasketsEq,
             nowMs,
             operationId: opId ? `${opId}_rem` : undefined,
+            regionId: regionHint,
+            household: householdHint,
           })
         : [];
     const remainderEntry = remainderEntries[0] || null;
@@ -2580,26 +2726,13 @@ export function dispatchX5Action(
       x5.claimedChallengeDecks.push(deckId);
       x5.x5Points = (x5.x5Points || 0) + deck.deckBonusPoints;
       creditRegionalScore(x5, deck.deckBonusPoints);
-      let autoTriggerEvent: CharityEventDef | null = null;
-      if (deck.deckBonusCharityRub > 0) {
-        autoTriggerEvent = applyDonationAndCheckMilestones(x5, deck.deckBonusCharityRub).autoTriggerEvent;
-        appendSplitCampaignLedger(x5, {
-          prefix: `Челлендж «${deck.title}»`,
-          chain: "5ka",
-          totalRub: deck.deckBonusCharityRub,
-          campaignIds: x5.selectedCampaignIds,
-          basketsEqTotal: 1,
-          nowMs,
-          operationId: opId,
-        });
-      }
       return {
         state,
         ...ok({
           deckClaimed: deck.id,
           bonusPoints: deck.deckBonusPoints,
-          charityMatchRub: deck.deckBonusCharityRub,
-          autoTriggerEvent,
+          charityMatchRub: 0,
+          autoTriggerEvent: null,
           x5: decorateX5State(x5),
           promos: computeX5Promos(x5, nowMs),
         }),
@@ -2638,30 +2771,17 @@ export function dispatchX5Action(
         return { state: prevState, ...fail("Сначала выполните условие задания") };
       }
     }
-    let taskAutoEvent: CharityEventDef | null = null;
     x5.completedChallengeTasks.push(foundTask.id);
-    if (foundTask.rewardType === "points") {
-      x5.x5Points = (x5.x5Points || 0) + foundTask.rewardValue;
-      creditRegionalScore(x5, foundTask.rewardValue);
-    } else {
-      taskAutoEvent = applyDonationAndCheckMilestones(x5, foundTask.rewardValue).autoTriggerEvent;
-      appendSplitCampaignLedger(x5, {
-        prefix: `Задание «${foundTask.title}»`,
-        chain: "5ka",
-        totalRub: foundTask.rewardValue,
-        campaignIds: x5.selectedCampaignIds,
-        basketsEqTotal: 1,
-        nowMs,
-        operationId: opId,
-      });
-    }
+    const awardedPoints = Math.max(50, Number(foundTask.rewardValue || 0));
+    x5.x5Points = (x5.x5Points || 0) + awardedPoints;
+    creditRegionalScore(x5, awardedPoints);
     return {
       state,
       ...ok({
         taskId: foundTask.id,
-        rewardValue: foundTask.rewardValue,
-        rewardType: foundTask.rewardType,
-        autoTriggerEvent: taskAutoEvent,
+        rewardValue: awardedPoints,
+        rewardType: "points",
+        autoTriggerEvent: null,
         x5: decorateX5State(x5),
         promos: computeX5Promos(x5, nowMs),
       }),
@@ -2838,6 +2958,11 @@ export function dispatchX5Action(
     const { lb } = ensureWeeklyLeaderboard(x5, nowMs);
     lb.userScore = (lb.userScore || 0) + ratingGain;
     lb.gamesPlayed = (lb.gamesPlayed || 0) + 1;
+    tel.miniGamesPlayed += 1;
+    if (won) tel.miniGamesWon += 1;
+    if (chizhikBoost) tel.chizhikBoostGames += 1;
+    tel.playsByGame[gameId] = (tel.playsByGame[gameId] || 0) + 1;
+    touchTel();
     const prevBest = lb.bestByGame[gameId] || 0;
     const isNewRecord = ratingGain > prevBest;
     if (isNewRecord) lb.bestByGame[gameId] = ratingGain;
@@ -2863,6 +2988,342 @@ export function dispatchX5Action(
         promos: computeX5Promos(x5, nowMs),
         leaderboard: buildLeaderboardResponse(state, nowMs),
         cityLeaderboard: buildCityLeaderboardResponse(state, "all", nowMs),
+      }),
+    };
+  }
+
+  if (pathname === "/x5/charity/impact" || pathname.startsWith("/x5/charity/impact/")) {
+    if (pathname === "/x5/charity/impact/simulate-step") {
+      const hash = String(body?.receiptHash || "").trim().toUpperCase();
+      if (!/^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(hash)) {
+        return { state: prevState, ...fail("Некорректный код операции X5D-*") };
+      }
+      const targetEntry = (x5.charityLedger || []).find((e) => e.receiptHash === hash);
+      if (!targetEntry) {
+        return { state: prevState, ...fail("Операция не найдена в локальном реестре", 404) };
+      }
+      const currentStatus = resolveEffectiveImpactStatus(
+        targetEntry,
+        x5.impactStatusOverrides?.[hash],
+      );
+      const rawTarget = typeof body?.targetStatus === "string" ? body.targetStatus.trim() : "";
+      let nextStatus: ImpactStatus;
+      if (rawTarget === "pooled" || rawTarget === "issued" || rawTarget === "redeemed") {
+        nextStatus = rawTarget;
+      } else if (rawTarget) {
+        return { state: prevState, ...fail("Недопустимый статус трека помощи") };
+      } else {
+        nextStatus = currentStatus === "pooled" ? "issued" : "redeemed";
+      }
+      const nextOverrides: Record<string, ImpactStatus> = {
+        ...(x5.impactStatusOverrides || {}),
+        [hash]: nextStatus,
+      };
+      const keys = Object.keys(nextOverrides);
+      if (keys.length > 60) {
+        for (const k of keys.slice(0, keys.length - 60)) delete nextOverrides[k];
+      }
+      x5.impactStatusOverrides = nextOverrides;
+      const medianRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
+      const impact = buildImpactTrail(targetEntry, nextStatus, medianRub);
+      return {
+        state,
+        ...ok({
+          receiptHash: hash,
+          impactStatus: nextStatus,
+          impact,
+          x5: decorateX5State(x5),
+        }),
+      };
+    }
+
+    const pathHash =
+      pathname.startsWith("/x5/charity/impact/")
+        ? pathname.slice("/x5/charity/impact/".length).trim().toUpperCase()
+        : "";
+    const hash = (pathHash || String(body?.receiptHash || searchParams.get("receiptHash") || "")).trim().toUpperCase();
+    if (!/^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(hash)) {
+      return { state: prevState, ...fail("Некорректный код операции X5D-*") };
+    }
+    const targetEntry = (x5.charityLedger || []).find((e) => e.receiptHash === hash);
+    if (!targetEntry) {
+      return { state: prevState, ...fail("Операция не найдена в локальном реестре", 404) };
+    }
+    const medianRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
+    const impact = buildImpactTrail(targetEntry, x5.impactStatusOverrides?.[hash], medianRub);
+    return {
+      state: prevState,
+      ...ok({ impact }),
+    };
+  }
+
+  if (pathname === "/x5/admin/analytics") {
+    const rawPreset = String(body?.preset || searchParams.get("preset") || "").trim() as AdminRangePreset;
+    const rawFrom = typeof (body?.from ?? searchParams.get("from")) === "string"
+      ? String(body?.from ?? searchParams.get("from")).trim()
+      : undefined;
+    const rawTo = typeof (body?.to ?? searchParams.get("to")) === "string"
+      ? String(body?.to ?? searchParams.get("to")).trim()
+      : undefined;
+    const range: AdminDateRange | undefined = VALID_RANGE_PRESETS.has(rawPreset)
+      ? { preset: rawPreset, fromIso: rawFrom, toIso: rawTo }
+      : undefined;
+    const impact = computeFundRegionalImpact(1_000_000);
+    const analytics = buildLiveAdminAnalytics(state, null, impact.medianTableCostRub, nowMs, range);
+    return {
+      state: prevState,
+      ...ok({ analytics }),
+    };
+  }
+
+  if (pathname === "/x5/admin/telemetry") {
+    const eventType = String(body?.eventType || "").trim();
+    const ALLOWED_EVENTS = new Set([
+      "basket_built",
+      "checklist_toggle",
+      "memo_printed",
+      "qr_issued",
+      "qr_redeemed",
+      "qr_revoked",
+      "qr_blocked_410",
+    ]);
+    if (!ALLOWED_EVENTS.has(eventType)) {
+      return {
+        state: prevState,
+        ...fail("Неизвестный тип события телеметрии"),
+      };
+    }
+    if (eventType === "basket_built") tel.basketsBuilt += 1;
+    if (eventType === "checklist_toggle") tel.checklistToggles += 1;
+    if (eventType === "memo_printed") tel.memosPrinted += 1;
+    if (
+      eventType === "qr_issued" ||
+      eventType === "qr_redeemed" ||
+      eventType === "qr_revoked" ||
+      eventType === "qr_blocked_410"
+    ) {
+      const qrMap = {
+        qr_issued: "issued",
+        qr_redeemed: "redeemed",
+        qr_revoked: "revoked",
+        qr_blocked_410: "blocked_410",
+      } as const;
+      const evKey = qrMap[eventType];
+      if (evKey === "issued") tel.qrIssued += 1;
+      if (evKey === "redeemed") tel.qrRedeemed += 1;
+      if (evKey === "revoked") tel.qrRevoked += 1;
+      if (evKey === "blocked_410") tel.qrBlocked410 += 1;
+      const safeJti = String(body?.jti || "")
+        .replace(/[^A-Z0-9-]/gi, "")
+        .slice(0, 24)
+        .toUpperCase();
+      const safeRegion =
+        String(body?.regionId || "mow")
+          .replace(/[^a-z0-9_-]/gi, "")
+          .slice(0, 12) || "mow";
+      const safeAmount = Math.max(0, Math.min(500_000, Math.round(Number(body?.amountRub || 0) || 0)));
+      if (safeJti) {
+        tel.lastQrEvents = [
+          {
+            jti: safeJti,
+            event: evKey,
+            amountRub: safeAmount,
+            regionId: safeRegion,
+            atIso: new Date(nowMs).toISOString(),
+          },
+          ...tel.lastQrEvents,
+        ].slice(0, 20);
+      }
+    }
+    touchTel();
+    const impact = computeFundRegionalImpact(1_000_000);
+    return {
+      state,
+      ...ok({
+        recorded: eventType,
+        analytics: buildLiveAdminAnalytics(state, null, impact.medianTableCostRub, nowMs),
+      }),
+    };
+  }
+
+  // --- OpenAPI FundCore: POST /x5/charity/qr-token (выпуск одноразового динамического QR с TTL) ---
+  if (method === "POST" && pathname === "/x5/charity/qr-token") {
+    const rawAmt = Number(body?.amountRub);
+    if (!Number.isFinite(rawAmt) || !Number.isInteger(rawAmt) || rawAmt < 1 || rawAmt > 500_000) {
+      return {
+        state: prevState,
+        ...fail("Invalid amountRub: must be an integer between 1 and 500000", 400),
+      };
+    }
+    const rawTtl = body?.ttlSeconds === undefined ? DEFAULT_QR_TTL_SECONDS : Number(body.ttlSeconds);
+    if (
+      !Number.isFinite(rawTtl) ||
+      !Number.isInteger(rawTtl) ||
+      rawTtl < MIN_QR_TTL_SECONDS ||
+      rawTtl > MAX_QR_TTL_SECONDS
+    ) {
+      return {
+        state: prevState,
+        ...fail(`Invalid ttlSeconds: must be between ${MIN_QR_TTL_SECONDS} and ${MAX_QR_TTL_SECONDS}`, 400),
+      };
+    }
+    const regionStr = String(body?.regionId || "").trim();
+    if (!regionStr) {
+      return {
+        state: prevState,
+        ...fail("regionId is required", 400),
+      };
+    }
+    if (!x5.qrTokenRegistry || typeof x5.qrTokenRegistry !== "object") {
+      x5.qrTokenRegistry = {};
+    }
+
+    const prevJtiRaw = typeof body?.revokePreviousJti === "string" ? body.revokePreviousJti.trim() : "";
+    let revokedPreviousJti: string | undefined;
+    if (prevJtiRaw && x5.qrTokenRegistry[prevJtiRaw]?.status === "active") {
+      x5.qrTokenRegistry[prevJtiRaw].status = "revoked";
+      revokedPreviousJti = prevJtiRaw;
+      tel.qrRevoked += 1;
+      tel.lastQrEvents = [
+        {
+          jti: prevJtiRaw,
+          event: "revoked" as const,
+          amountRub: x5.qrTokenRegistry[prevJtiRaw].amountRub,
+          regionId: x5.qrTokenRegistry[prevJtiRaw].regionId,
+          atIso: new Date(nowMs).toISOString(),
+        },
+        ...tel.lastQrEvents,
+      ].slice(0, 20);
+    }
+
+    const tok = issueDemoQrToken({
+      amountRub: rawAmt,
+      regionId: regionStr,
+      ttlSeconds: rawTtl,
+      nowMs,
+    });
+    const sigHex = fnv1aHash(`${tok.jti}:${tok.amountRub}:${tok.regionId}:${tok.expiresAtMs}`)
+      .toString(16)
+      .toUpperCase()
+      .padStart(8, "0");
+    const signature = `DEMO_HMAC_${sigHex}`;
+    tok.signature = signature;
+    if (revokedPreviousJti) tok.revokedPreviousJti = revokedPreviousJti;
+
+    x5.qrTokenRegistry[tok.jti] = {
+      ...tok,
+      signature,
+    };
+    const regKeys = Object.keys(x5.qrTokenRegistry);
+    if (regKeys.length > 60) {
+      for (const oldKey of regKeys.slice(0, regKeys.length - 60)) {
+        delete x5.qrTokenRegistry[oldKey];
+      }
+    }
+
+    tel.qrIssued += 1;
+    tel.lastQrEvents = [
+      {
+        jti: tok.jti,
+        event: "issued" as const,
+        amountRub: tok.amountRub,
+        regionId: tok.regionId,
+        atIso: new Date(nowMs).toISOString(),
+      },
+      ...tel.lastQrEvents,
+    ].slice(0, 20);
+    touchTel();
+
+    return {
+      state,
+      ...ok({
+        jti: tok.jti,
+        amountRub: tok.amountRub,
+        regionId: tok.regionId,
+        issuedAt: tok.issuedAtIso,
+        expiresAt: tok.expiresAtIso,
+        issuedAtMs: tok.issuedAtMs,
+        expiresAtMs: tok.expiresAtMs,
+        ttlSeconds: tok.ttlSeconds,
+        singleUse: true as const,
+        status: "active" as const,
+        ...(revokedPreviousJti ? { revokedPreviousJti } : {}),
+        signature,
+        qrPayload: encodeDemoQrPayload(tok),
+      }),
+    };
+  }
+
+  // --- OpenAPI FundCore: POST /x5/charity/qr-redeem (атомарное одноразовое гашение QR) ---
+  if (method === "POST" && pathname === "/x5/charity/qr-redeem") {
+    const jti = typeof body?.jti === "string" ? body.jti.trim() : "";
+    const signature = typeof body?.signature === "string" ? body.signature.trim() : "";
+    if (!jti || !signature) {
+      return {
+        state: prevState,
+        ...fail("Invalid cryptographic signature (missing jti or signature)", 403),
+      };
+    }
+    const stored = x5.qrTokenRegistry?.[jti];
+    if (!stored || stored.signature !== signature) {
+      return {
+        state: prevState,
+        ...fail("Invalid cryptographic signature (forged or tampered QR)", 403),
+      };
+    }
+    const redeemRes = redeemDemoQrToken(stored, nowMs);
+    if (!redeemRes.ok) {
+      tel.qrBlocked410 += 1;
+      tel.lastQrEvents = [
+        {
+          jti: stored.jti,
+          event: "blocked_410" as const,
+          amountRub: stored.amountRub,
+          regionId: stored.regionId,
+          atIso: new Date(nowMs).toISOString(),
+        },
+        ...tel.lastQrEvents,
+      ].slice(0, 20);
+      touchTel();
+      return {
+        state,
+        status: 410,
+        payload: {
+          success: false,
+          error: redeemRes.message,
+          data: {
+            status: 410,
+            code: redeemRes.code,
+            httpStatus: 410,
+            jti: stored.jti,
+          },
+        },
+      };
+    }
+
+    tel.qrRedeemed += 1;
+    tel.lastQrEvents = [
+      {
+        jti: stored.jti,
+        event: "redeemed" as const,
+        amountRub: stored.amountRub,
+        regionId: stored.regionId,
+        atIso: new Date(nowMs).toISOString(),
+      },
+      ...tel.lastQrEvents,
+    ].slice(0, 20);
+    touchTel();
+
+    return {
+      state,
+      ...ok({
+        redeemed: true,
+        code: redeemRes.code,
+        jti: stored.jti,
+        amountRub: stored.amountRub,
+        regionId: stored.regionId,
+        redeemedAtIso: redeemRes.redeemedAtIso,
+        message: redeemRes.message,
       }),
     };
   }

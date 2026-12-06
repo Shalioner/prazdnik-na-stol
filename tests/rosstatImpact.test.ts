@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   REGIONS_DATASET,
+  buildDemoStorePriceCsv,
   buildHolidayBasket,
   compareAgainstCarbHeavyBaseline,
   computeFundRegionalImpact,
   fundImpactToCsv,
   getPriorityOrder,
+  parseCustomPricesCsv,
+  saveCustomPriceOverride,
 } from "../src/core/pricing";
 import { calculateRounding, ledgerToCsvExport, ledgerToJsonExport } from "../src/core/rounding";
 import { createInitialRootState } from "../src/core/engine";
@@ -86,5 +89,106 @@ describe("Real Rosstat 10-2026 Dataset, Before/After Nutrition & 1M RUB Fund Imp
 
     const csv = ledgerToCsvExport(s0.x5.charityLedger, s0.x5.donationsRub).replace(/^\uFEFF/, "").split("\r\n");
     expect(csv.length).toBe(2); // comment + header only, 0 seed rows
+  });
+
+  it("isolates custom store CSV override from 85-region Rosstat comparisons while applying it to constructor", () => {
+    const storageMap = new Map<string, string>();
+    const prevStorageDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          storageMap.set(k, v);
+        },
+        removeItem: (k: string) => {
+          storageMap.delete(k);
+        },
+      },
+    });
+
+    const baselineImpact = computeFundRegionalImpact(1_000_000);
+    const rosstatBasket = buildHolidayBasket({
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+      customPrices: null,
+    });
+
+    const parsed = parseCustomPricesCsv(buildDemoStorePriceCsv(), "demo-5ka.csv");
+    expect(parsed.ok).toBe(true);
+    expect(parsed.override).toBeTruthy();
+
+    saveCustomPriceOverride(parsed.override!);
+    try {
+      // Constructor default path DOES use the saved localStorage CSV override
+      const constructorWithCsv = buildHolidayBasket({
+        regionId: "sa",
+        settlement: "city",
+        budget: 5000,
+        x5CharityDiscount: true,
+        diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+      });
+      expect(constructorWithCsv.customPriceApplied).toBe(true);
+      expect(constructorWithCsv.singleBasketFinal).not.toBe(rosstatBasket.singleBasketFinal);
+
+      // 85-region Rosstat calculator remains completely isolated from localStorage store CSV
+      const impactWithCsv = computeFundRegionalImpact(1_000_000);
+      expect(impactWithCsv.medianTableCostRub).toBe(baselineImpact.medianTableCostRub);
+      expect(impactWithCsv.mostAffordable[0].fullTableCostRub).toBe(
+        baselineImpact.mostAffordable[0].fullTableCostRub,
+      );
+      expect(impactWithCsv.mostExpensive[0].fullTableCostRub).toBe(
+        baselineImpact.mostExpensive[0].fullTableCostRub,
+      );
+      expect(impactWithCsv.mostAffordable[0].fullTableCostRub).toBeLessThan(
+        impactWithCsv.mostExpensive[0].fullTableCostRub,
+      );
+
+      // Explicit customPrices: null keeps Rosstat contrasts intact
+      const isolatedContrast = buildHolidayBasket({
+        regionId: "sa",
+        settlement: "city",
+        budget: 5000,
+        x5CharityDiscount: true,
+        diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+        customPrices: null,
+      });
+      expect(isolatedContrast.customPriceApplied).toBeFalsy();
+      expect(isolatedContrast.singleBasketFinal).toBe(rosstatBasket.singleBasketFinal);
+    } finally {
+      saveCustomPriceOverride(null);
+      if (prevStorageDesc) {
+        Object.defineProperty(globalThis, "localStorage", prevStorageDesc);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
+  });
+
+  it("compares animal complete protein & protein kcal share across 4 regions without inversion or fake penalties, and keeps 85-region fund impact on pure Rosstat prices", () => {
+    for (const rid of ["mow", "kda", "sa", "chu"]) {
+      const b = buildHolidayBasket({
+        regionId: rid,
+        settlement: "city",
+        budget: 5000,
+        x5CharityDiscount: true,
+        diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+        customPrices: null,
+      });
+      const cmp = compareAgainstCarbHeavyBaseline(b.items, "family_kids", b.singleBasketFinal, b.region.prices);
+      expect(cmp.balancedAnimalProteinG, `${rid} animal protein`).toBeGreaterThan(350);
+      expect(cmp.baselineAnimalProteinG).toBe(0);
+      expect(cmp.balancedProteinSharePct, `${rid} kcal%`).toBeGreaterThan(cmp.baselineProteinSharePct);
+      expect(cmp.balancedProduceAndDairyCount).toBeGreaterThan(cmp.baselineProduceAndDairyCount);
+    }
+
+    const impact = computeFundRegionalImpact(1_000_000);
+    const chukotka = impact.allRegions.find((r) => r.regionId === "chu")!;
+    expect(chukotka.hasX5).toBe(false);
+    // Pure Rosstat prices without X5 -5% discount (full 25-item Chukotka basket = 11 302 RUB)
+    expect(chukotka.fullTableCostRub).toBe(11302);
   });
 });

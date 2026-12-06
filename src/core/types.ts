@@ -459,6 +459,10 @@ export interface CharityLedgerEntry {
   cityName: string;
   /** Пометка стартовой демо-записи (исключается из публичного экспорта) */
   demo?: boolean;
+  /** Внутренняя подсказка региона (не попадает в 7-ключевой публичный экспорт) */
+  regionId?: string;
+  /** Внутренняя подсказка профиля получателя (не попадает в публичный экспорт) */
+  household?: DietProfile["household"];
 }
 
 export interface BrandProgressItem {
@@ -499,6 +503,352 @@ export interface LastRouletteWinner {
   spunAt: string;
   winnerIndex?: number;
   targetAngleDeg?: number;
+}
+
+export type DonationChannelKey = "rounding" | "shelf" | "brand" | "direct" | "auto_receipt";
+
+export type QrAuditEventType = "issued" | "redeemed" | "revoked" | "blocked_410";
+
+export interface QrAuditEvent {
+  jti: string;
+  event: QrAuditEventType;
+  amountRub: number;
+  regionId: string;
+  atIso: string;
+}
+
+export interface X5TelemetryState {
+  tamagotchiVisits: number;
+  washCount: number;
+  cookCount: number;
+  wardrobePurchases: number;
+  decorPurchases: number;
+  deedsCompleted: number;
+  miniGamesPlayed: number;
+  miniGamesWon: number;
+  playsByGame: Record<string, number>;
+  chizhikBoostGames: number;
+  cityVotesCast: number;
+  grantSpins: number;
+  basketsBuilt: number;
+  checklistToggles: number;
+  memosPrinted: number;
+  donationsByChannel: Record<DonationChannelKey, { count: number; rub: number }>;
+  qrIssued: number;
+  qrRedeemed: number;
+  qrRevoked: number;
+  qrBlocked410: number;
+  lastQrEvents: QrAuditEvent[];
+  lastUpdatedAt: string;
+}
+
+export type AdminDataMode = "live" | "pilot_sim" | "imported";
+
+export type AdminViewTab = "fund" | "analyst";
+
+export interface AdminDonationTier {
+  id: string;
+  label: string;
+  sublabel: string;
+  opsCount: number;
+  opsSharePct: number;
+  amountRub: number;
+  rubSharePct: number;
+  color: string;
+}
+
+export interface AdminRosstatGroupSummary {
+  group: "x5_present" | "no_x5";
+  label: string;
+  color: string;
+  n: number;
+  min: number;
+  q1: number;
+  median: number;
+  q3: number;
+  max: number;
+  iqr: number;
+  mean: number;
+  familiesAtMedian: number;
+}
+
+export interface AdminRosstatComparison {
+  fundBudgetRub: number;
+  dataPeriod: string;
+  groups: AdminRosstatGroupSummary[];
+  regions: {
+    regionId: string;
+    regionName: string;
+    district: string;
+    hasX5: boolean;
+    fullTableCostRub: number;
+    familiesCoveredByRealCost: number;
+    priceIndex: number;
+  }[];
+}
+
+export interface AdminChainBreakdown {
+  chain: X5Chain;
+  label: string;
+  amountRub: number;
+  opsCount: number;
+  sharePct: number;
+}
+
+export interface AdminChannelBreakdown {
+  channel: DonationChannelKey;
+  label: string;
+  amountRub: number;
+  opsCount: number;
+  sharePct: number;
+}
+
+export interface AdminCityBreakdown {
+  cityName: string;
+  amountRub: number;
+  opsCount: number;
+  familiesEq: number;
+}
+
+export interface AdminFunnelStep {
+  id: string;
+  label: string;
+  count: number;
+  pctOfTop: number;
+  sublabel: string;
+}
+
+export interface AdminCohortComparison {
+  gamifiedUsers: number;
+  nonGamifiedUsers: number;
+  gamifiedD7RetentionPct: number;
+  nonGamifiedD7RetentionPct: number;
+  gamifiedDonorConvPct: number;
+  nonGamifiedDonorConvPct: number;
+  gamifiedRepeatDonorPct: number;
+  nonGamifiedRepeatDonorPct: number;
+  gamifiedMedianRub: number;
+  nonGamifiedMedianRub: number;
+  gamifiedAvgRub: number;
+  nonGamifiedAvgRub: number;
+  gamifiedFamiliesClosed: number;
+  nonGamifiedFamiliesClosed: number;
+}
+
+export interface AdminRetentionPoint {
+  day: number;
+  label: string;
+  gamifiedPct: number;
+  gamifiedLowPct: number;
+  gamifiedHighPct: number;
+  controlPct: number;
+  controlLowPct: number;
+  controlHighPct: number;
+}
+
+export interface AdminAbMetricTest {
+  id: string;
+  label: string;
+  gamifiedPct: number;
+  controlPct: number;
+  diffPp: number;
+  ciLowPp: number;
+  ciHighPp: number;
+  zStat: number;
+  pValue: number;
+  significant95: boolean;
+}
+
+export interface AdminSpcSeries {
+  points: {
+    index: number;
+    label: string;
+    value: number;
+    ma7: number;
+    opsCount: number;
+    familiesEq: number;
+    zScore: number;
+    status: "normal" | "warning" | "anomaly";
+    isPartial?: boolean;
+  }[];
+  mean: number;
+  stdDev: number;
+  ucl2: number;
+  lcl2: number;
+  ucl3: number;
+  lcl3: number;
+  anomalyCount: number;
+  warningCount: number;
+}
+
+export interface AdminDistributionSummary {
+  n: number;
+  min: number;
+  q1: number;
+  median: number;
+  q3: number;
+  iqr: number;
+  whiskerLow: number;
+  whiskerHigh: number;
+  p90: number;
+  p95: number;
+  max: number;
+  mean: number;
+  variance: number;
+  stdDev: number;
+  cvPct: number;
+  skewness: number;
+  outliers: number[];
+}
+
+export type AdminRangePreset = "1h" | "24h" | "3d" | "7d" | "1m" | "3m" | "6m" | "9m" | "1y" | "custom";
+
+export type AdminBucketUnit = "5m" | "hour" | "day" | "week" | "month";
+
+export interface AdminDateRange {
+  preset: AdminRangePreset;
+  /** YYYY-MM-DD (или YYYY-MM-DDTHH:mm) по Москве (UTC+3), используется при preset === "custom" */
+  fromIso?: string;
+  toIso?: string;
+}
+
+export interface ResolvedAdminDateRange {
+  preset: AdminRangePreset;
+  fromMs: number;
+  toMs: number;
+  fromIso: string;
+  toIso: string;
+  anchorMs: number;
+  anchorSource: "now" | "latest_entry" | "custom";
+  bucketUnit: AdminBucketUnit;
+  maWindow: number;
+  label: string;
+}
+
+export type ImpactStatus = "pooled" | "issued" | "redeemed";
+
+export interface ImpactPurchasedItem {
+  productId: string;
+  name: string;
+  unit: string;
+  department: string;
+  qty: number;
+  unitPriceRub: number;
+  totalRub: number;
+}
+
+export interface ImpactCategoryBreakdown {
+  department: string;
+  totalRub: number;
+  sharePct: number;
+  itemsCount: number;
+}
+
+export interface ImpactTrailSummary {
+  receiptHash: string;
+  caseCode: string;
+  status: ImpactStatus;
+  statusLabel: string;
+  recipientLabel: string;
+  locationLabel: string;
+  regionId: string;
+  isPooledContribution: boolean;
+  poolSharePct: number;
+  basketBudgetRub: number;
+  isDemoModel: boolean;
+}
+
+export interface ImpactTrailRecord extends ImpactTrailSummary {
+  amountRub: number;
+  chain: X5Chain | string;
+  date: string;
+  source: string;
+  dietNote: string;
+  linkedQrJtiMasked: string;
+  statusHonestyNote: string;
+  compositionTitle: string;
+  restrictionsNote: string;
+  categories: ImpactCategoryBreakdown[];
+  items: ImpactPurchasedItem[];
+}
+
+export interface AdminAnalyticsSnapshot {
+  mode: AdminDataMode;
+  isSimulation: boolean;
+  sourceLabel: string;
+  disclaimer: string;
+  generatedAtIso: string;
+  dateRange?: ResolvedAdminDateRange;
+  spcMaWindow?: number;
+  medianTableCostRub: number;
+  participantsCount: number;
+  tamagotchiActiveCount: number;
+  donorsCount: number;
+  userDonatedRub: number;
+  totalDonatedRub: number;
+  demoSeedRub: number;
+  userOperationsCount: number;
+  avgDonationRub: number;
+  medianDonationRub: number;
+  familiesClosedReal: number;
+  familiesClosedTotal: number;
+  foodSetsEq: number;
+  tamagotchi: {
+    visits: number;
+    washCount: number;
+    cookCount: number;
+    wardrobePurchases: number;
+    decorPurchases: number;
+    wardrobeOwned: number;
+    studioCompletionPct: number;
+    deedsCompleted: number;
+    totalTouches: number;
+    holidayTableDishesUnlocked: number;
+    holidayTableProgressPct: number;
+  };
+  gamesAndLearn: {
+    miniGamesPlayed: number;
+    miniGamesWon: number;
+    playsByGame: Record<string, number>;
+    chizhikBoostGames: number;
+    cityVotesCast: number;
+    grantSpins: number;
+    learnStepsCompleted: number;
+    learnModulesCompleted: number;
+    shelfInspectorPlays: number;
+    shelfInspectorBestScore: number;
+    basketsBuilt: number;
+    checklistToggles: number;
+    memosPrinted: number;
+  };
+  antifraud: {
+    qrIssued: number;
+    qrRedeemed: number;
+    qrRevoked: number;
+    qrBlocked410: number;
+    idempotentOpsProcessed: number;
+    piiViolationsCount: number;
+    maxDonationLimitRub: number;
+    recentQrEvents: QrAuditEvent[];
+  };
+  chains: AdminChainBreakdown[];
+  channels: AdminChannelBreakdown[];
+  topCities: AdminCityBreakdown[];
+  donationTiers: AdminDonationTier[];
+  funnelUnitLabel: string;
+  funnel: AdminFunnelStep[];
+  spcSeries: AdminSpcSeries;
+  donationDistribution: AdminDistributionSummary;
+  rosstatComparison: AdminRosstatComparison;
+  retentionCurve: AdminRetentionPoint[] | null;
+  abTests: AdminAbMetricTest[] | null;
+  cohortComparison: AdminCohortComparison | null;
+  ledgerEntries: CharityLedgerEntry[];
+  importedMeta?: {
+    filesCount: number;
+    fileNames: string[];
+    duplicatesSkipped: number;
+  };
 }
 
 export interface X5State {
@@ -550,6 +900,28 @@ export interface X5State {
   suspendedItemsCount: number;
   roundingStep: number;
   weeklyLeaderboard?: WeeklyLeaderboardState;
+  telemetry?: X5TelemetryState;
+  /** Демо-переходы этапов трека помощи (ключ X5D-*, значение pooled|issued|redeemed) */
+  impactStatusOverrides?: Record<string, ImpactStatus>;
+  /** Локальный реестр демо-QR токенов для маршрутов POST /x5/charity/qr-token и /qr-redeem */
+  qrTokenRegistry?: Record<
+    string,
+    {
+      jti: string;
+      amountRub: number;
+      regionId: string;
+      issuedAtMs: number;
+      expiresAtMs: number;
+      issuedAtIso: string;
+      expiresAtIso: string;
+      ttlSeconds: number;
+      singleUse: true;
+      status: "active" | "redeemed" | "revoked";
+      redeemedAtIso?: string;
+      revokedPreviousJti?: string;
+      signature: string;
+    }
+  >;
 }
 
 export interface ApartmentCompletion {

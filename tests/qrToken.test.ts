@@ -9,6 +9,7 @@ import {
   redeemDemoQrToken,
 } from "../src/core/qrToken";
 import { renderQrSvg } from "../src/components/qrSvg";
+import { createInitialRootState, dispatchX5Action } from "../src/core/engine";
 
 describe("Anti-fraud dynamic QR token model (unique jti, arbitrary amount, TTL, single-use)", () => {
   it("generates 1,000 strictly unique jti tokens even for identical amount and timestamp", () => {
@@ -87,5 +88,83 @@ describe("Anti-fraud dynamic QR token model (unique jti, arbitrary amount, TTL, 
     const svg = renderQrSvg(payload, { sizePx: 96, margin: 2 });
     const rects = (svg.match(/<rect /g) || []).length;
     expect(rects).toBeGreaterThan(100);
+  });
+
+  it("handles OpenAPI POST /x5/charity/qr-token and POST /x5/charity/qr-redeem in engine.ts (200, 403 forged, 410 replay & revoked)", () => {
+    const now = Date.UTC(2026, 11, 6, 15, 0, 0);
+    let st = createInitialRootState(now);
+
+    const badAmt = dispatchX5Action(st, "POST", "/x5/charity/qr-token", { amountRub: 0, regionId: "mow" }, now);
+    expect(badAmt.status).toBe(400);
+
+    const issued1 = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-token",
+      { amountRub: 5000, regionId: "sa", ttlSeconds: 60 },
+      now,
+    );
+    expect(issued1.status).toBe(200);
+    st = issued1.state;
+    const jti1 = String(issued1.payload.data?.jti || "");
+    const sig1 = String(issued1.payload.data?.signature || "");
+    expect(jti1).toMatch(/^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/);
+    expect(sig1.length).toBeGreaterThan(6);
+
+    // Reissue revokes jti1
+    const issued2 = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-token",
+      { amountRub: 5000, regionId: "sa", ttlSeconds: 60, revokePreviousJti: jti1 },
+      now + 1000,
+    );
+    expect(issued2.status).toBe(200);
+    expect(issued2.payload.data?.revokedPreviousJti).toBe(jti1);
+    st = issued2.state;
+    const jti2 = String(issued2.payload.data?.jti || "");
+    const sig2 = String(issued2.payload.data?.signature || "");
+
+    // Forged signature -> 403
+    const forged = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-redeem",
+      { jti: jti2, signature: "FORGED_SIG", posTerminalId: "DEMO-POS-5555" },
+      now + 2000,
+    );
+    expect(forged.status).toBe(403);
+
+    // Revoked token -> 410
+    const revokedRes = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-redeem",
+      { jti: jti1, signature: sig1, posTerminalId: "DEMO-POS-5555" },
+      now + 2000,
+    );
+    expect(revokedRes.status).toBe(410);
+    st = revokedRes.state;
+
+    // First valid redeem -> 200
+    const redeemOk = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-redeem",
+      { jti: jti2, signature: sig2, posTerminalId: "DEMO-POS-5555" },
+      now + 3000,
+    );
+    expect(redeemOk.status).toBe(200);
+    st = redeemOk.state;
+
+    // Second replay redeem -> 410
+    const replay = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-redeem",
+      { jti: jti2, signature: sig2, posTerminalId: "DEMO-POS-5555" },
+      now + 4000,
+    );
+    expect(replay.status).toBe(410);
   });
 });

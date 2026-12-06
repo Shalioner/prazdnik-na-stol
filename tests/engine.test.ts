@@ -301,7 +301,9 @@ describe("X5 Unified Core Engine (PR-3)", () => {
       id: "all_sections_tour",
     });
     expect(claim.payload.success).toBe(true);
-    expect(claim.state.x5.donationsRub).toBe(s.x5.donationsRub + 100);
+    expect(claim.state.x5.donationsRub).toBe(s.x5.donationsRub);
+    expect(claim.state.x5.charityLedger.length).toBe(s.x5.charityLedger.length);
+    expect(claim.state.x5.x5Points).toBeGreaterThan(s.x5.x5Points);
     s = claim.state;
 
     const brandRes = dispatchX5Action(s, "POST", "/x5/charity/brand-purchase", {
@@ -634,6 +636,37 @@ describe("X5 Unified Core Engine (PR-3)", () => {
     expect(repeatClaim.state.x5.x5Points).toBe(pointsAfterClaim);
     expect(repeatClaim.state.x5.donationsRub).toBe(donationsAfterClaim);
     expect(repeatClaim.state.x5.charityLedger.length).toBe(ledgerAfterClaim);
-    expect(ledgerAfterClaim).toBeGreaterThanOrEqual(ledgerAfterBasket);
+    expect(ledgerAfterClaim).toBe(ledgerAfterBasket);
+    expect(donationsAfterClaim).toBe(donationsAfterBasket);
+  });
+
+  it("rejects malformed operationId on donation/suspend with 400 and selects league leader deterministically on /x5/roulette/spin without roll", () => {
+    const s0 = createInitialRootState(1_765_000_000_000);
+    const badDonate = dispatchX5Action(s0, "POST", "/x5/event-donate", {
+      amountRub: 50,
+      chain: "5ka",
+      operationId: "bad op id with spaces",
+    });
+    expect(badDonate.status).toBe(400);
+    expect(badDonate.payload.success).toBe(false);
+    expect(badDonate.state.x5.donationsRub).toBe(s0.x5.donationsRub);
+
+    const badSuspend = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+      productName: "Гречка",
+      chain: "5ka",
+      amountRub: 150,
+      operationId: "bad op id",
+    });
+    expect(badSuspend.status).toBe(400);
+    expect(badSuspend.payload.success).toBe(false);
+    expect(badSuspend.state.x5.donationsRub).toBe(s0.x5.donationsRub);
+
+    const lb = dispatchX5Action(s0, "GET", "/x5/city-leaderboard?league=small", {});
+    const expectedLeaderId = (lb.payload.data.cityLeaderboard as any).entries[0].id;
+    const spinA = dispatchX5Action(s0, "POST", "/x5/roulette/spin", { league: "small" }, 1_765_000_001_000);
+    const spinB = dispatchX5Action(s0, "POST", "/x5/roulette/spin", { league: "small" }, 1_765_099_999_000);
+    expect(spinA.status).toBe(200);
+    expect((spinA.payload.data.winner as any).id).toBe(expectedLeaderId);
+    expect((spinB.payload.data.winner as any).id).toBe(expectedLeaderId);
   });
 });

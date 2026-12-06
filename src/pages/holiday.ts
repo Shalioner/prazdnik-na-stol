@@ -1,3 +1,4 @@
+import { renderImpactStatusBadge, renderImpactTrailCard } from "../components/impactTrailView";
 import { renderQrSvg } from "../components/qrSvg";
 import { onVoicesReady, speakRussianText, stopRussianSpeech } from "../components/speech";
 import { startInteractiveTour } from "../components/tour";
@@ -8,19 +9,36 @@ import {
   renderX5BannerArtSvg,
 } from "../components/x5Vectors";
 import { CAMPAIGNS, CHARITY_EVENTS } from "../core/catalogs";
+import {
+  applyDemoPartialPurchase,
+  buildPushbuttonSmsMessages,
+  combineWalletWithNextCertificate,
+  createDemoCertificateWallet,
+  DEMO_SYNTHETIC_PHONE_MASK,
+  suggestDemoPartialSpendRub,
+  type CertificateDeliveryChannel,
+  type DemoCertificateWallet,
+} from "../core/certificateDelivery";
 import { splitAmountEqually } from "../core/engine";
+import { buildImpactSummary, buildImpactTrail } from "../core/impactTrail";
 import {
   ALLERGEN_LABELS,
   CERTIFICATE_TYPES,
   REGIONS_DATASET,
+  buildEffectivePriceMap,
   buildHolidayBasket,
+  buildMealPlanForBasket,
   calculateBasketNutrition,
   compareAgainstCarbHeavyBaseline,
+  computeFundRegionalImpact,
+  decodeChecklistUrlParams,
+  encodeChecklistUrlParams,
   formatFamilyMessengerText,
   groupItemsByDepartment,
   loadCustomPriceOverride,
   saveCustomPriceOverride,
   suggestReplacements,
+  type MealSlot,
 } from "../core/pricing";
 import {
   DEFAULT_QR_TTL_SECONDS,
@@ -29,6 +47,7 @@ import {
   getQrTokenRemainingMs,
   getQrTokenStatus,
   issueDemoQrToken,
+  parsePersistedDemoQrToken,
   redeemDemoQrToken,
   type DemoQrToken,
 } from "../core/qrToken";
@@ -41,12 +60,36 @@ import {
   searchSettlements,
   type SettlementOption,
 } from "../data/settlements";
-import type { AllergenKey, CampaignId, CertificateTypeId, DietProfile, SettlementType } from "../core/types";
+import type {
+  AllergenKey,
+  CampaignId,
+  CertificateTypeId,
+  DietProfile,
+  ImpactStatus,
+  ImpactTrailRecord,
+  SettlementType,
+} from "../core/types";
 import { attachSlidingPill, initX5Shell } from "../game/shell";
 import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
+
+function recordAdminTelemetry(
+  eventType:
+    | "basket_built"
+    | "checklist_toggle"
+    | "memo_printed"
+    | "qr_issued"
+    | "qr_redeemed"
+    | "qr_revoked"
+    | "qr_blocked_410",
+  extra: Record<string, unknown> = {},
+) {
+  void apiClient.post("/x5/admin/telemetry", { eventType, ...extra }).catch(() => {
+    // non-critical local telemetry
+  });
+}
 
 function pluralBaskets(n: number, withAdj = false): string {
   const mod10 = n % 10;
@@ -99,10 +142,14 @@ let pinnedIds: string[] = [];
 let qtyOverrides: Record<string, number> = {};
 let openReplaceItemId: string | null = null;
 let isSpeakingList = false;
-let qrViewMode: "checklist" | "token" = "checklist";
+let qrViewMode: CertificateDeliveryChannel = "checklist";
 let qrTtlSeconds = DEFAULT_QR_TTL_SECONDS;
 let activeDemoQrToken: DemoQrToken | null = null;
+let demoCertWallet: DemoCertificateWallet = createDemoCertificateWallet(5000);
 let qrCountdownTimer: number | null = null;
+let selectedDonorImpactHash: string | null = null;
+let donorImpactSearchQuery = "";
+const selectedMealIds: Partial<Record<MealSlot, string>> = {};
 const diet: DietProfile = {
   household: "family_kids",
   gentleDiet: false,
@@ -153,15 +200,98 @@ function buildCurrentBasket() {
   });
 }
 
+const DEMO_QR_STORAGE_KEY = "x5_demo_qr_token_v1";
+
+function persistDemoQrToken(token: DemoQrToken | null) {
+  if (!token) return;
+  safeStorageSet(DEMO_QR_STORAGE_KEY, JSON.stringify(token));
+}
+
+function loadPersistedDemoQrToken(expectedRegionId: string, expectedAmountRub: number): DemoQrToken | null {
+  const parsed = parsePersistedDemoQrToken(safeStorageGet(DEMO_QR_STORAGE_KEY));
+  if (!parsed || parsed.status === "revoked") return null;
+  if (parsed.regionId !== expectedRegionId || parsed.amountRub !== expectedAmountRub) return null;
+  return parsed;
+}
+
+async function issueAndPersistDemoQrTokenViaApi(): Promise<DemoQrToken> {
+  const prevJti = activeDemoQrToken?.jti;
+  try {
+    const res = await apiClient.post("/x5/charity/qr-token", {
+      amountRub: Math.max(1, Math.min(500_000, Math.round(budget))),
+      regionId,
+      ttlSeconds: qrTtlSeconds,
+      ...(prevJti ? { revokePreviousJti: prevJti } : {}),
+    });
+    if (res.success && res.data?.jti) {
+      const d = res.data;
+      const token: DemoQrToken = {
+        jti: String(d.jti),
+        amountRub: Number(d.amountRub || budget),
+        regionId: String(d.regionId || regionId),
+        issuedAtMs: Number(d.issuedAtMs || Date.now()),
+        expiresAtMs: Number(d.expiresAtMs || Date.now() + qrTtlSeconds * 1000),
+        issuedAtIso: String(d.issuedAt || new Date().toISOString()),
+        expiresAtIso: String(d.expiresAt || new Date().toISOString()),
+        ttlSeconds: Number(d.ttlSeconds || qrTtlSeconds),
+        singleUse: true,
+        status: "active",
+        ...(d.revokedPreviousJti ? { revokedPreviousJti: String(d.revokedPreviousJti) } : {}),
+        signature: String(d.signature || ""),
+      };
+      activeDemoQrToken = token;
+      persistDemoQrToken(token);
+      return token;
+    }
+  } catch {
+    // Fallback below if transport unavailable
+  }
+  return issueAndPersistDemoQrToken();
+}
+
+function issueAndPersistDemoQrToken(): DemoQrToken {
+  const token = issueDemoQrToken({
+    amountRub: budget,
+    regionId,
+    ttlSeconds: qrTtlSeconds,
+    previousToken: activeDemoQrToken,
+  });
+  activeDemoQrToken = token;
+  persistDemoQrToken(token);
+  if (token.revokedPreviousJti) {
+    recordAdminTelemetry("qr_revoked", {
+      jti: token.revokedPreviousJti,
+      amountRub: token.amountRub,
+      regionId: token.regionId,
+    });
+  }
+  recordAdminTelemetry("qr_issued", {
+    jti: token.jti,
+    amountRub: token.amountRub,
+    regionId: token.regionId,
+  });
+  return token;
+}
+
 function buildChecklistShareUrl(): string {
   const baseShareOrigin =
     window.location.origin && !window.location.origin.startsWith("file")
       ? `${window.location.origin}${window.location.pathname}`
       : "https://shalioner.github.io/x5/";
-  return `${baseShareOrigin}?r=${encodeURIComponent(regionId)}&s=${encodeURIComponent(settlement)}&b=${budget}&h=${encodeURIComponent(diet.household)}&d=${x5CharityDiscount ? "1" : "0"}#checklist`;
+  const params = encodeChecklistUrlParams({
+    regionId,
+    settlement,
+    budget,
+    x5CharityDiscount,
+    diet,
+    excludedIds,
+    pinnedIds,
+    qtyOverrides,
+  });
+  return `${baseShareOrigin}?${params.toString()}#checklist`;
 }
 
-// Deep-link hydration (?r=sa&s=city&b=5000&h=family_kids&mode=beneficiary&d=1)
+// Deep-link hydration (?r=sa&s=city&b=5000&h=family_kids&mode=beneficiary&d=1&ns=1&al=dairy,fish...)
 (() => {
   const qReg = urlParams.get("r");
   const qStl = urlParams.get("s") as SettlementType | null;
@@ -190,6 +320,21 @@ function buildChecklistShareUrl(): string {
   }
   if (qDisc === "0" || qDisc === "1") {
     x5CharityDiscount = qDisc === "1";
+  }
+
+  const extra = decodeChecklistUrlParams(urlParams);
+  if (extra.noSugar) diet.noSugar = true;
+  if (extra.gentleDiet) diet.gentleDiet = true;
+  if (extra.noOven) diet.noOven = true;
+  if (extra.allergies.length > 0) diet.allergies = extra.allergies;
+  if (extra.excludedIds.length > 0) excludedIds = extra.excludedIds;
+  if (extra.pinnedIds.length > 0) pinnedIds = extra.pinnedIds;
+  if (Object.keys(extra.qtyOverrides).length > 0) qtyOverrides = extra.qtyOverrides;
+
+  const restoredQr = loadPersistedDemoQrToken(regionId, budget);
+  if (restoredQr) {
+    activeDemoQrToken = restoredQr;
+    qrTtlSeconds = restoredQr.ttlSeconds;
   }
 })();
 
@@ -418,6 +563,29 @@ function renderLocationDropdown(query: string) {
   });
 }
 
+const REGION_TO_COMMUNITY_ID: Record<string, string> = {
+  mow: "c_msk",
+  mos: "c_msk",
+  spe: "c_spb",
+  len: "c_spb",
+  ta: "c_kzn",
+  sve: "c_ekb",
+  kda: "c_sochi",
+  per: "c_perm",
+  yar: "c_yar",
+  sa: "c_ykt",
+};
+
+function syncHeaderAndCommunityForLocation(opt: SettlementOption) {
+  if (!shell) return;
+  shell.setContextRegionLabel(opt.name);
+  const matchedCommunity = REGION_TO_COMMUNITY_ID[opt.regionId];
+  const currentCommunity = shell.getState()?.x5?.supportedRegionId;
+  if (matchedCommunity && currentCommunity && matchedCommunity !== currentCommunity) {
+    void shell.postAction("/x5/region", { supportedRegionId: matchedCommunity });
+  }
+}
+
 function applySelectedLocation(opt: SettlementOption) {
   selectedLocation = opt;
   regionId = opt.regionId;
@@ -427,6 +595,7 @@ function applySelectedLocation(opt: SettlementOption) {
   const meta = byId("c-location-meta");
   if (meta) meta.textContent = `${opt.regionName} (${opt.district}) · ${opt.kindLabel}`;
   byId("c-location-dropdown").classList.remove("open");
+  syncHeaderAndCommunityForLocation(opt);
   renderConstructor();
 }
 
@@ -473,9 +642,23 @@ function populateConstructorStaticControls() {
     };
   });
 
+  const discountInp = document.getElementById("c-discount") as HTMLInputElement | null;
+  if (discountInp) discountInp.checked = x5CharityDiscount;
+  document.querySelectorAll<HTMLElement>("[data-household]").forEach((x) => {
+    x.classList.toggle("active", x.dataset.household === diet.household);
+  });
+  document.querySelectorAll<HTMLElement>("[data-diet-flag]").forEach((x) => {
+    const flagKey = x.dataset.dietFlag as "gentleDiet" | "noSugar" | "noOven";
+    x.classList.toggle("active", Boolean(diet[flagKey]));
+  });
+
+  const activeAllergies = new Set(diet.allergies || []);
   const allergiesWrap = byId("diet-allergies-grid");
   allergiesWrap.innerHTML = (Object.keys(ALLERGEN_LABELS) as AllergenKey[])
-    .map((key) => `<button type="button" class="c-chip-btn" data-allergy="${key}">${ALLERGEN_LABELS[key].label}</button>`)
+    .map(
+      (key) =>
+        `<button type="button" class="c-chip-btn ${activeAllergies.has(key) ? "active" : ""}" data-allergy="${key}">${ALLERGEN_LABELS[key].label}</button>`,
+    )
     .join("");
   allergiesWrap.querySelectorAll<HTMLElement>("[data-allergy]").forEach((btn) => {
     btn.onclick = () => {
@@ -525,6 +708,7 @@ function populateConstructorStaticControls() {
     budget: 5000,
     x5CharityDiscount: true,
     diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+    customPrices: null,
   });
   const north = buildHolidayBasket({
     regionId: "sa",
@@ -532,6 +716,7 @@ function populateConstructorStaticControls() {
     budget: 5000,
     x5CharityDiscount: true,
     diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+    customPrices: null,
   });
   byId("contrast-south").textContent = `${south.items.length} поз. · ${south.dishes.length} блюд (×${south.region.priceIndex})`;
   byId("contrast-north").textContent = `${north.items.length} поз. · ${north.dishes.length} блюд (×${north.region.priceIndex})`;
@@ -581,7 +766,13 @@ function renderConstructor() {
   const certInfo = CERTIFICATE_TYPES.find((c) => c.id === certType) || CERTIFICATE_TYPES[0];
   byId("c-card-cert-kicker").textContent = `${certInfo.title.toUpperCase()} · БФ X5 «ВЫРУЧАЕМ» · ${mode === "donor" ? "ДЛЯ ДОНОРА" : "ПО СЕРТИФИКАТУ"}`;
 
-  byId("c-card-title").textContent = `${selectedLocation.name} · ${selectedLocation.regionName}`;
+  const normLoc = selectedLocation.name.trim().toLowerCase();
+  const normReg = selectedLocation.regionName.trim().toLowerCase();
+  const bareLoc = normLoc.replace(/^г\.\s*/, "");
+  byId("c-card-title").textContent =
+    normLoc.includes(normReg) || normReg.includes(bareLoc)
+      ? selectedLocation.name
+      : `${selectedLocation.name} · ${selectedLocation.regionName}`;
   byId("c-card-summary").innerHTML =
     `<span class="summary-pill">Номинал: <b>${budget.toLocaleString("ru-RU")} ₽</b></span>` +
     `<span class="summary-pill accent">По списку: <b>${basket.totalFinal.toLocaleString("ru-RU")} ₽</b></span>` +
@@ -639,9 +830,9 @@ function renderConstructor() {
   byId("c-remainder-print-note").textContent =
     basket.remaining > 0
       ? splitShares.length > 1
-        ? `Поровну (${splitShares.length}): ${splitShares.map((s) => `${s.title} (${s.amountRub} ₽ · ${s.dateRangeLabel})`).join(" + ")}`
-        : `В акцию «${splitShares[0].title}» (с ${splitShares[0].dateRangeLabel.replace(" – ", " по ")})`
-      : "Бюджет использован полностью — можно добавить любую сумму сверх списка";
+        ? `Не сгорает на балансе сертификата · либо донор может разделить поровну (${splitShares.length}): ${splitShares.map((s) => `${s.title} (${s.amountRub} ₽ · ${s.dateRangeLabel})`).join(" + ")}`
+        : `Не сгорает на балансе сертификата · либо в акцию «${splitShares[0].title}» (с ${splitShares[0].dateRangeLabel.replace(" – ", " по ")})`
+      : "Бюджет использован полностью — при желании можно доплатить любую сумму на кассе";
   const routeBtn = byId<HTMLButtonElement>("btn-route-remainder");
   routeBtn.disabled = basket.remaining <= 0;
 
@@ -652,16 +843,19 @@ function renderConstructor() {
     basket.remaining > MAX_DEMO_SINGLE_DONATION_RUB;
   donateBtn.classList.toggle("is-limit-disabled", overDemoLimit);
   donateBtn.dataset.limitDisabled = overDemoLimit ? "true" : "false";
+  donateBtn.textContent = overDemoLimit ? "Режим расчёта (до 100 000 ₽ в демо)" : "Отправить в фонд";
   donateBtn.title = overDemoLimit ? "Демо-лимит одного взноса — 100 000 ₽" : "";
   const limitHintEl = document.getElementById("c-donate-limit-hint");
   if (limitHintEl) limitHintEl.style.display = overDemoLimit ? "block" : "none";
 
   const qrPayload = buildChecklistShareUrl();
   const qrWrapEl = byId("c-qr-wrap");
+  const qrMainRowEl = document.getElementById("c-qr-main-row");
   const qrTitleEl = document.getElementById("c-qr-title");
   const qrHashEl = byId("c-qr-hash");
   const qrSafetyEl = document.getElementById("c-qr-safety-note");
   const qrTtlBox = document.getElementById("c-qr-ttl-controls");
+  const smsPanelEl = document.getElementById("c-sms-phone-panel");
   const qrStatusBadge = document.getElementById("c-qr-status-badge");
   const qrAmountLbl = document.getElementById("c-qr-amount-lbl");
   const redeemBtn = document.getElementById("btn-test-redeem-qr") as HTMLButtonElement | null;
@@ -673,44 +867,53 @@ function renderConstructor() {
     b.classList.toggle("active", Number(b.dataset.qrTtl) === qrTtlSeconds);
   });
 
+  if (demoCertWallet.nominalRub !== Math.max(100, Math.min(500_000, Math.round(budget)))) {
+    demoCertWallet = createDemoCertificateWallet(budget);
+  }
+
   if (qrViewMode === "checklist") {
+    if (qrMainRowEl) qrMainRowEl.style.display = "flex";
     qrWrapEl.classList.remove("is-expired");
     qrWrapEl.innerHTML = renderQrSvg(qrPayload, { sizePx: 96, margin: 2 });
     if (qrTitleEl) qrTitleEl.innerHTML = "<b>праздникнастол.рф</b>";
     qrHashEl.textContent = "Офлайн-чеклист";
     if (qrSafetyEl) qrSafetyEl.textContent = "Только список покупок · не для оплаты на кассе";
     qrTtlBox?.classList.remove("active");
-  } else {
+    smsPanelEl?.classList.remove("active");
+  } else if (qrViewMode === "token") {
+    if (qrMainRowEl) qrMainRowEl.style.display = "flex";
+    smsPanelEl?.classList.remove("active");
+    let tok = activeDemoQrToken;
     if (
-      !activeDemoQrToken ||
-      activeDemoQrToken.amountRub !== budget ||
-      activeDemoQrToken.regionId !== regionId ||
-      activeDemoQrToken.ttlSeconds !== qrTtlSeconds
+      !tok ||
+      tok.amountRub !== budget ||
+      tok.regionId !== regionId ||
+      tok.ttlSeconds !== qrTtlSeconds
     ) {
-      activeDemoQrToken = issueDemoQrToken({
-        amountRub: budget,
-        regionId,
-        ttlSeconds: qrTtlSeconds,
-        previousToken: activeDemoQrToken,
-      });
+      const persisted = loadPersistedDemoQrToken(regionId, budget);
+      if (persisted && persisted.ttlSeconds === qrTtlSeconds) {
+        activeDemoQrToken = persisted;
+        tok = persisted;
+      } else {
+        tok = issueAndPersistDemoQrToken();
+      }
     }
-    const tok = activeDemoQrToken;
     const tokStatus = getQrTokenStatus(tok);
     const remMs = getQrTokenRemainingMs(tok);
     qrWrapEl.classList.toggle("is-expired", tokStatus !== "active");
     qrWrapEl.innerHTML = renderQrSvg(encodeDemoQrPayload(tok), { sizePx: 96, margin: 2 });
-    if (qrTitleEl) qrTitleEl.innerHTML = "<b>Демо-QR кассы (1 раз)</b>";
+    if (qrTitleEl) qrTitleEl.innerHTML = "<b>X5 Клуб / «Апельсин» (демо)</b>";
     qrHashEl.textContent = tok.jti;
     if (qrSafetyEl) {
       qrSafetyEl.textContent =
         tokStatus === "active"
-          ? "Демо-превью · боевой QR подписывает только сервер X5"
+          ? "Одноразовый QR · остаток после покупки не сгорает"
           : tokStatus === "redeemed"
             ? "Погашен 1 раз · повторный скан вернёт 410 Gone"
             : "Токен истёк · нажмите «Новый QR»";
     }
     qrTtlBox?.classList.add("active");
-    if (qrAmountLbl) qrAmountLbl.textContent = `Любая сумма: ${tok.amountRub.toLocaleString("ru-RU")} ₽`;
+    if (qrAmountLbl) qrAmountLbl.textContent = `Номинал: ${tok.amountRub.toLocaleString("ru-RU")} ₽`;
     if (qrStatusBadge) {
       qrStatusBadge.className = `qr-status-badge ${tokStatus === "active" ? "active" : tokStatus === "redeemed" ? "redeemed" : "expired"}`;
       qrStatusBadge.textContent =
@@ -723,6 +926,55 @@ function renderConstructor() {
     if (redeemBtn) {
       redeemBtn.textContent = tokStatus === "redeemed" ? "Повторный скан (410)" : "Тест списания (1 раз)";
     }
+  } else {
+    if (qrMainRowEl) qrMainRowEl.style.display = "none";
+    qrTtlBox?.classList.remove("active");
+    smsPanelEl?.classList.add("active");
+    const smsMaskEl = document.getElementById("c-sms-mask-lbl");
+    const smsBalEl = document.getElementById("c-sms-balance-pill");
+    const smsCodeEl = document.getElementById("c-sms-voucher-code");
+    const smsThreadEl = document.getElementById("c-sms-thread");
+    const smsBuyBtn = document.getElementById("btn-sms-partial-buy") as HTMLButtonElement | null;
+    if (smsMaskEl) smsMaskEl.textContent = DEMO_SYNTHETIC_PHONE_MASK;
+    if (smsBalEl) smsBalEl.textContent = `Баланс: ${demoCertWallet.remainingRub.toLocaleString("ru-RU")} ₽`;
+    if (smsCodeEl) smsCodeEl.textContent = demoCertWallet.voucherCode;
+    if (smsThreadEl) {
+      const msgs = buildPushbuttonSmsMessages(demoCertWallet);
+      smsThreadEl.innerHTML = msgs
+        .map(
+          (m) => `
+            <div class="sms-bubble">
+              <div class="sms-bubble-meta">${escapeHtml(m.sender)} · ${escapeHtml(m.timeLabel)}</div>
+              <div>${escapeHtml(m.text)}</div>
+            </div>
+          `,
+        )
+        .join("");
+    }
+    if (smsBuyBtn) {
+      const spendAmt = suggestDemoPartialSpendRub(demoCertWallet.remainingRub);
+      if (spendAmt > 0 && demoCertWallet.remainingRub > 0) {
+        const after = demoCertWallet.remainingRub - spendAmt;
+        smsBuyBtn.disabled = false;
+        smsBuyBtn.textContent = `1. Купить на ${spendAmt.toLocaleString("ru-RU")} ₽ → остаток ${after.toLocaleString("ru-RU")} ₽`;
+      } else {
+        smsBuyBtn.disabled = true;
+        smsBuyBtn.textContent = "Баланс 0 ₽ — добавьте сертификат";
+      }
+    }
+  }
+
+  const dishesSummaryTitleEl = document.getElementById("c-dishes-summary-title");
+  const dishesSummaryPreviewEl = document.getElementById("c-dishes-summary-preview");
+  if (dishesSummaryTitleEl) {
+    dishesSummaryTitleEl.textContent = basket.matchedRecipes.length
+      ? `Что получится приготовить (${basket.matchedRecipes.length} блюд · идеи на стол)`
+      : "Идеи блюд из корзины";
+  }
+  if (dishesSummaryPreviewEl) {
+    dishesSummaryPreviewEl.textContent = basket.matchedRecipes.length
+      ? basket.matchedRecipes.slice(0, 3).map((r) => r.title).join(" · ")
+      : "Увеличьте номинал или снимите часть ограничений";
   }
 
   const dishesList = byId("c-dishes-list");
@@ -747,97 +999,204 @@ function renderConstructor() {
         .join("")
     : `<div class="x5-sub">Попробуйте увеличить бюджет или снять ограничения, чтобы собрать готовые блюда.</div>`;
 
-  // Nutrition & days coverage per MP 2.3.1.0253-21
+  // Nutrition, per-person meal planner (Завтрак / Обед / Ужин) & days coverage per MP 2.3.1.0253-21
   const nut = calculateBasketNutrition(basket.items, diet.household, basket.basketCount);
+  const packCount = Math.max(1, basket.basketCount);
+  const totalRawKcalAllPacks = Math.round(nut.totalKcal * packCount);
+  const totalRawKgAllPacks = Math.round(nut.edibleWeightKg * packCount * 10) / 10;
+  const mealPlan = buildMealPlanForBasket(
+    basket.items,
+    diet.household,
+    totalRawKcalAllPacks,
+    selectedMealIds,
+    packCount,
+  );
+  const certDaysByEnergy = packCount > 1 ? nut.totalCertificateDaysByEnergy : nut.daysByEnergy;
+  const certDaysByProtein = Math.round(nut.daysByProtein * packCount * 10) / 10;
+
+  const nutHeadlineEl = document.getElementById("c-nut-compact-headline");
+  if (nutHeadlineEl) {
+    const reserveBit =
+      nut.oilReserveDays > 0 ? ` · запас масла ещё ~${nut.oilReserveDays} дн.` : "";
+    if (mealPlan.perPersonDay.kcal > 0) {
+      nutHeadlineEl.innerHTML = `<b>~${mealPlan.perPersonDay.kcal.toLocaleString("ru-RU")} ккал/день на 1 чел.</b> · по меню хватит на <b>${formatDaysRu(mealPlan.estimatedDaysByMenu)}</b> <span class="x5-sub">(полная норма МР: ${formatDaysRu(certDaysByEnergy)}${reserveBit})</span>`;
+    } else {
+      nutHeadlineEl.innerHTML = `Примерно на <b>${formatDaysRu(certDaysByEnergy)}</b> (${nut.householdNorm.label.toLowerCase()}) · ~${totalRawKgAllPacks.toLocaleString("ru-RU")} кг еды${reserveBit}`;
+    }
+  }
+
   const nutHouseholdEl = document.getElementById("c-nut-household-note");
+  const mealPlannerEl = document.getElementById("c-meal-planner");
   const nutKpisEl = document.getElementById("c-nut-kpis");
   const nutMacrosEl = document.getElementById("c-nut-macros");
   const nutSourceEl = document.getElementById("c-nut-source-note");
+
   if (nutHouseholdEl) {
-    nutHouseholdEl.textContent = `${nut.householdNorm.label}: ${nut.householdNorm.compositionLabel} · ${nut.householdNorm.dailyKcal.toLocaleString("ru-RU")} ккал/сут`;
+    nutHouseholdEl.textContent = `${nut.householdNorm.label} (${nut.householdNorm.compositionLabel}) · МР ${nut.householdNorm.dailyKcal.toLocaleString("ru-RU")} ккал/сут на семью`;
   }
+
+  if (mealPlannerEl) {
+    const slotMeta: Array<{ slot: MealSlot; label: string }> = [
+      { slot: "breakfast", label: "Завтрак" },
+      { slot: "lunch", label: "Обед" },
+      { slot: "dinner", label: "Ужин" },
+      { slot: "snack", label: "К чаю" },
+    ];
+    const hasAnySlot = slotMeta.some((s) => mealPlan.availableBySlot[s.slot].length > 0);
+    if (hasAnySlot) {
+      const slotRowsHtml = slotMeta
+        .map(({ slot, label }) => {
+          const opts = mealPlan.availableBySlot[slot];
+          if (opts.length === 0) {
+            return `
+              <div class="meal-slot-row">
+                <div class="meal-slot-lbl">${label}</div>
+                <div class="x5-sub" style="padding-top:4px;">Нет подходящих продуктов в текущем списке — добавьте крупу, яйца или рыбу/птицу</div>
+              </div>
+            `;
+          }
+          const activeId = mealPlan.selectedBySlot[slot]?.id;
+          const chipsHtml = opts
+            .map((opt) => {
+              const isSelected = opt.id === activeId;
+              const titleAttr = `${opt.title}: ${opt.portionNote} · ${opt.kcalPerPerson} ккал (Б ${opt.proteinG} г · Ж ${opt.fatG} г · У ${opt.carbsG} г)`;
+              return `<button type="button" class="meal-opt-chip${isSelected ? " active" : ""}" data-meal-slot="${slot}" data-meal-id="${escapeHtml(opt.id)}" aria-pressed="${isSelected ? "true" : "false"}" title="${escapeHtml(titleAttr)}"><span>${escapeHtml(opt.shortLabel)}</span><span class="meal-opt-kcal">${opt.kcalPerPerson} ккал</span></button>`;
+            })
+            .join("");
+          return `
+            <div class="meal-slot-row">
+              <div class="meal-slot-lbl">${label}</div>
+              <div class="meal-slot-chips">${chipsHtml}</div>
+            </div>
+          `;
+        })
+        .join("");
+      const activeMeals = slotMeta
+        .map((s) => mealPlan.selectedBySlot[s.slot])
+        .filter((o): o is NonNullable<typeof o> => Boolean(o));
+      const portionSummary = activeMeals
+        .map((o) => (o.kcalPerPerson > 0 ? `${o.shortLabel}: ${o.portionNote}` : o.shortLabel))
+        .join(" · ");
+      const proteinLimitHint =
+        mealPlan.estimatedProteinPortionDays > 0 &&
+        mealPlan.estimatedProteinPortionDays < mealPlan.estimatedDaysByMenu - 0.5
+          ? ` · мясных/рыбных/молочных порций хватит ~на ${formatDaysRu(mealPlan.estimatedProteinPortionDays)}, остальное — крупы и картофель.`
+          : "";
+      const normNoteHtml = mealPlan.belowMrNormNote
+        ? `<div class="x5-sub" style="margin-top:4px;font-size:11px;line-height:1.35;">${escapeHtml(mealPlan.belowMrNormNote)}${escapeHtml(proteinLimitHint)}</div>`
+        : proteinLimitHint
+          ? `<div class="x5-sub" style="margin-top:4px;font-size:11px;line-height:1.35;">${escapeHtml(proteinLimitHint.replace(/^\s*·\s*/, ""))}</div>`
+          : "";
+      mealPlannerEl.innerHTML = `
+        <div class="meal-planner-head">
+          <span><b>Конструктор меню из этой корзины (на 1 чел. в день)</b></span>
+          <span class="x5-sub" style="font-weight:700;">Меню дня: ≈ ${mealPlan.perPersonDay.kcal.toLocaleString("ru-RU")} ккал</span>
+        </div>
+        <div class="meal-slot-list">${slotRowsHtml}</div>
+        <div class="x5-sub" style="margin-top:7px;font-size:11px;line-height:1.35;">${escapeHtml(portionSummary)}</div>
+        ${normNoteHtml}
+      `;
+      mealPlannerEl.style.display = "block";
+    } else {
+      mealPlannerEl.innerHTML = "";
+      mealPlannerEl.style.display = "none";
+    }
+  }
+
   if (nutKpisEl) {
-    const certDaysBlock =
-      basket.basketCount > 1
-        ? `<div class="nutrition-kpi primary">
-            <div class="nutrition-kpi-val">${formatDaysRu(nut.totalCertificateDaysByEnergy)}</div>
-            <div class="nutrition-kpi-lbl">Весь сертификат (${basket.basketCount} наб.)</div>
-          </div>`
-        : "";
+    const showMenu = mealPlan.perPersonDay.kcal > 0;
     nutKpisEl.innerHTML = `
       <div class="nutrition-kpi primary">
-        <div class="nutrition-kpi-val" id="c-nut-days-energy">${formatDaysRu(nut.daysByEnergy)}</div>
-        <div class="nutrition-kpi-lbl">Хватит 1 набора по энергии</div>
-      </div>
-      ${certDaysBlock}
-      <div class="nutrition-kpi">
-        <div class="nutrition-kpi-val" id="c-nut-days-protein">${formatDaysRu(nut.daysByProtein)}</div>
-        <div class="nutrition-kpi-lbl">По суточной норме белка</div>
+        <div class="nutrition-kpi-val" id="c-nut-person-kcal">${showMenu ? `${mealPlan.perPersonDay.kcal.toLocaleString("ru-RU")} ккал/день` : `${totalRawKcalAllPacks.toLocaleString("ru-RU")} ккал`}</div>
+        <div class="nutrition-kpi-lbl">${showMenu ? "На 1 чел. · выбранное меню" : "Вся корзина"}</div>
       </div>
       <div class="nutrition-kpi">
-        <div class="nutrition-kpi-val">${nut.totalKcal.toLocaleString("ru-RU")} ккал</div>
-        <div class="nutrition-kpi-lbl">Съедобная масса ~${nut.edibleWeightKg.toLocaleString("ru-RU")} кг</div>
+        <div class="nutrition-kpi-val" id="c-nut-days-menu">${showMenu ? formatDaysRu(mealPlan.estimatedDaysByMenu) : formatDaysRu(certDaysByEnergy)}</div>
+        <div class="nutrition-kpi-lbl">${showMenu ? `По этому меню (~${mealPlan.estimatedTotalServings.toLocaleString("ru-RU")} порций)` : "Ориентир по энергии"}</div>
+      </div>
+      <div class="nutrition-kpi">
+        <div class="nutrition-kpi-val" id="c-nut-days-energy">${formatDaysRu(certDaysByEnergy)}</div>
+        <div class="nutrition-kpi-lbl">Полная норма МР 2.3.1.0253-21 · белка ${formatDaysRu(certDaysByProtein)}</div>
       </div>
     `;
   }
+
   if (nutMacrosEl) {
+    const usePerPerson = mealPlan.perPersonDay.kcal > 0;
+    const macroP = usePerPerson ? mealPlan.perPersonDay.proteinG : nut.totalProteinG;
+    const macroF = usePerPerson ? mealPlan.perPersonDay.fatG : nut.totalFatG;
+    const macroC = usePerPerson ? mealPlan.perPersonDay.carbsG : nut.totalCarbsG;
+    const share = usePerPerson ? mealPlan.perPersonDay.energySharePct : nut.energySharePct;
+    const barW = (pct: number) => Math.min(100, Math.max(4, pct));
     nutMacrosEl.innerHTML = `
       <div class="macro-bar-card">
         <div class="macro-bar-top">
-          <span>Белки · ${nut.totalProteinG} г</span>
-          <span>${nut.energySharePct.protein}% ккал</span>
+          <span style="white-space:nowrap;">Белки · ${macroP.toLocaleString("ru-RU")} г</span>
+          <span style="white-space:nowrap;">${share.protein}% <span class="x5-sub">(12–20%)</span></span>
         </div>
-        <div class="macro-bar-track"><div class="macro-bar-fill" style="width:${Math.min(100, nut.energySharePct.protein * 3)}%"></div></div>
+        <div class="macro-bar-track"><div class="macro-bar-fill" style="width:${barW(share.protein)}%"></div></div>
       </div>
       <div class="macro-bar-card">
         <div class="macro-bar-top">
-          <span>Жиры · ${nut.totalFatG} г</span>
-          <span>${nut.energySharePct.fat}% ккал</span>
+          <span style="white-space:nowrap;">Жиры · ${macroF.toLocaleString("ru-RU")} г</span>
+          <span style="white-space:nowrap;">${share.fat}% <span class="x5-sub">(до 38%)</span></span>
         </div>
-        <div class="macro-bar-track"><div class="macro-bar-fill fat" style="width:${Math.min(100, nut.energySharePct.fat * 2)}%"></div></div>
+        <div class="macro-bar-track"><div class="macro-bar-fill fat" style="width:${barW(share.fat)}%"></div></div>
       </div>
       <div class="macro-bar-card">
         <div class="macro-bar-top">
-          <span>Углеводы · ${nut.totalCarbsG} г</span>
-          <span>${nut.energySharePct.carbs}% ккал</span>
+          <span style="white-space:nowrap;">Углеводы · ${macroC.toLocaleString("ru-RU")} г</span>
+          <span style="white-space:nowrap;">${share.carbs}% <span class="x5-sub">(45–60%)</span></span>
         </div>
-        <div class="macro-bar-track"><div class="macro-bar-fill carb" style="width:${Math.min(100, Math.round(nut.energySharePct.carbs * 1.4))}%"></div></div>
+        <div class="macro-bar-track"><div class="macro-bar-fill carb" style="width:${barW(share.carbs)}%"></div></div>
       </div>
     `;
   }
+
   if (nutSourceEl) {
+    const rawTotalP = Math.round(nut.totalProteinG * packCount);
+    const rawTotalF = Math.round(nut.totalFatG * packCount);
+    const rawTotalC = Math.round(nut.totalCarbsG * packCount);
+    const rawBagsLine = `Справочно — сумма всех сырых упаковок корзины (${packCount > 1 ? `${packCount} наб.` : "1 наб."}): <b>${totalRawKcalAllPacks.toLocaleString("ru-RU")} ккал</b> (~${totalRawKgAllPacks.toLocaleString("ru-RU")} кг съедобной части; Б ${rawTotalP.toLocaleString("ru-RU")} г · Ж ${rawTotalF.toLocaleString("ru-RU")} г · У ${rawTotalC.toLocaleString("ru-RU")} г).`;
+    const oilLine = nut.pantryReserveNote ? `<div style="margin-top:4px;">${escapeHtml(nut.pantryReserveNote)}</div>` : "";
     nutSourceEl.innerHTML =
-      `<span><b>Оценка рациона:</b> ${nut.balanceLabel}. Цены: <b>${REGIONS_DATASET.meta.dataPeriod || "октябрь 2026"}</b> (Росстат, 85 субъектов РФ). Нормы <a href="./fund.html#fund-sources">${nut.source.code}</a>.</span>`;
+      `<div>${rawBagsLine}</div><div style="margin-top:4px;"><b>Оценка рациона:</b> ${escapeHtml(nut.balanceLabel)}. Цены: <b>${escapeHtml(REGIONS_DATASET.meta.dataPeriod || "октябрь 2026")}</b> (Росстат, 85 субъектов). <a href="./learn.html">Школа покупок →</a> · <a href="./fund.html#fund-sources">${escapeHtml(nut.source.code)}</a>.</div>${oilLine}`;
   }
 
-  // Before / After comparison vs carb-heavy baseline on the same budget
+  // Before / After comparison vs carb-heavy baseline on the same budget & identical effective prices
   const baEl = document.getElementById("c-nut-before-after");
   if (baEl) {
+    const effectivePricesForCompare = buildEffectivePriceMap(
+      basket.region,
+      settlement,
+      x5CharityDiscount && basket.region.chains.length > 0,
+      customOverride?.prices ?? null,
+    );
     const ba = compareAgainstCarbHeavyBaseline(
       basket.items,
       diet.household,
       basket.singleBasketFinal || budget,
-      basket.region.prices,
+      effectivePricesForCompare,
     );
-    const maxProtein = Math.max(1, ba.baselineProteinG, ba.balancedProteinG);
-    const basePct = Math.max(8, Math.round((ba.baselineProteinG / maxProtein) * 100));
-    const balPct = Math.max(8, Math.round((ba.balancedProteinG / maxProtein) * 100));
+    const baseAnimalPct = 4;
+    const balAnimalPct = ba.balancedAnimalProteinG > 0 ? 100 : 4;
+    const shareDelta = ba.balancedProteinSharePct - ba.baselineProteinSharePct;
     baEl.innerHTML = `
       <div style="font-weight:900;color:#1b6615;">Сравнение «До / После» на те же ${ba.budgetRub.toLocaleString("ru-RU")} ₽ (защита от «скрытого голода»)</div>
       <div class="ba-compare-grid">
         <div class="ba-col">
-          <div style="font-weight:800;color:#64748b;">Обычная дешёвая закупка</div>
-          <div class="x5-sub">Крупы, хлеб, картофель, сладкое</div>
-          <div style="margin-top:4px;">Полноценный белок: <b>${ba.baselineProteinG} г</b> (${ba.baselineDaysByProtein} дн. нормы)</div>
-          <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill base" style="width:${basePct}%"></div></div>
-          <div>Свежие овощи / молочка: <b>${ba.baselineProduceAndDairyCount} поз.</b></div>
+          <div style="font-weight:800;color:#64748b;">Модельный углеводный набор</div>
+          <div class="x5-sub">Хлеб, крупы, картофель, сладкое (без мяса и молочки)</div>
+          <div style="margin-top:4px;">Животный белок: <b>${ba.baselineAnimalProteinG} г</b> <span class="x5-sub">(лишь ${ba.baselineTotalProteinG} г растительного)</span></div>
+          <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill base" style="width:${baseAnimalPct}%"></div></div>
+          <div>Доля белка: <b>${ba.baselineProteinSharePct}% ккал</b> · Овощи / молочка: <b>${ba.baselineProduceAndDairyCount} поз.</b></div>
         </div>
         <div class="ba-col good">
           <div style="font-weight:800;color:#1b6615;">Наш сбалансированный набор</div>
           <div class="x5-sub">Птица/рыба, яйца, молочка, овощи и фрукты</div>
-          <div style="margin-top:4px;">Белок: <b>${ba.balancedProteinG} г</b> (${ba.balancedDaysByProtein} дн. нормы${ba.deltaProteinPct > 0 ? ` · <span style="color:#15803d;">+${ba.deltaProteinPct}%</span>` : ""})</div>
-          <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill good" style="width:${balPct}%"></div></div>
-          <div>Свежие овощи / молочка: <b>${ba.balancedProduceAndDairyCount} поз.</b></div>
+          <div style="margin-top:4px;">Животный белок: <b>${ba.balancedAnimalProteinG} г</b> (${ba.balancedAnimalProteinSharePct}% белка · ${ba.balancedProteinG} г всего)</div>
+          <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill good" style="width:${balAnimalPct}%"></div></div>
+          <div>Доля белка: <b>${ba.balancedProteinSharePct}% ккал</b>${shareDelta > 0 ? ` <span style="color:#15803d;">(+${shareDelta} п.п.)</span>` : ""} · Овощи / молочка: <b>${ba.balancedProduceAndDairyCount} поз.</b></div>
         </div>
       </div>
       <div class="x5-sub" style="margin-top:6px;">${ba.summaryText}</div>
@@ -1370,28 +1729,89 @@ function renderHubState() {
   byId("rounding-status-txt").textContent = `Активен шаг округления: до ${step} ₽`;
 
   const ledger = x5.charityLedger || [];
-  const shownCount = Math.min(ledger.length, 14);
+  const impactOverrides: Record<string, ImpactStatus> = x5.impactStatusOverrides || {};
+  const medianTableCostRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
+  const searchTerm = donorImpactSearchQuery.trim().toLowerCase();
+
+  let pooledCnt = 0;
+  let issuedCnt = 0;
+  let redeemedCnt = 0;
+  let realCnt = 0;
+  for (const e of ledger) {
+    if (!e.demo) realCnt += 1;
+    const s = buildImpactSummary(e, impactOverrides[e.receiptHash], medianTableCostRub).status;
+    if (s === "redeemed") redeemedCnt += 1;
+    else if (s === "issued") issuedCnt += 1;
+    else pooledCnt += 1;
+  }
+
+  const summaryEl = document.getElementById("ledger-impact-summary");
+  if (summaryEl) {
+    summaryEl.textContent = `Операций: ${ledger.length} (собственных: ${realCnt}) · В пуле: ${pooledCnt} · Выдано: ${issuedCnt} · Погашено ✓: ${redeemedCnt} · Без ПДн (152-ФЗ)`;
+  }
+
+  const filtered = ledger.filter((e: any) => {
+    if (!searchTerm) return true;
+    const summary = buildImpactSummary(e, impactOverrides[e.receiptHash], medianTableCostRub);
+    const hay = `${e.receiptHash} ${e.cityName || ""} ${e.source || ""} ${summary.caseCode} ${summary.recipientLabel}`.toLowerCase();
+    return hay.includes(searchTerm);
+  });
+
+  const visibleSlice = filtered.slice(0, 14);
+  const shownCount = visibleSlice.length;
   const shownNoteEl = byId("ledger-shown-note");
   if (shownNoteEl) {
     shownNoteEl.textContent =
-      ledger.length > shownCount
-        ? `0-PII (152-ФЗ) · показаны последние ${shownCount} из ${ledger.length} записей`
-        : `0-PII (152-ФЗ) · показаны последние ${shownCount} записей`;
+      filtered.length > shownCount
+        ? `0-PII (152-ФЗ) · показаны последние ${shownCount} из ${filtered.length} записей`
+        : `0-PII (152-ФЗ) · показаны ${shownCount} записей`;
   }
-  byId("ledger-tbody").innerHTML = ledger.slice(0, 14).map((e: any) => {
-    const safeChain = e.chain === "chizhik" || e.chain === "perekrestok" ? e.chain : "5ka";
-    const chainLabel = safeChain === "chizhik" ? "Чижик" : safeChain === "perekrestok" ? "Перекрёсток" : "Пятёрочка";
-    return `
-    <tr>
-      <td class="hash-cell">${escapeHtml(e.receiptHash)}</td>
-      <td>${escapeHtml(e.date)}</td>
-      <td>${escapeHtml(e.source)}</td>
-      <td><span class="chain-badge chain-${safeChain}">${chainLabel}</span></td>
-      <td>${escapeHtml(e.cityName || "РФ")}</td>
-      <td><b>+${Number(e.amountRub || 0).toLocaleString("ru-RU")} ₽</b></td>
-    </tr>
-  `;
-  }).join("");
+
+  let activeEntry = selectedDonorImpactHash
+    ? visibleSlice.find((e: any) => e.receiptHash === selectedDonorImpactHash)
+    : undefined;
+  if (!activeEntry && visibleSlice.length > 0) {
+    activeEntry = visibleSlice.find((e: any) => !e.demo) || visibleSlice[0];
+    selectedDonorImpactHash = activeEntry?.receiptHash || null;
+  }
+
+  if (visibleSlice.length === 0) {
+    byId("ledger-tbody").innerHTML = `<tr><td colspan="8" class="x5-sub" style="text-align:center;padding:12px;">Записи по запросу не найдены.</td></tr>`;
+  } else {
+    byId("ledger-tbody").innerHTML = visibleSlice.map((e: any) => {
+      const safeChain = e.chain === "chizhik" || e.chain === "perekrestok" ? e.chain : "5ka";
+      const chainLabel = safeChain === "chizhik" ? "Чижик" : safeChain === "perekrestok" ? "Перекрёсток" : "Пятёрочка";
+      const summary = buildImpactSummary(e, impactOverrides[e.receiptHash], medianTableCostRub);
+      const isSelected = activeEntry?.receiptHash === e.receiptHash;
+      return `
+      <tr class="is-selectable ${isSelected ? "is-selected" : ""}" data-donor-trace-hash="${escapeHtml(e.receiptHash)}">
+        <td><span class="hash-pill">${escapeHtml(e.receiptHash)}</span></td>
+        <td>${escapeHtml(e.date)}</td>
+        <td>${escapeHtml(e.source)}</td>
+        <td><span class="chain-badge chain-${safeChain}">${chainLabel}</span></td>
+        <td>${escapeHtml(e.cityName || "РФ")}</td>
+        <td style="white-space:nowrap;"><b>+${Number(e.amountRub || 0).toLocaleString("ru-RU")}&nbsp;₽</b></td>
+        <td style="white-space:nowrap;">${renderImpactStatusBadge(summary.status, true)}</td>
+        <td style="white-space:nowrap;"><button type="button" class="btn-secondary" data-donor-open-trace="${escapeHtml(e.receiptHash)}" style="padding:2px 8px;font-size:11px;">Путь</button></td>
+      </tr>
+    `;
+    }).join("");
+  }
+
+  const impactPanelEl = document.getElementById("donor-impact-panel");
+  if (impactPanelEl) {
+    if (activeEntry) {
+      const trail = buildImpactTrail(activeEntry, impactOverrides[activeEntry.receiptHash], medianTableCostRub);
+      impactPanelEl.hidden = false;
+      impactPanelEl.innerHTML = renderImpactTrailCard(trail, {
+        allowSimulate: true,
+        buttonId: "btn-donor-advance-impact",
+      });
+    } else {
+      impactPanelEl.hidden = true;
+      impactPanelEl.innerHTML = "";
+    }
+  }
 
   const unlockedIds = new Set(x5.events?.unlockedIds || []);
   const completedIds = new Set(x5.events?.completedIds || []);
@@ -1428,6 +1848,7 @@ byId("btn-font-inc").onclick = () => {
   applyFontScale();
 };
 byId("btn-print-card").onclick = () => {
+  recordAdminTelemetry("memo_printed");
   setMascotGuide("jump", "Памятка готова", "Отлично — список продуктов и QR-код подготовлены к печати или сохранению в PDF.", 4000);
   window.print();
 };
@@ -1436,6 +1857,7 @@ document.querySelectorAll<HTMLElement>("[data-quick-location]").forEach((b) => {
     const opt = RUSSIAN_SETTLEMENTS.find((s) => s.id === b.dataset.quickLocation);
     if (opt) {
       applySelectedLocation(opt);
+      recordAdminTelemetry("basket_built");
       setMascotGuide("jump", "Регион обновлён", `Пересчитали корзину для «${opt.name}» по ценам Росстата (октябрь 2026).`, 3500);
     }
   };
@@ -1631,10 +2053,15 @@ byId("btn-donate-holiday-basket").onclick = async () => {
       amountRub,
       remainderRub: b.remaining,
       remainderCampaignIds: activeCids,
+      regionId,
+      dietHousehold: diet.household,
       operationId,
     });
     if (res?.success && res?.data) {
       pendingOpIds.delete(opKey);
+      if (res.data.entry?.receiptHash) {
+        selectedDonorImpactHash = res.data.entry.receiptHash;
+      }
       if (res.data.idempotentReplay) {
         showToast("Эта корзина уже учтена в реестре — повторная запись не создана");
       } else {
@@ -1674,10 +2101,15 @@ document.querySelectorAll<HTMLButtonElement>(".suspend-cash-btn").forEach((btn) 
         productName,
         chain,
         amountRub: rub,
+        regionId,
+        dietHousehold: diet.household,
         operationId,
       });
       if (res?.success && res?.data) {
         pendingOpIds.delete(opKey);
+        if (res.data.entry?.receiptHash) {
+          selectedDonorImpactHash = res.data.entry.receiptHash;
+        }
         if (res.data.idempotentReplay) {
           showToast("Этот товар уже учтён на Полке добра — повторная запись не создана");
         } else {
@@ -1775,10 +2207,15 @@ byId("btn-ledger-donate").onclick = async () => {
       receiptTotal: checkAmt,
       step,
       chain,
+      regionId,
+      dietHousehold: diet.household,
       source: `Округление чека · ${chain}`,
       operationId: opId,
     });
     if (res?.success) {
+      if (res.data?.receiptHash) {
+        selectedDonorImpactHash = res.data.receiptHash;
+      }
       await shell.refreshState();
       appState = shell.getState();
       renderHubState();
@@ -1834,6 +2271,51 @@ byId("btn-dl-csv").onclick = () => {
   showToast("Реестр выгружен в CSV");
 };
 
+document.getElementById("ledger-trace-search")?.addEventListener("input", (ev) => {
+  donorImpactSearchQuery = (ev.target as HTMLInputElement).value || "";
+  renderHubState();
+});
+
+document.getElementById("ledger-tbody")?.addEventListener("click", (ev) => {
+  const row = (ev.target as HTMLElement | null)?.closest<HTMLElement>("tr[data-donor-trace-hash]");
+  if (!row) return;
+  const hash = (row.dataset.donorTraceHash || "").trim();
+  if (!hash) return;
+  selectedDonorImpactHash = hash;
+  playSfx("click");
+  renderHubState();
+});
+
+document.getElementById("donor-impact-panel")?.addEventListener("click", async (ev) => {
+  const btn = (ev.target as HTMLElement | null)?.closest<HTMLButtonElement>("#btn-donor-advance-impact");
+  if (!btn) return;
+  const hash = (btn.dataset.impactHash || selectedDonorImpactHash || "").trim();
+  if (!hash) return;
+  btn.disabled = true;
+  try {
+    const res = await apiClient.post<{
+      impactStatus?: ImpactStatus;
+      impact?: ImpactTrailRecord;
+      receiptHash?: string;
+    }>("/x5/charity/impact/simulate-step", {
+      receiptHash: hash,
+    });
+    const nextStatus = res.data?.impact?.status ?? res.data?.impactStatus;
+    if (res.success && nextStatus) {
+      selectedDonorImpactHash = hash;
+      await shell.refreshState();
+      appState = shell.getState();
+      renderHubState();
+      playSfx("success");
+      showToast(`Статус трека ${hash} обновлён`);
+    } else {
+      showToast(res.error || "Не удалось обновить статус трека помощи");
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // --- Dynamic Unique + TTL QR Anti-Fraud Controls ---
 function syncQrCountdownOnly() {
   if (qrViewMode !== "token" || !activeDemoQrToken) return;
@@ -1863,19 +2345,28 @@ function ensureQrTimerRunning() {
   qrCountdownTimer = window.setInterval(syncQrCountdownOnly, 1000);
 }
 
-document.getElementById("qr-mode-tabs")?.addEventListener("click", (ev) => {
+document.getElementById("qr-mode-tabs")?.addEventListener("click", async (ev) => {
   const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-qr-mode]");
   if (!btn) return;
-  const nextMode = btn.dataset.qrMode === "token" ? "token" : "checklist";
+  const rawMode = btn.dataset.qrMode;
+  const nextMode: CertificateDeliveryChannel =
+    rawMode === "token" ? "token" : rawMode === "sms" ? "sms" : "checklist";
   if (nextMode !== qrViewMode) {
     qrViewMode = nextMode;
     if (qrViewMode === "token") {
-      activeDemoQrToken = issueDemoQrToken({
-        amountRub: budget,
-        regionId,
-        ttlSeconds: qrTtlSeconds,
-        previousToken: activeDemoQrToken,
-      });
+      if (
+        !activeDemoQrToken ||
+        activeDemoQrToken.amountRub !== budget ||
+        activeDemoQrToken.regionId !== regionId ||
+        activeDemoQrToken.ttlSeconds !== qrTtlSeconds
+      ) {
+        const persisted = loadPersistedDemoQrToken(regionId, budget);
+        if (persisted && persisted.ttlSeconds === qrTtlSeconds) {
+          activeDemoQrToken = persisted;
+        } else {
+          await issueAndPersistDemoQrTokenViaApi();
+        }
+      }
       ensureQrTimerRunning();
     }
     playSfx("click");
@@ -1883,44 +2374,121 @@ document.getElementById("qr-mode-tabs")?.addEventListener("click", (ev) => {
   }
 });
 
-document.getElementById("c-qr-ttl-controls")?.addEventListener("click", (ev) => {
+document.getElementById("btn-sms-partial-buy")?.addEventListener("click", () => {
+  const res = applyDemoPartialPurchase(demoCertWallet);
+  demoCertWallet = res.wallet;
+  playSfx(res.ok ? "success" : "click");
+  renderConstructor();
+  showToast(res.smsText);
+});
+
+document.getElementById("btn-sms-combine-cert")?.addEventListener("click", () => {
+  const res = combineWalletWithNextCertificate(demoCertWallet, 5000);
+  demoCertWallet = res.wallet;
+  playSfx("success");
+  renderConstructor();
+  showToast(res.smsText);
+});
+
+document.getElementById("btn-sms-reset-wallet")?.addEventListener("click", () => {
+  demoCertWallet = createDemoCertificateWallet(budget);
+  playSfx("click");
+  renderConstructor();
+  showToast(`Баланс демо-сертификата сброшен до ${budget.toLocaleString("ru-RU")} ₽`);
+});
+
+document.getElementById("c-meal-planner")?.addEventListener("click", (ev) => {
+  const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-meal-slot][data-meal-id]");
+  if (!btn) return;
+  const rawSlot = btn.dataset.mealSlot;
+  const mealId = btn.dataset.mealId;
+  if (
+    !mealId ||
+    (rawSlot !== "breakfast" && rawSlot !== "lunch" && rawSlot !== "dinner" && rawSlot !== "snack")
+  ) {
+    return;
+  }
+  selectedMealIds[rawSlot] = mealId;
+  playSfx("click");
+  renderConstructor();
+});
+
+document.getElementById("btn-sms-print-paper")?.addEventListener("click", () => {
+  const bigIdx = FONT_STEPS.indexOf(1.3);
+  if (bigIdx >= 0 && fontScaleIdx < bigIdx) {
+    fontScaleIdx = bigIdx;
+    safeStorageSet("x5_holiday_font_scale", String(FONT_STEPS[fontScaleIdx]));
+    applyFontScale();
+  }
+  recordAdminTelemetry("memo_printed");
+  playSfx("click");
+  try {
+    window.print();
+  } catch {
+    // ignore print dialog failures in headless mode
+  }
+});
+
+document.getElementById("c-qr-ttl-controls")?.addEventListener("click", async (ev) => {
   const ttlBtn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-qr-ttl]");
   if (!ttlBtn) return;
   const nextTtl = Number(ttlBtn.dataset.qrTtl || DEFAULT_QR_TTL_SECONDS);
   qrTtlSeconds = nextTtl;
-  activeDemoQrToken = issueDemoQrToken({
-    amountRub: budget,
-    regionId,
-    ttlSeconds: qrTtlSeconds,
-    previousToken: activeDemoQrToken,
-  });
+  const tok = await issueAndPersistDemoQrTokenViaApi();
   ensureQrTimerRunning();
   playSfx("click");
   renderConstructor();
-  showToast(`Выпущен новый уникальный QR ${activeDemoQrToken.jti} (срок жизни: ${ttlBtn.textContent?.trim()})`);
+  showToast(`Выпущен новый уникальный QR ${tok.jti} (срок жизни: ${ttlBtn.textContent?.trim()})`);
 });
 
-document.getElementById("btn-reissue-qr")?.addEventListener("click", () => {
+document.getElementById("btn-reissue-qr")?.addEventListener("click", async () => {
   const prevJti = activeDemoQrToken?.jti;
-  activeDemoQrToken = issueDemoQrToken({
-    amountRub: budget,
-    regionId,
-    ttlSeconds: qrTtlSeconds,
-    previousToken: activeDemoQrToken,
-  });
+  const tok = await issueAndPersistDemoQrTokenViaApi();
   ensureQrTimerRunning();
   playSfx("click");
   renderConstructor();
   showToast(
     prevJti
-      ? `Новый QR ${activeDemoQrToken.jti} выпущен (прошлый ${prevJti} отозван)`
-      : `Выпущен уникальный QR ${activeDemoQrToken.jti}`,
+      ? `Новый QR ${tok.jti} выпущен (прошлый ${prevJti} отозван)`
+      : `Выпущен уникальный QR ${tok.jti}`,
   );
 });
 
-document.getElementById("btn-test-redeem-qr")?.addEventListener("click", () => {
+document.getElementById("btn-test-redeem-qr")?.addEventListener("click", async () => {
   if (!activeDemoQrToken) return;
+  if (activeDemoQrToken.signature) {
+    const apiRes = await apiClient.post("/x5/charity/qr-redeem", {
+      jti: activeDemoQrToken.jti,
+      signature: activeDemoQrToken.signature,
+      posTerminalId: "DEMO-POS-5555",
+      chain: "5ka",
+    });
+    if (apiRes.success) {
+      activeDemoQrToken.status = "redeemed";
+      activeDemoQrToken.redeemedAtIso = String(apiRes.data?.redeemedAtIso || new Date().toISOString());
+      persistDemoQrToken(activeDemoQrToken);
+      playSfx("success");
+      renderConstructor();
+      showToast(String(apiRes.data?.message || "Одноразовый демо-QR успешно погашен"));
+      return;
+    }
+    if (apiRes.data?.httpStatus === 410) {
+      if (apiRes.data?.code === "TOKEN_ALREADY_USED") activeDemoQrToken.status = "redeemed";
+      if (apiRes.data?.code === "TOKEN_REVOKED") activeDemoQrToken.status = "revoked";
+      persistDemoQrToken(activeDemoQrToken);
+      playSfx("error");
+      renderConstructor();
+      showToast(String(apiRes.error || "Токен уже погашен или истёк (410 Gone)"));
+      return;
+    }
+  }
   const res = redeemDemoQrToken(activeDemoQrToken);
+  persistDemoQrToken(activeDemoQrToken);
+  recordAdminTelemetry(res.ok ? "qr_redeemed" : "qr_blocked_410", {
+    jti: activeDemoQrToken.jti,
+    amountRub: activeDemoQrToken.amountRub,
+    regionId: activeDemoQrToken.regionId,
+  });
   playSfx(res.ok ? "success" : "error");
   renderConstructor();
   showToast(res.message);
@@ -1946,6 +2514,7 @@ document.getElementById("c-store-items-wrap")?.addEventListener("change", (ev) =
   if (input.checked) checkedStoreItemIds.add(id);
   else checkedStoreItemIds.delete(id);
   persistCheckedStoreItems();
+  recordAdminTelemetry("checklist_toggle");
   renderConstructor();
 });
 
@@ -1977,6 +2546,8 @@ function launchJuryTour() {
         selector: "#c-nut-before-after",
         onEnter: () => {
           setActiveTab("constructor");
+          const nutDet = document.getElementById("c-nut-details") as HTMLDetailsElement | null;
+          if (nutDet) nutDet.open = true;
         },
       },
       {
@@ -2001,13 +2572,13 @@ function launchJuryTour() {
         actionHref: "./room.html",
       },
       {
-        title: "5. Готовность к внедрению за 180 дней (Кабинет фонда)",
-        body: "Перейдите на страницу «Для фонда и жюри»: там расчёт охвата семей на 1 млн ₽ по 85 регионам с CSV-выгрузкой, матрица «реально vs демо», iframe (?embed=1) и OpenAPI с OAuth2.",
+        title: "5. Пульт организатора и внедрение за 180 дней",
+        body: "Перейдите на страницу «Для фонда и жюри»: там живой Пульт мониторинга организатора (тамагочи, игры, пожертвования, закрытые семьи, 0-PII реестр и антифрод QR), расчёт 1 млн ₽ по 85 регионам, iframe (?embed=1) и OpenAPI.",
         selector: "#holiday-main-shell",
         onEnter: () => {
           setActiveTab("constructor");
         },
-        actionLabel: "Кабинет фонда →",
+        actionLabel: "Пульт фонда →",
         actionHref: "./fund.html?tour=5",
       },
     ],
@@ -2036,7 +2607,9 @@ shell = await initX5Shell({
   },
 });
 appState = shell.getState();
+syncHeaderAndCommunityForLocation(selectedLocation);
 renderHubState();
+recordAdminTelemetry("basket_built");
 
 if (!isEmbedMode && urlParams.get("tour") === "1") {
   launchJuryTour();
