@@ -168,6 +168,7 @@ html, body {
   box-shadow: var(--x5-shadow-sm); pointer-events: none; opacity: 0; transition: all 0.22s ease;
 }
 .speech-bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.speech-bubble a, .speech-bubble button { pointer-events: auto; }
 
 /* --- Bottom 5-Icon SL UI Game Bar + Mini Status Pill --- */
 .game-bottom {
@@ -833,6 +834,7 @@ html, body {
 }
 .holiday-step-chip.active { background: #eaf6e8; color: #246e1d; border-color: rgba(63, 165, 53, 0.45); }
 @media (max-width: 640px) {
+  .speech-bubble { top: calc(env(safe-area-inset-top, 0px) + 108px); }
   .ach-tabs { width: 100%; border-radius: 18px; }
   .ach-tab-btn { font-size: 12px; padding: 7px 12px; }
   .holiday-hero-card {
