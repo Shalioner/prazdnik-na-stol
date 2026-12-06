@@ -92,12 +92,39 @@ async function measureRafFps(page, durationMs = 1200) {
 }
 
 async function checkMobileNoOverflow(page, label) {
-  const dims = await page.evaluate(() => ({
-    scrollWidth: Math.ceil(document.documentElement.scrollWidth),
-    innerWidth: window.innerWidth,
-  }));
+  const dims = await page.evaluate(() => {
+    const selectors = [".ach-scroll-shell", ".fund-scroll-shell", ".games-shell", "main"];
+    const seen = new Set();
+    const containers = [];
+    for (const sel of selectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (seen.has(el)) continue;
+        seen.add(el);
+        const scrollWidth = Math.ceil(el.scrollWidth);
+        const clientWidth = el.clientWidth;
+        containers.push({
+          selector: sel,
+          id: el.id || undefined,
+          scrollWidth,
+          clientWidth,
+        });
+      }
+    }
+    return {
+      scrollWidth: Math.ceil(document.documentElement.scrollWidth),
+      innerWidth: window.innerWidth,
+      containers,
+    };
+  });
   if (dims.scrollWidth > dims.innerWidth + 1) {
     throw new Error(`Horizontal overflow on mobile ${label}: scrollWidth=${dims.scrollWidth} > innerWidth=${dims.innerWidth}`);
+  }
+  for (const c of dims.containers) {
+    if (c.clientWidth > 0 && c.scrollWidth > c.clientWidth + 1) {
+      throw new Error(
+        `Container horizontal overflow on mobile ${label} (${c.selector}${c.id ? `#${c.id}` : ""}): scrollWidth=${c.scrollWidth} > clientWidth=${c.clientWidth}`,
+      );
+    }
   }
   return dims;
 }
@@ -608,6 +635,24 @@ async function main() {
       throw new Error(`Expected auto-redirected deeds #btn-deeds-back -> holiday.html, got: ${deedsAutoReturnHref}`);
     }
 
+    // 3b. Verify holiday.html?embed=1 (HUD/dock hidden, constructor visible)
+    await page.goto(`${BASE_URL}/holiday.html?embed=1`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#tab-constructor", { state: "visible", timeout: 5000 });
+    const embedAudit = await page.evaluate(() => {
+      const top = document.getElementById("x5-unified-top");
+      const dock = document.getElementById("x5-unified-dock-wrap");
+      const ctor = document.getElementById("tab-constructor");
+      return {
+        hasEmbedClass: document.documentElement.classList.contains("x5-embed"),
+        topHidden: !top || getComputedStyle(top).display === "none",
+        dockHidden: !dock || getComputedStyle(dock).display === "none",
+        ctorVisible: Boolean(ctor && getComputedStyle(ctor).display !== "none" && ctor.getBoundingClientRect().height > 100),
+      };
+    });
+    if (!embedAudit.hasEmbedClass || !embedAudit.topHidden || !embedAudit.dockHidden || !embedAudit.ctorVisible) {
+      throw new Error(`holiday.html?embed=1 check failed: ${JSON.stringify(embedAudit)}`);
+    }
+
     // 4. Desktop & Mobile games.html (clean header without mute/week-countdown, Grants terminology, zero "рулетк*", vote -> Weekly News Digest)
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/games.html`, { waitUntil: "networkidle" });
@@ -657,6 +702,18 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
     const deedsMobileOverflow = await checkMobileNoOverflow(page, "deeds.html");
+
+    // 5b. Verify deeds.html?returnTo=javascript:alert(1) sanitizes back button to ./index.html and has no inline scripts
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE_URL}/deeds.html?returnTo=javascript:alert(1)`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#btn-deeds-back", { state: "attached", timeout: 5000 });
+    const deedsReturnToAudit = await page.evaluate(() => ({
+      href: document.getElementById("btn-deeds-back")?.getAttribute("href") || "",
+      inlineScripts: document.querySelectorAll("script:not([src])").length,
+    }));
+    if (deedsReturnToAudit.href !== "./index.html" || deedsReturnToAudit.inlineScripts !== 0) {
+      throw new Error(`deeds.html returnTo/inline-script security check failed: ${JSON.stringify(deedsReturnToAudit)}`);
+    }
 
     // 6. Desktop & Mobile bathroom.html -> Verify teeth-brushing geometry + close-up + 3D-projected emojis in shower!
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -781,12 +838,25 @@ async function main() {
     }
     await page.click("#x5-fam-close");
 
-    // 8. Optional learn.html (owned by Agent A — verify if present)
+    // 8. learn.html — complete 1 interactive lesson step + mobile overflow check
     let learnMobileOverflow = null;
+    let learnStepCompleted = false;
     if (fs.existsSync(path.join(ROOT_DIR, "learn.html"))) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${BASE_URL}/learn.html`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(250);
+      await page.waitForSelector('[data-open-module="nutrition"]', { timeout: 5000 });
+      await page.click('[data-open-module="nutrition"]');
+      await page.waitForSelector('[data-fact-opt="b"]', { timeout: 5000 });
+      await page.click('[data-fact-opt="b"]');
+      await page.waitForTimeout(200);
+      learnStepCompleted = await page.evaluate(() => {
+        const btn = document.querySelector('[data-fact-opt="b"]');
+        const raw = localStorage.getItem("x5.learn.v1") || "";
+        return Boolean(btn?.classList.contains("correct")) && raw.includes("nut-1-kbju");
+      });
+      if (!learnStepCompleted) {
+        throw new Error("learn.html step 1 (nut-1-kbju) completion check failed");
+      }
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(250);
       learnMobileOverflow = await checkMobileNoOverflow(page, "learn.html");
@@ -811,6 +881,9 @@ async function main() {
       showerEmojiX: Math.round(fxBox.x),
       fundCardLinkedMask: cardMaskAndStorage.masked,
       fundSimCredited: `${fundBeforeSim} -> ${fundAfterSim}`,
+      embedAudit,
+      deedsReturnToAudit,
+      learnStepCompleted,
       rouletteWinner: {
         winnerId: lastSpin.winnerId,
         landedSliceId: lastSpin.landedSliceId,
