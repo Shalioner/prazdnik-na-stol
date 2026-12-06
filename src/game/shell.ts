@@ -640,8 +640,19 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
           <div>${p.claimed ? `<span class="promo-code">КУПОН: ${p.code}</span>` : `<button type="button" class="btn-primary" data-claim-promo="${p.id}">Активировать акцию X5</button>`}</div>
         </div>
       `).join("");
-      promosEl.querySelectorAll("[data-claim-promo]").forEach((b: any) => {
-        (b as HTMLElement).onclick = () => postAction("/x5/promo/claim", { promoId: (b as HTMLElement).dataset.claimPromo });
+      promosEl.querySelectorAll<HTMLButtonElement>("[data-claim-promo]").forEach((b) => {
+        b.onclick = async () => {
+          if (b.disabled) return;
+          b.disabled = true;
+          try {
+            const res = await postAction("/x5/promo/claim", { promoId: b.dataset.claimPromo });
+            if (!res?.success) {
+              showShellToast(res?.error || "Не удалось активировать купон.", true);
+            }
+          } finally {
+            b.disabled = false;
+          }
+        };
       });
     }
   }
@@ -949,14 +960,25 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     const f = byId("x5-fam-add-form");
     f.style.display = f.style.display === "flex" ? "none" : "flex";
   };
-  byId("x5-new-fam-save").onclick = async () => {
+  const famSaveBtn = byId<HTMLButtonElement>("x5-new-fam-save");
+  famSaveBtn.onclick = async () => {
+    if (famSaveBtn.disabled) return;
     const name = byId<any>("x5-new-fam-name").value.trim();
     const relation = byId<any>("x5-new-fam-rel").value.trim() || "Семья";
     const cityId = byId<any>("x5-new-fam-city").value;
     if (!name) return;
-    await postAction("/x5/family/add", { name, relation, cityId });
-    byId<any>("x5-new-fam-name").value = "";
-    byId<any>("x5-fam-add-form").style.display = "none";
+    famSaveBtn.disabled = true;
+    try {
+      const res = await postAction("/x5/family/add", { name, relation, cityId });
+      if (res?.success) {
+        byId<any>("x5-new-fam-name").value = "";
+        byId<any>("x5-fam-add-form").style.display = "none";
+      } else {
+        showShellToast(res?.error || "Не удалось добавить участника семьи.", true);
+      }
+    } finally {
+      famSaveBtn.disabled = false;
+    }
   };
 
   document.querySelectorAll<HTMLElement>("#x5-gift-amounts [data-amt]").forEach((btn: any) => {
@@ -1002,18 +1024,29 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     const f = byId("x5-pool-new-form");
     f.style.display = f.style.display === "flex" ? "none" : "flex";
   };
-  byId("x5-pool-create-btn").onclick = async () => {
+  const poolCreateBtn = byId<HTMLButtonElement>("x5-pool-create-btn");
+  poolCreateBtn.onclick = async () => {
+    if (poolCreateBtn.disabled) return;
     const targetVal = byId<any>("x5-pool-target").value;
     const [slot, itemId] = byId<any>("x5-pool-item").value.split(":");
     const item = findDecorItem(slot, itemId);
-    await postAction("/x5/family/pool/create", {
-      isSelf: targetVal === "me",
-      targetMemberId: targetVal === "me" ? null : targetVal,
-      slot,
-      itemId,
-      itemName: item?.name || "Декор",
-    });
-    byId<any>("x5-pool-new-form").style.display = "none";
+    poolCreateBtn.disabled = true;
+    try {
+      const res = await postAction("/x5/family/pool/create", {
+        isSelf: targetVal === "me",
+        targetMemberId: targetVal === "me" ? null : targetVal,
+        slot,
+        itemId,
+        itemName: item?.name || "Декор",
+      });
+      if (res?.success) {
+        byId<any>("x5-pool-new-form").style.display = "none";
+      } else {
+        showShellToast(res?.error || "Не удалось создать общий сбор.", true);
+      }
+    } finally {
+      poolCreateBtn.disabled = false;
+    }
   };
 
   // --- 5. Unified Card-Link & Simulated Receipt Modal ---
