@@ -20,15 +20,17 @@ export function escapeHtml(raw: unknown): string {
  * from free-text strings before storing or exporting to public 0-PII ledgers (152-ФЗ).
  */
 export function stripPiiFromText(raw: unknown): string {
-  // 1. Strip control chars, zero-width obfuscators, and HTML tags / angle brackets FIRST
-  //    so tags between digits (e.g. "+7 912 <b>345</b> 67 89") cannot bypass phone/card/email redaction.
+  // 1. Strip control chars, zero-width obfuscators, normalize fullwidth ASCII ([\uFF01-\uFF5E], \u3000)
+  //    without NFKC-mangling symbols like "№" or "½", then strip HTML-like tags and stray angle brackets
+  //    FIRST so tags between digits (e.g. "+7 912 <b>345</b> 67 89") cannot bypass redaction.
   let text = String(raw ?? "")
     .replace(/[\u0000-\u001F\u007F]/g, " ")
     .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/[<>]/g, "")
-    .normalize("NFKC")
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, " ")
     .replace(/[\u00A0\u2007\u202F]/g, " ")
+    .replace(/<\/?[a-zA-Z!][^>]*>/g, "")
+    .replace(/[<>]/g, "")
     .trim();
   if (!text) return "";
 
@@ -38,10 +40,10 @@ export function stripPiiFromText(raw: unknown): string {
     "[email-redacted]",
   );
 
-  // 3. Protect calendar dates (e.g. "12.12.2026 10:00", "06.12.2026", "7.12.26") from phone/card redaction
+  // 3. Protect calendar dates (DD.MM.YYYY[ HH:MM], DD.MM.YY, YYYY-MM-DD[ T]HH:MM) from phone/card redaction
   const preservedDates: string[] = [];
   text = text.replace(
-    /(?<!\d)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{2}|\d{4})(?:\s+(?:[01]?\d|2[0-3]):[0-5]\d)?(?!\d)/g,
+    /(?<!\d)(?:(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{2}|\d{4})(?:\s+(?:[01]?\d|2[0-3]):[0-5]\d)?|(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?)(?!\d)/g,
     (match) => {
       const idx = preservedDates.push(match) - 1;
       const tag = idx

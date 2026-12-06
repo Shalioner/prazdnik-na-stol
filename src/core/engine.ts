@@ -724,7 +724,7 @@ function parseFinitePositiveInt(raw: unknown, min: number, max: number): number 
 
 function sanitizeShortLabel(raw: unknown, maxLen = 80): string {
   const withoutTags = String(raw ?? "")
-    .replace(/<[^>]*>/g, "")
+    .replace(/<\/?[a-zA-Z!][^>]*>/g, "")
     .replace(/[<>]/g, "");
   return stripPiiFromText(withoutTags)
     .replace(/\s+/g, " ")

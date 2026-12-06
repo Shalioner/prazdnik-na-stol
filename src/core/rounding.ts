@@ -181,7 +181,7 @@ export function createCharityReceipt(params: {
 
 const STRICT_MSK_DATE_RE = /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/;
 const STRICT_ISO_DATE_RE =
-  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
+  /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
 const STRICT_RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/;
 const VALID_EXPORT_CHAINS = new Set<string>(["5ka", "perekrestok", "chizhik"]);
 
