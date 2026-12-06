@@ -1023,4 +1023,111 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(diffRoute.payload.error).toBe("operationId уже использован для другой операции");
     expect(diffRoute.state).toEqual(first.state);
   });
+
+  it("stripPiiFromText сохраняет «№», «½», текст между «<»/«>» и ISO-даты YYYY-MM-DD HH:MM, не ослабляя защиту от обходов", () => {
+    // 1. Без NFKC-искажения «№» и «½», но с нормализацией полноширинного ASCII и \u3000
+    expect(stripPiiFromText("Детский дом №5, ½ пачки")).toBe("Детский дом №5, ½ пачки");
+    expect(stripPiiFromText("＋７\u3000９１２\u3000３４５\u3000６７\u3000８９")).toBe("[phone-redacted]");
+
+    // 2. Обычные знаки сравнения «<» и «>» не съедают текст между ними
+    expect(stripPiiFromText("Помощь 5 < 7 детям и > 3 семьям")).toBe("Помощь 5 7 детям и 3 семьям");
+    const s0 = createInitialRootState();
+    const reg = dispatchX5Action(s0, "POST", "/x5/region", {
+      supportNote: "Помощь 5 < 7 детям и > 3 семьям, Детский дом №5",
+    });
+    expect(reg.status).toBe(200);
+    expect(reg.state.x5.supportNote).toBe("Помощь 5 7 детям и 3 семьям, Детский дом №5");
+
+    // 3. ISO-даты YYYY-MM-DD[ T]HH:MM не маскируются как телефон и проходят проверку экспорта
+    expect(stripPiiFromText("Выдача 2026-12-07 10:00 и 2026-12-07T14:30, тел +7 912 345-67-89")).toBe(
+      "Выдача 2026-12-07 10:00 и 2026-12-07T14:30, тел [phone-redacted]",
+    );
+    const cleanedEntry = sanitizeLedgerEntryForExport({
+      receiptHash: "X5D-ISO1-01",
+      date: "2026-12-07 10:00",
+      chain: "5ka",
+      source: "Сбор 2026-12-07 10:00 в Детский дом №5",
+      amountRub: 100,
+      basketsEq: 1,
+      cityName: "Москва",
+    });
+    expect(cleanedEntry.date).toBe("2026-12-07 10:00");
+    expect(cleanedEntry.source).toBe("Сбор 2026-12-07 10:00 в Детский дом №5");
+  });
+
+  it("152-ФЗ минимизация: /x5/profile нормализует birthday в 2000-MM-DD, не ломая старые сохранения", () => {
+    const s0 = createInitialRootState();
+    const nowMs = Date.UTC(2026, 4, 14, 12, 0, 0); // 2026-05-14
+    const updated = dispatchX5Action(s0, "POST", "/x5/profile", { birthday: "1987-05-14" }, nowMs);
+    expect(updated.status).toBe(200);
+    expect(updated.state.x5.birthday).toBe("2000-05-14");
+    const promosAfter = (updated.payload.data as any).promos as Array<{ id: string }>;
+    expect(promosAfter.some((p) => p.id === "birthday-cashback-15")).toBe(true);
+
+    // Старое сохранение с реальным годом рождения продолжает работать при чтении
+    const legacyState = {
+      ...s0,
+      x5: { ...s0.x5, birthday: "1987-05-14" },
+    };
+    const readRes = dispatchX5Action(legacyState, "GET", "/x5/state", {}, nowMs);
+    expect(readRes.status).toBe(200);
+    const legacyPromos = (readRes.payload.data as any).promos as Array<{ id: string }>;
+    expect(legacyPromos.some((p) => p.id === "birthday-cashback-15")).toBe(true);
+  });
+
+  it("/x5/charity/suspend отклоняет amountRub < 1 (0.5–0.99 ₽) и синхронизирует basketsDonated при переводе остатка", () => {
+    const s0 = createInitialRootState();
+    for (const tiny of [0.01, 0.5, 0.99]) {
+      const res = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+        amountRub: tiny,
+        chain: "5ka",
+      });
+      expect(res.status, `amountRub=${tiny}`).toBe(400);
+      expect(res.payload.success).toBe(false);
+      expect(res.state).toEqual(s0);
+    }
+
+    // Перевод только остатка (amountRub: 0, remainderRub: 600) увеличивает basketsDonated на тот же basketsEqTotal
+    const beforeBaskets = s0.x5.basketsDonated;
+    const remOnly = dispatchX5Action(s0, "POST", "/x5/charity/suspend", {
+      amountRub: 0,
+      remainderRub: 600,
+      chain: "5ka",
+    });
+    expect(remOnly.status).toBe(200);
+    const remEntries = (remOnly.payload.data as any).remainderEntries as Array<{ basketsEq: number }>;
+    const ledgerBaskets = remEntries.reduce((sum, e) => sum + e.basketsEq, 0);
+    expect(ledgerBaskets).toBe(2);
+    expect(remOnly.state.x5.basketsDonated - beforeBaskets).toBe(ledgerBaskets);
+  });
+
+  it("/x5/family/gift-food возвращает 400 при пустом списке семьи, а /x5/charity/holiday-basket не мутирует prevState", () => {
+    const s0 = createInitialRootState();
+    const emptyFamilyState = {
+      ...s0,
+      x5: {
+        ...s0.x5,
+        family: {
+          ...s0.x5.family,
+          members: [],
+        },
+      },
+    };
+    const giftRes = dispatchX5Action(emptyFamilyState, "POST", "/x5/family/gift-food", {
+      memberId: "fam_mom",
+      amountRub: 1000,
+    });
+    expect(giftRes.status).toBe(400);
+    expect(giftRes.payload.success).toBe(false);
+    expect(giftRes.state).toBe(emptyFamilyState);
+
+    const basketRes = dispatchX5Action(s0, "POST", "/x5/charity/holiday-basket", {
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+    });
+    expect(basketRes.status).toBe(200);
+    expect(basketRes.payload.success).toBe(true);
+    expect(basketRes.state).toBe(s0);
+  });
 });
