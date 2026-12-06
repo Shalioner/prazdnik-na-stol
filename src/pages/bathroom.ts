@@ -3,7 +3,6 @@ import { playSfx } from "../core/sound";
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
 import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
@@ -42,9 +41,9 @@ function getCameraMetrics() {
   return {
     aspect,
     portrait,
-    fov: 35 + portrait * 8,
-    baseZ: CAM_BASE.z + portrait * 0.60,
-    maxPanX: 0.45 + portrait * 1.40,
+    fov: 35 + portrait * 13,
+    baseZ: CAM_BASE.z + portrait * 1.15,
+    maxPanX: 0.45 + portrait * 1.95,
   };
 }
 let camMetrics = getCameraMetrics();
@@ -111,9 +110,29 @@ if (renderer) {
   renderer.domElement.addEventListener("pointerup", endCamDrag);
   renderer.domElement.addEventListener("pointercancel", endCamDrag);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.34;
+  // Defer PMREM RoomEnvironment cubemap generation on hardware GPUs (skip on software SwiftShader to avoid compositor stalls)
+  const schedulePmrem = () => {
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const glRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+      if (/swiftshader|llvmpipe|software/i.test(glRenderer)) return;
+    } catch {}
+    void import("three/examples/jsm/environments/RoomEnvironment.js")
+      .then(({ RoomEnvironment }) => {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = 0.34;
+        pmrem.dispose();
+      })
+      .catch(() => {});
+  };
+  const ric = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => void) | undefined;
+  window.setTimeout(() => {
+    if (ric) ric(schedulePmrem, { timeout: 1200 });
+    else schedulePmrem();
+  }, 800);
 } else {
   mountWebGLFallback(wrap, "Санузел и уход");
 }
@@ -403,20 +422,6 @@ showerMat.position.set(2.48, 0.013, -0.82); (showerMat as any).receiveShadow = t
 
 // --- Load Audited Complete 3D Bathroom Kit ---
 const loader = new GLTFLoader();
-let dracoPromise: Promise<void> | null = null;
-function ensureDracoConfigured(): Promise<void> {
-  if (!renderer) return Promise.resolve();
-  if (!dracoPromise) {
-    dracoPromise = (async () => {
-      const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
-      const draco = new DRACOLoader();
-      draco.setDecoderPath("./draco/");
-      draco.setWorkerLimit(1);
-      loader.setDRACOLoader(draco);
-    })();
-  }
-  return dracoPromise;
-}
 
 const glassSheenTex = makeGlassSheenTex();
 const mirrorGradTex = makeMirrorGradientTex();
@@ -487,7 +492,7 @@ vanityStepStool.position.copy(STOOL_PARKED);
 }
 scene.add(vanityStepStool);
 
-if (renderer) void ensureDracoConfigured().then(() => loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
+if (renderer) loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
   const root = gltf.scene;
   const placements = {
     Bath_Vanity: { pos: new THREE.Vector3(-3.23, 0.0, -0.55), rotY: -Math.PI / 2 },
@@ -612,7 +617,7 @@ if (renderer) void ensureDracoConfigured().then(() => loader.load("./assets/x5/X
     scene.add(grp);
   }
   applyTier(bathTier);
-}));
+});
 
 // --- 1. REAL SINK FAUCET WATER STREAM + BASIN RIPPLES ---
 const faucetWaterGroup = new THREE.Group();
@@ -974,7 +979,6 @@ function playAnim(name: any, fadeSec = 0.55) {
 let activeBathRig: any = null;
 async function loadMascot(gender: any) {
   if (!renderer) return;
-  await ensureDracoConfigured();
   const token = ++mascotLoadToken;
   currentGender = gender === "female" ? "female" : "male";
 
@@ -1505,7 +1509,6 @@ function animate() {
 
   renderer?.render(scene, camera);
 }
-if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
@@ -1517,6 +1520,19 @@ window.addEventListener("resize", () => {
 });
 
 window.__x5Ready = () => Boolean((!renderer || activeBathRig) && x5State?.wardrobe);
+
+let bootBathGender = "male";
+try {
+  const savedRoot = safeStorageGet("x5_vyruchaem_state_v2");
+  if (savedRoot) {
+    const parsed = JSON.parse(savedRoot);
+    if (parsed?.gender === "female") bootBathGender = "female";
+    if (parsed?.x5?.wardrobe?.equipped) {
+      x5State.wardrobe = parsed.x5.wardrobe;
+    }
+  }
+} catch {}
+const initialBathMascotPromise = renderer ? loadMascot(bootBathGender).catch(console.error) : Promise.resolve();
 
 const shell = await initX5Shell({
   activePage: "bathroom",
@@ -1535,7 +1551,15 @@ const shell = await initX5Shell({
   },
 });
 x5State = shell.getState().x5;
-if (renderer) loadMascot(shell.getState().gender).catch(console.error);
+if (renderer) {
+  requestAnimationFrame(animate);
+  void initialBathMascotPromise.then(() => {
+    const g = shell.getState().gender;
+    if (g !== bootBathGender) return loadMascot(g);
+    if (activeBathRig) return applyWardrobeToRig(activeBathRig, x5State?.wardrobe?.equipped);
+    return undefined;
+  }).catch(console.error);
+}
 
 byId("act-foam").onclick = () => { carePopover.classList.remove("open"); runProcedure("foam"); };
 byId("act-shower").onclick = () => { carePopover.classList.remove("open"); runProcedure("shower"); };

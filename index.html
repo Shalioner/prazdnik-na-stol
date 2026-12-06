@@ -464,6 +464,70 @@
       .custom-price-banner.active {
         display: flex;
       }
+      .qr-box-v2 {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .qr-mode-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .qr-mode-btn {
+        border: 1px solid #cde2cb;
+        background: #ffffff;
+        color: #244028;
+        font: 700 11px/1.15 inherit;
+        padding: 4px 8px;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .qr-mode-btn.active {
+        background: #2e8b22;
+        border-color: #2e8b22;
+        color: #ffffff;
+      }
+      .qr-main-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      #c-qr-wrap.is-expired {
+        opacity: 0.28;
+        filter: grayscale(1);
+      }
+      .qr-ttl-controls {
+        display: none;
+        flex-direction: column;
+        gap: 6px;
+        padding-top: 6px;
+        border-top: 1px dashed #d5e5d4;
+        font-size: 11px;
+      }
+      .qr-ttl-controls.active {
+        display: flex;
+      }
+      .qr-ttl-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        align-items: center;
+      }
+      .qr-status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .qr-status-badge.active { background: #e9f7e8; color: #1b6615; }
+      .qr-status-badge.expired { background: #fee2e2; color: #b91c1c; }
+      .qr-status-badge.redeemed { background: #e0f2fe; color: #0369a1; }
       .store-mode-panel {
         display: none;
         flex-direction: column;
@@ -759,12 +823,37 @@
                   <div id="c-chains-status-banner" class="chains-banner ok"></div>
                   <div id="c-diet-card-note" class="diet-summary-tags" style="margin-top:6px;"></div>
                 </div>
-                <div class="qr-box">
-                  <div id="c-qr-wrap"></div>
-                  <div class="qr-caption">
-                    <div><b>праздникнастол.рф</b></div>
-                    <div id="c-qr-hash" style="font-family:monospace;color:var(--x5-green-action);font-weight:700;">X5D-WAIT-00</div>
-                    <div class="x5-sub hide-on-large-font">QR-список на телефон (офлайн)</div>
+                <div class="qr-box qr-box-v2">
+                  <div class="qr-mode-tabs no-print" id="qr-mode-tabs" role="tablist" aria-label="Режим QR-кода">
+                    <button type="button" class="qr-mode-btn active" data-qr-mode="checklist">Список (офлайн)</button>
+                    <button type="button" class="qr-mode-btn" data-qr-mode="token">Демо-QR кассы (TTL)</button>
+                  </div>
+                  <div class="qr-main-row">
+                    <div id="c-qr-wrap"></div>
+                    <div class="qr-caption">
+                      <div id="c-qr-title"><b>праздникнастол.рф</b></div>
+                      <div id="c-qr-hash" style="font-family:monospace;color:var(--x5-green-action);font-weight:700;">Офлайн-чеклист</div>
+                      <div id="c-qr-safety-note" class="x5-sub" style="font-weight:700;max-width:190px;">Только список покупок · не для оплаты на кассе</div>
+                    </div>
+                  </div>
+                  <div class="qr-ttl-controls no-print" id="c-qr-ttl-controls">
+                    <div class="qr-ttl-row">
+                      <span class="qr-status-badge active" id="c-qr-status-badge">Активен · 08:00:00</span>
+                      <span class="x5-sub" id="c-qr-amount-lbl" style="font-weight:700;">5 000 ₽</span>
+                    </div>
+                    <div class="qr-ttl-row">
+                      <span class="x5-sub">Живёт:</span>
+                      <button type="button" class="qr-mode-btn active" data-qr-ttl="28800">8 ч</button>
+                      <button type="button" class="qr-mode-btn" data-qr-ttl="86400">24 ч (Ozon)</button>
+                      <button type="button" class="qr-mode-btn" data-qr-ttl="60">1 мин</button>
+                    </div>
+                    <div class="qr-ttl-row">
+                      <button type="button" class="c-chip-btn" id="btn-reissue-qr" style="padding:4px 8px;font-size:11px;">Новый QR</button>
+                      <button type="button" class="c-chip-btn" id="btn-test-redeem-qr" style="padding:4px 8px;font-size:11px;">Тест списания (1 раз)</button>
+                    </div>
+                    <div class="x5-sub" id="c-qr-antifraud-note" style="font-size:10.5px;line-height:1.35;">
+                      Каждый QR уникален (CSPRNG <code>jti</code>) и гасится 1 раз. Боевой токен на кассу подписывает (HMAC/JWS) только сервер X5.
+                    </div>
                   </div>
                 </div>
               </div>
@@ -813,7 +902,7 @@
                 <div class="cashier-card">
                   <b>Памятка на кассе (сертификат «Праздник на стол»):</b>
                   <ul style="margin:6px 0 0 18px;padding:0;">
-                    <li>Покажите штрихкод/QR сертификата кассиру или на кассе самообслуживания перед оплатой.</li>
+                    <li>QR на этой странице открывает <b>только список покупок</b> и не подходит для оплаты. На кассе покажите официальный одноразовый динамический QR/штрихкод сертификата X5 из СМС или приложения (живёт 8–24 ч, гасится 1 раз сервером X5).</li>
                     <li>Сертификат действует на продукты питания в «Пятёрочке» и «Перекрёстке» (без алкоголя и табака).</li>
                     <li>Если сумма чека чуть выше номинала — разницу можно спокойно доплатить картой или наличными.</li>
                   </ul>

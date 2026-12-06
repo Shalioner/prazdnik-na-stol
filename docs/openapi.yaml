@@ -1056,3 +1056,100 @@ paths:
           description: Suspended basket recorded in ledger
         "400":
           description: Invalid amountRub/remainderRub/pointsCost, combined operation total > 100000 RUB, unsupported chain, or conflicting operationId (state unchanged)
+  /x5/charity/qr-token:
+    post:
+      tags: [FundCore, Holiday]
+      operationId: issueDynamicCharityQrToken
+      summary: Issue a unique, single-use, server-signed dynamic QR checkout token for any authorized amount with bounded TTL (default 8h, up to 24h)
+      security:
+        - X5IdOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountRub, regionId]
+              properties:
+                amountRub:
+                  type: integer
+                  minimum: 1
+                  maximum: 500000
+                  description: Server-authorized certificate/balance amount in RUB (any sum)
+                regionId:
+                  type: string
+                ttlSeconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 86400
+                  default: 28800
+                  description: Token lifetime in seconds (default 8h = 28800, max 24h = 86400)
+                revokePreviousJti:
+                  type: string
+                  description: Optional previous token jti to revoke atomically upon reissue
+      responses:
+        "200":
+          description: Unique dynamic QR token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jti, amountRub, issuedAt, expiresAt, ttlSeconds, singleUse, signature, qrPayload]
+                properties:
+                  jti:
+                    type: string
+                    pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+                  amountRub:
+                    type: integer
+                  issuedAt:
+                    type: string
+                    format: date-time
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  ttlSeconds:
+                    type: integer
+                  singleUse:
+                    type: boolean
+                    enum: [true]
+                  revokedPreviousJti:
+                    type: string
+                  signature:
+                    type: string
+                    description: Server-only HMAC-SHA256 or JWS detached signature verified online at X5 POS
+                  qrPayload:
+                    type: string
+        "400":
+          description: Invalid amountRub or ttlSeconds outside 60..86400
+        "401":
+          description: Missing or invalid X5 ID OAuth Bearer token
+  /x5/charity/qr-redeem:
+    post:
+      tags: [FundCore, Holiday]
+      operationId: redeemDynamicCharityQrToken
+      summary: Atomically redeem a single-use dynamic QR token once at an X5 POS terminal
+      security:
+        - X5IdOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jti, signature, posTerminalId]
+              properties:
+                jti:
+                  type: string
+                signature:
+                  type: string
+                posTerminalId:
+                  type: string
+                chain:
+                  $ref: "#/components/schemas/ChainId"
+      responses:
+        "200":
+          description: Token verified and atomically marked redeemed (cannot be reused)
+        "403":
+          description: Invalid cryptographic signature (forged or tampered QR)
+        "410":
+          description: Token expired (TTL exceeded), already redeemed, or revoked on reissue

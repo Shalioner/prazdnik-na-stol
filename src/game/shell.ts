@@ -6,7 +6,6 @@ import {
   WARDROBE_CATALOG,
   findDecorItem,
 } from "../core/catalogs";
-import { mountCardLinkWidget } from "../components/cardLinkWidget";
 import { escapeHtml } from "../core/sanitize";
 import { isSoundOn, playSfx, setSoundOn, SOUND_CHANGE_EVENT } from "../core/sound";
 import { apiClient } from "../core/transport";
@@ -107,15 +106,25 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
 
   const state: { gender: string; x5: any; promos: any[] } = { gender: "male", x5: null, promos: [] };
 
-  // Prefetch sibling routes & fade out soft page transition veil smoothly
-  for (const href of ["./index.html", "./room.html", "./games.html", "./learn.html", "./fund.html"]) {
-    if (!document.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
-      const l = document.createElement("link");
-      l.rel = "prefetch";
-      l.href = href;
-      document.head.appendChild(l);
-    }
-  }
+  // Defer sibling route prefetch until idle after load so initial page load is never contended
+  const schedulePrefetch = () => {
+    const run = () => {
+      for (const href of ["./index.html", "./room.html", "./games.html", "./learn.html", "./fund.html"]) {
+        if (!document.querySelector(`link[rel="prefetch"][href="${href}"]`)) {
+          const l = document.createElement("link");
+          l.rel = "prefetch";
+          l.href = href;
+          document.head.appendChild(l);
+        }
+      }
+    };
+    const ric = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => void) | undefined;
+    if (ric) ric(run, { timeout: 1500 });
+    else window.setTimeout(run, 800);
+  };
+  if (document.readyState === "complete") schedulePrefetch();
+  else window.addEventListener("load", schedulePrefetch, { once: true });
+
   let veil = document.querySelector(".x5-page-veil") as HTMLElement | null;
   if (!veil) {
     veil = document.createElement("div");
@@ -124,10 +133,8 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     document.body.appendChild(veil);
   }
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      veil?.classList.remove("active");
-      safeStorageRemove("x5_nav_fade", "session");
-    });
+    veil?.classList.remove("active");
+    safeStorageRemove("x5_nav_fade", "session");
   });
   window.addEventListener("pageshow", () => {
     veil?.classList.remove("active");
@@ -152,7 +159,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       }
     }
     veil?.classList.add("active");
-    setTimeout(() => { window.location.href = url; }, 135);
+    setTimeout(() => { window.location.href = url; }, 30);
   }
 
   // --- 1. Build Unified Top HUD ---
@@ -1090,19 +1097,25 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   `;
   document.body.appendChild(cardLinkModal);
 
-  const cardLinkWidget = mountCardLinkWidget({
-    container: cardLinkModal.querySelector("#x5-card-link-mount") as HTMLElement,
-    compact: true,
-    onDonationCredited: async () => {
-      await refreshState();
-      onStateSync?.(state);
-    },
-  });
+  let cardLinkWidget: { refresh: () => void } | null = null;
+  async function ensureCardLinkWidget() {
+    if (cardLinkWidget) return cardLinkWidget;
+    const { mountCardLinkWidget } = await import("../components/cardLinkWidget");
+    cardLinkWidget = mountCardLinkWidget({
+      container: cardLinkModal.querySelector("#x5-card-link-mount") as HTMLElement,
+      compact: true,
+      onDonationCredited: async () => {
+        await refreshState();
+        onStateSync?.(state);
+      },
+    });
+    return cardLinkWidget;
+  }
 
   function openCardLinkModal() {
     profileModal.classList.remove("open");
-    cardLinkWidget.refresh();
     cardLinkModal.classList.add("open");
+    void ensureCardLinkWidget().then((w) => w.refresh());
   }
   byId("x5-card-link-close").onclick = () => cardLinkModal.classList.remove("open");
   cardLinkModal.addEventListener("click", (e) => {

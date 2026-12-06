@@ -67,11 +67,12 @@ export const ALLERGEN_LABELS: Record<AllergenKey, { label: string; emoji: string
 
 export const EDLP_FACTOR = 0.86;
 
+const REGION_BY_ID = new Map<string, RegionInfo>(
+  REGIONS_DATASET.regions.map((r) => [r.id, r]),
+);
+
 export function getRegionById(regionId: string): RegionInfo {
-  return (
-    REGIONS_DATASET.regions.find((r) => r.id === regionId) ??
-    REGIONS_DATASET.regions[0]
-  );
+  return REGION_BY_ID.get(regionId) ?? REGIONS_DATASET.regions[0];
 }
 
 export function calcItemPrice(
@@ -212,15 +213,18 @@ export function buildHolidayBasket(params: {
   );
 
   const priority = getPriorityOrder(params.diet);
+  const rankMap = new Map<string, number>();
+  for (let i = 0; i < priority.length; i += 1) rankMap.set(priority[i], i);
+  const pinMap = pinned.length ? new Map<string, number>(pinned.map((id, i) => [id, i])) : null;
   const sorted = [...eligible].sort((a, b) => {
-    const pa = pinned.indexOf(a.id);
-    const pb = pinned.indexOf(b.id);
-    if (pa !== -1 || pb !== -1) {
-      return (pa === -1 ? 999 : pa) - (pb === -1 ? 999 : pb);
+    if (pinMap) {
+      const pa = pinMap.get(a.id);
+      const pb = pinMap.get(b.id);
+      if (pa !== undefined || pb !== undefined) {
+        return (pa ?? 999) - (pb ?? 999);
+      }
     }
-    const ia = priority.indexOf(a.id);
-    const ib = priority.indexOf(b.id);
-    return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    return (rankMap.get(a.id) ?? 999) - (rankMap.get(b.id) ?? 999);
   });
 
   const selected: PricedProduct[] = [];

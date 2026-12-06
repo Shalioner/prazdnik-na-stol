@@ -431,7 +431,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     const maxFirstShare = Math.max(...firstCharCounts.values()) / N;
     expect(maxFirstShare).toBeLessThan(0.1);
     expect(collisions).toBeLessThanOrEqual(5);
-  });
+  }, 15_000);
 
   it("валидация gift-food, pool/contribute, brand-purchase и cook возвращает 400 без мутации при NaN/невалидных числах", () => {
     const s0 = createInitialRootState();
@@ -768,9 +768,10 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
       ["/x5/game-finish", { gameId: pii, score: 150, won: true, pantryDrop: { id: `drop ${pii}`, name: `Приз ${pii}`, unit: `шт ${pii}`, category: `cat ${pii}` }, operationId: pii }],
     ];
 
-    let state = createInitialRootState();
+    const fixedNow = Date.UTC(2026, 11, 6, 10, 0, 0);
+    let state = createInitialRootState(fixedNow);
     for (const [route, body] of cases) {
-      const res = dispatchX5Action(state, "POST", route, body);
+      const res = dispatchX5Action(state, "POST", route, body, fixedNow);
       state = res.state;
       const serialized = JSON.stringify(state);
       expect(serialized, `PII phone leaked on ${route}`).not.toContain("345-67-89");

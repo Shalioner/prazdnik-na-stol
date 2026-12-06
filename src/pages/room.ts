@@ -1,8 +1,8 @@
 const byId = <T extends HTMLElement = any>(id: string): T => document.getElementById(id) as T;
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
+import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   CAMPAIGNS,
@@ -135,14 +135,20 @@ camera.lookAt(CAM_TARGET);
 function getCameraMetrics() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const portrait = Math.max(0, Math.min(1, (1.15 - aspect) / 0.70));
-  return { aspect, portrait, fov: 36 + portrait * 11, baseZ: CAM_BASE.z + portrait * 0.95, maxPanX: 0.65 + portrait * 1.75 };
+  return {
+    aspect,
+    portrait,
+    fov: 36 + portrait * 13,
+    baseZ: CAM_BASE.z + portrait * 0.95,
+    maxPanX: 0.65 + portrait * 2.25,
+  };
 }
 let camMetrics = getCameraMetrics();
 camera.fov = camMetrics.fov;
 camera.position.z = camMetrics.baseZ;
 camera.updateProjectionMatrix();
 
-const camPan = { current: 0, target: 0, vel: 0, zoomTarget: 0, zoomCurrent: 0, yOffsetTarget: 0, yOffsetCurrent: 0, dragging: false, pointerId: null as number | null, lastX: 0 };
+const camPan = { current: 0, target: 0, vel: 0, zoomTarget: 0, zoomCurrent: 0, fovBoostTarget: 0, fovBoostCurrent: 0, yOffsetTarget: 0, yOffsetCurrent: 0, dragging: false, pointerId: null as number | null, lastX: 0 };
 const clampPan = (v: any) => Math.max(-camMetrics.maxPanX, Math.min(camMetrics.maxPanX, v));
 const CAT_PAN_X: Record<string, number> = {
   sofa: -1.55, table: -0.85, lamp: -1.65, pouf: 0.95, tv: 1.75, shelf: 1.55,
@@ -181,9 +187,29 @@ if (renderer) {
   renderer.domElement.style.touchAction = "none";
   wrap.appendChild(renderer.domElement);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.30;
+  // Defer PMREM RoomEnvironment cubemap generation on hardware GPUs (skip on software SwiftShader to avoid compositor stalls)
+  const schedulePmrem = () => {
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const glRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+      if (/swiftshader|llvmpipe|software/i.test(glRenderer)) return;
+    } catch {}
+    void import("three/examples/jsm/environments/RoomEnvironment.js")
+      .then(({ RoomEnvironment }) => {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = 0.30;
+        pmrem.dispose();
+      })
+      .catch(() => {});
+  };
+  const ric = (window as any).requestIdleCallback as ((cb: () => void, opts?: { timeout: number }) => void) | undefined;
+  window.setTimeout(() => {
+    if (ric) ric(schedulePmrem, { timeout: 1200 });
+    else schedulePmrem();
+  }, 800);
 } else {
   mountWebGLFallback(wrap, "Квартира и гардероб");
 }
@@ -195,9 +221,65 @@ window.addEventListener("pointermove", (e) => {
   pointer.ny = (e.clientY / window.innerHeight) * 2 - 1;
 });
 
+const swipeHintEl = document.getElementById("room-swipe-hint");
+const dismissSwipeHint = () => {
+  if (swipeHintEl) swipeHintEl.classList.remove("visible");
+  safeStorageSet("x5_room_swipe_seen", "1");
+};
+if (swipeHintEl && safeStorageGet("x5_room_swipe_seen") !== "1") {
+  swipeHintEl.classList.add("visible");
+}
+
+const mobileCamBtns = [...document.querySelectorAll<HTMLButtonElement>("#room-mobile-cam-bar [data-cam-view]")];
+const setMobileCamActive = (view: string | null) => {
+  mobileCamBtns.forEach((b) => b.classList.toggle("active", b.dataset.camView === view));
+};
+mobileCamBtns.forEach((btn) => {
+  btn.onclick = () => {
+    const view = btn.dataset.camView || "center";
+    dismissSwipeHint();
+    camPan.vel = 0;
+    if (view === "sofa") {
+      camPan.target = -camMetrics.maxPanX;
+      camPan.zoomTarget = 0.15;
+      camPan.fovBoostTarget = 3;
+      camPan.yOffsetTarget = 0;
+    } else if (view === "shelf") {
+      camPan.target = camMetrics.maxPanX;
+      camPan.zoomTarget = 0.15;
+      camPan.fovBoostTarget = 3;
+      camPan.yOffsetTarget = 0;
+    } else if (view === "wide") {
+      camPan.target = 0;
+      camPan.zoomTarget = 0.42;
+      camPan.fovBoostTarget = 16;
+      camPan.yOffsetTarget = 0.10;
+    } else {
+      camPan.target = 0;
+      camPan.zoomTarget = 0;
+      camPan.fovBoostTarget = 0;
+      camPan.yOffsetTarget = 0;
+    }
+    setMobileCamActive(view);
+    playSfx("click");
+  };
+});
+
 if (renderer) {
+  const activeTouches = new Map<number, { x: number; y: number }>();
+  let lastPinchDist: number | null = null;
+
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+    if (e.pointerType === "touch") {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size === 2) {
+        const pts = [...activeTouches.values()];
+        lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        camPan.dragging = false;
+        return;
+      }
+    }
     camPan.dragging = true;
     camPan.pointerId = e.pointerId;
     camPan.lastX = e.clientX;
@@ -205,15 +287,35 @@ if (renderer) {
     try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
   });
   renderer.domElement.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch" && activeTouches.has(e.pointerId)) {
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouches.size === 2 && lastPinchDist !== null) {
+        const pts = [...activeTouches.values()];
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const diff = (lastPinchDist - dist) * 0.012;
+        lastPinchDist = dist;
+        camPan.zoomTarget = Math.max(-0.85, Math.min(0.65, camPan.zoomTarget + diff));
+        camPan.fovBoostTarget = Math.max(0, Math.min(18, camPan.fovBoostTarget + diff * 14));
+        dismissSwipeHint();
+        setMobileCamActive(null);
+        return;
+      }
+    }
     if (!camPan.dragging || e.pointerId !== camPan.pointerId) return;
     const dx = e.clientX - camPan.lastX;
     camPan.lastX = e.clientX;
+    if (Math.abs(dx) > 1.5) {
+      dismissSwipeHint();
+      setMobileCamActive(null);
+    }
     const scale = (camMetrics.maxPanX * 1.45) / Math.max(260, Math.min(window.innerWidth, 560));
     const delta = -dx * scale;
     camPan.target = clampPan(camPan.target + delta);
     camPan.vel = delta * 0.45;
   });
   const endCamDrag = (e: any) => {
+    if (e.pointerId !== undefined) activeTouches.delete(e.pointerId);
+    if (activeTouches.size < 2) lastPinchDist = null;
     if (!camPan.dragging || (e.pointerId !== undefined && e.pointerId !== camPan.pointerId)) return;
     camPan.dragging = false;
     camPan.pointerId = null;
@@ -275,8 +377,8 @@ const floorMat = new THREE.MeshStandardMaterial({
 const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e6, emissive: 0xf6efe4, emissiveIntensity: 0.14, roughness: 0.92 });
 const moldingMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e6, roughness: 0.64 });
 
-const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW, 0.16, roomD), floorMat);
-floor.position.set(0, -0.08, 0);
+const floor = new THREE.Mesh(new THREE.BoxGeometry(roomW + 2.4, 0.16, roomD + 5.2), floorMat);
+floor.position.set(0, -0.08, 2.6);
 (floor as any).receiveShadow = true;
 scene.add(floor);
 
@@ -295,8 +397,8 @@ sunGoboMesh.rotation.z = -0.14;
 sunGoboMesh.position.set(0.24, 0.011, -0.82);
 scene.add(sunGoboMesh);
 
-const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.2, 0.16, roomD + 0.2), ceilingMat);
-ceiling.position.set(0, roomH + 0.08, 0);
+const ceiling = new THREE.Mesh(new THREE.BoxGeometry(roomW + 2.4, 0.16, roomD + 5.2), ceilingMat);
+ceiling.position.set(0, roomH + 0.08, 2.6);
 scene.add(ceiling);
 
 const backWall = new THREE.Mesh(new THREE.BoxGeometry(roomW, roomH, 0.18), wallMat);
@@ -1085,8 +1187,22 @@ function applySingleSlotDecor(slot: string, animate = true) {
   }
 }
 
+let lastAppliedDecorSig = "";
 function applyAllApartmentDecor(animate = false) {
+  const apt = getCurrentApt();
   const cfg = getCfg();
+  const sig = JSON.stringify({
+    apt: appState.x5?.activeApartment || "studio",
+    cfg,
+    colors: apt?.colors || null,
+    modelColors: apt?.modelColors || null,
+    hasSofa: Boolean(kit.sofa),
+    hasShelf: Boolean(kit.shelfBooks),
+    hasDresser: Boolean(kit.shelfDresser),
+    hasTv: Boolean(kit.tvs && Object.keys(kit.tvs).length),
+  });
+  if (!animate && sig === lastAppliedDecorSig) return;
+  lastAppliedDecorSig = sig;
   applyWall(cfg.wall || "cream");
   applyFloor(cfg.floor || "oak");
   applySofaStyle(cfg.sofa || "none", animate);
@@ -2757,8 +2873,14 @@ function animate() {
   }
   camPan.current += (camPan.target - camPan.current) * Math.min(1, dt * 7.5);
   camPan.zoomCurrent += (camPan.zoomTarget - camPan.zoomCurrent) * Math.min(1, dt * 5.0);
+  camPan.fovBoostCurrent += (camPan.fovBoostTarget - camPan.fovBoostCurrent) * Math.min(1, dt * 5.0);
   camPan.yOffsetCurrent += (camPan.yOffsetTarget - camPan.yOffsetCurrent) * Math.min(1, dt * 5.0);
 
+  const desiredFov = camMetrics.fov + camPan.fovBoostCurrent;
+  if (Math.abs(camera.fov - desiredFov) > 0.05) {
+    camera.fov = desiredFov;
+    camera.updateProjectionMatrix();
+  }
   camera.position.x += (CAM_BASE.x + camPan.current + pointer.nx * 0.12 - camera.position.x) * Math.min(1, dt * 5.0);
   camera.position.y += (CAM_BASE.y - pointer.ny * 0.05 + camPan.yOffsetCurrent * 0.25 - camera.position.y) * Math.min(1, dt * 3.5);
   camera.position.z += (camMetrics.baseZ + camPan.zoomCurrent - camera.position.z) * Math.min(1, dt * 5.0);
@@ -2766,7 +2888,6 @@ function animate() {
 
   renderer?.render(scene, camera);
 }
-if (renderer) animate();
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
@@ -2795,6 +2916,20 @@ const openKitchenModal = () => {
 };
 const kitchenQuickBtn = byId("btn-open-kitchen");
 if (kitchenQuickBtn) kitchenQuickBtn.onclick = openKitchenModal;
+
+// Start loading mascot in parallel with Sofa/Bookshelf BEFORE awaiting initX5Shell!
+let bootMascotGender = "male";
+try {
+  const savedRoot = safeStorageGet("x5_vyruchaem_state_v2");
+  if (savedRoot) {
+    const parsed = JSON.parse(savedRoot);
+    if (parsed?.gender === "female") bootMascotGender = "female";
+    if (parsed?.x5?.wardrobe?.equipped) {
+      appState.x5.wardrobe.equipped = parsed.x5.wardrobe.equipped;
+    }
+  }
+} catch {}
+const initialMascotPromise = renderer ? loadMascot(bootMascotGender).catch(console.error) : Promise.resolve();
 
 shell = await initX5Shell({
   activePage: "room",
@@ -3064,4 +3199,15 @@ if (hhDonateBtn) {
 syncRoomUI();
 if (urlDrawer === "wardrobe" || urlDrawer === "decor") openDrawer(urlDrawer);
 if (new URLSearchParams(window.location.search).get("open") === "kitchen") byId("btn-open-kitchen")?.click();
-if (renderer) loadMascot(appState.gender).catch(console.error);
+if (renderer) {
+  requestAnimationFrame(animate);
+  void initialMascotPromise.then(() => {
+    if (appState.gender !== bootMascotGender) {
+      return loadMascot(appState.gender);
+    }
+    if (activeRig) {
+      return applyWardrobeToRig(activeRig, appState.x5?.wardrobe?.equipped);
+    }
+    return undefined;
+  }).catch(console.error);
+}

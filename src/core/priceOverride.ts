@@ -130,31 +130,48 @@ export function parseCustomPricesCsv(
   };
 }
 
+let cachedRawKey: string | null | undefined = undefined;
+let cachedOverride: CustomPriceOverride | null = null;
+
 export function loadCustomPriceOverride(): CustomPriceOverride | null {
   try {
     if (typeof localStorage === "undefined") return null;
     const raw = localStorage.getItem(CUSTOM_PRICE_STORAGE_KEY);
-    if (!raw) return null;
+    if (raw === cachedRawKey) return cachedOverride;
+    cachedRawKey = raw;
+    if (!raw) {
+      cachedOverride = null;
+      return null;
+    }
     const parsed = JSON.parse(raw) as CustomPriceOverride;
-    if (!parsed || typeof parsed !== "object" || !parsed.prices) return null;
+    if (!parsed || typeof parsed !== "object" || !parsed.prices) {
+      cachedOverride = null;
+      return null;
+    }
     const validPrices: Record<string, number> = {};
     for (const [k, v] of Object.entries(parsed.prices)) {
       if (KNOWN_PRODUCT_IDS.has(k) && typeof v === "number" && Number.isFinite(v) && v >= MIN_PRICE_RUB && v <= MAX_PRICE_RUB) {
         validPrices[k] = Math.round(v);
       }
     }
-    if (!Object.keys(validPrices).length) return null;
-    return {
+    if (!Object.keys(validPrices).length) {
+      cachedOverride = null;
+      return null;
+    }
+    cachedOverride = {
       ...parsed,
       matchedCount: Object.keys(validPrices).length,
       prices: validPrices,
     };
+    return cachedOverride;
   } catch {
     return null;
   }
 }
 
 export function saveCustomPriceOverride(override: CustomPriceOverride | null): void {
+  cachedRawKey = undefined;
+  cachedOverride = null;
   try {
     if (typeof localStorage === "undefined") return;
     if (!override) {

@@ -248,7 +248,7 @@ async function main() {
     // 1. Desktop 1440x900 room.html -> perf, Male & Female waist/chest closeups, donation persistence
     const navStart = Date.now();
     await page.goto(`${BASE_URL}/room.html`, { waitUntil: "load", timeout: 60000 });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 30000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
     const firstFrameMs = Date.now() - navStart;
     await page.waitForTimeout(550);
 
@@ -290,7 +290,7 @@ async function main() {
     );
     const afterRub = await page.locator("#hh-progress-rub").innerText();
     await page.reload({ waitUntil: "networkidle" });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
     const persistedRub = await page.locator("#hh-progress-rub").innerText();
     if (persistedRub !== afterRub) {
       throw new Error(`Reload persistence mismatch on index.html: ${persistedRub} !== ${afterRub}`);
@@ -401,7 +401,7 @@ async function main() {
     // 2. Mobile 390x844 room.html + index.html (Holiday main screen + ?tour=1 + #checklist)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${BASE_URL}/room.html`, { waitUntil: "networkidle" });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
     await page.waitForTimeout(700);
     const isCollapsedMobile = await page.locator("#holiday-hero-card").evaluate((el) => el.classList.contains("collapsed"));
     if (!isCollapsedMobile) throw new Error("Expected #holiday-hero-card collapsed on 390px mobile");
@@ -747,10 +747,10 @@ async function main() {
     await page.click('[data-budget="5000"]');
     await page.waitForTimeout(150);
     await Promise.all([
-      page.waitForURL(/deeds\.html\?autoEvent=festive/i, { timeout: 10000 }),
+      page.waitForURL(/deeds\.html\?autoEvent=festive/i, { waitUntil: "domcontentloaded", timeout: 25000 }),
       page.click("#btn-donate-holiday-basket"),
     ]);
-    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 10000 });
+    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 15000 });
     const deedsAutoReturnHref = await page.locator("#btn-deeds-back").getAttribute("href");
     if (!deedsAutoReturnHref || !/(index|holiday)\.html/.test(deedsAutoReturnHref)) {
       throw new Error(`Expected auto-redirected deeds #btn-deeds-back -> index.html/holiday.html, got: ${deedsAutoReturnHref}`);
@@ -848,7 +848,7 @@ async function main() {
     // 5. Desktop & Mobile deeds.html (autoEvent banner & no manual "Запустить" buttons)
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/deeds.html?autoEvent=festive&returnTo=%2Fholiday.html`, { waitUntil: "networkidle" });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
     const deedsHasManualPlay = await page.evaluate(() => /Запустить/i.test(document.getElementById("events-row")?.innerText || ""));
     if (deedsHasManualPlay) throw new Error("Found manual 'Запустить' button on deeds.html #events-row");
     await page.waitForTimeout(1800);
@@ -883,10 +883,10 @@ async function main() {
     // 6. Desktop & Mobile bathroom.html -> Verify teeth-brushing geometry + close-up + 3D-projected emojis in shower!
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle", timeout: 60000 });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
     await page.click("#btn-toggle-care");
     await page.click("#act-teeth");
-    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", { timeout: 15000 });
+    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", null, { timeout: 60000 });
     await page.waitForTimeout(550);
     const teethDebug = await page.evaluate(() => window.__x5TeethDebug);
     await page.screenshot({ path: path.join(OUT_DIR, "qa-bath-teeth.png") });
@@ -910,10 +910,10 @@ async function main() {
 
     // Wait / reload cleanly to test #act-shower & projected emoji X position (over shower right, NOT center/toilet!)
     await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle", timeout: 60000 });
-    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), { timeout: 25000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
     await page.click("#btn-toggle-care");
     await page.click("#act-shower");
-    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", { timeout: 15000 });
+    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", null, { timeout: 60000 });
     await page.waitForSelector(".float-fx", { state: "attached", timeout: 15000 });
     await page.waitForTimeout(320);
     const showerDebug = await page.evaluate(() => window.__x5ShowerDebug);

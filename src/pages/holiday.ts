@@ -22,7 +22,17 @@ import {
   saveCustomPriceOverride,
   suggestReplacements,
 } from "../core/pricing";
-import { calculateRounding, computeReceiptHash, ledgerToCsvExport, ledgerToJsonExport } from "../core/rounding";
+import {
+  DEFAULT_QR_TTL_SECONDS,
+  encodeDemoQrPayload,
+  formatTtlCountdown,
+  getQrTokenRemainingMs,
+  getQrTokenStatus,
+  issueDemoQrToken,
+  redeemDemoQrToken,
+  type DemoQrToken,
+} from "../core/qrToken";
+import { calculateRounding, ledgerToCsvExport, ledgerToJsonExport } from "../core/rounding";
 import { escapeHtml } from "../core/sanitize";
 import { playSfx } from "../core/sound";
 import { apiClient } from "../core/transport";
@@ -89,6 +99,10 @@ let pinnedIds: string[] = [];
 let qtyOverrides: Record<string, number> = {};
 let openReplaceItemId: string | null = null;
 let isSpeakingList = false;
+let qrViewMode: "checklist" | "token" = "checklist";
+let qrTtlSeconds = DEFAULT_QR_TTL_SECONDS;
+let activeDemoQrToken: DemoQrToken | null = null;
+let qrCountdownTimer: number | null = null;
 const diet: DietProfile = {
   household: "family_kids",
   gentleDiet: false,
@@ -642,10 +656,74 @@ function renderConstructor() {
   const limitHintEl = document.getElementById("c-donate-limit-hint");
   if (limitHintEl) limitHintEl.style.display = overDemoLimit ? "block" : "none";
 
-  const hashCode = computeReceiptHash("2026-12-01T12:00:00.000Z", "5ka", basket.totalFinal, regionId, `b:${budget}:${basket.items.length}`);
-  byId("c-qr-hash").textContent = hashCode;
   const qrPayload = buildChecklistShareUrl();
-  byId("c-qr-wrap").innerHTML = renderQrSvg(qrPayload, { sizePx: 96, margin: 2 });
+  const qrWrapEl = byId("c-qr-wrap");
+  const qrTitleEl = document.getElementById("c-qr-title");
+  const qrHashEl = byId("c-qr-hash");
+  const qrSafetyEl = document.getElementById("c-qr-safety-note");
+  const qrTtlBox = document.getElementById("c-qr-ttl-controls");
+  const qrStatusBadge = document.getElementById("c-qr-status-badge");
+  const qrAmountLbl = document.getElementById("c-qr-amount-lbl");
+  const redeemBtn = document.getElementById("btn-test-redeem-qr") as HTMLButtonElement | null;
+
+  document.querySelectorAll<HTMLElement>("#qr-mode-tabs [data-qr-mode]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.qrMode === qrViewMode);
+  });
+  document.querySelectorAll<HTMLElement>("#c-qr-ttl-controls [data-qr-ttl]").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.qrTtl) === qrTtlSeconds);
+  });
+
+  if (qrViewMode === "checklist") {
+    qrWrapEl.classList.remove("is-expired");
+    qrWrapEl.innerHTML = renderQrSvg(qrPayload, { sizePx: 96, margin: 2 });
+    if (qrTitleEl) qrTitleEl.innerHTML = "<b>праздникнастол.рф</b>";
+    qrHashEl.textContent = "Офлайн-чеклист";
+    if (qrSafetyEl) qrSafetyEl.textContent = "Только список покупок · не для оплаты на кассе";
+    qrTtlBox?.classList.remove("active");
+  } else {
+    if (
+      !activeDemoQrToken ||
+      activeDemoQrToken.amountRub !== budget ||
+      activeDemoQrToken.regionId !== regionId ||
+      activeDemoQrToken.ttlSeconds !== qrTtlSeconds
+    ) {
+      activeDemoQrToken = issueDemoQrToken({
+        amountRub: budget,
+        regionId,
+        ttlSeconds: qrTtlSeconds,
+        previousToken: activeDemoQrToken,
+      });
+    }
+    const tok = activeDemoQrToken;
+    const tokStatus = getQrTokenStatus(tok);
+    const remMs = getQrTokenRemainingMs(tok);
+    qrWrapEl.classList.toggle("is-expired", tokStatus !== "active");
+    qrWrapEl.innerHTML = renderQrSvg(encodeDemoQrPayload(tok), { sizePx: 96, margin: 2 });
+    if (qrTitleEl) qrTitleEl.innerHTML = "<b>Демо-QR кассы (1 раз)</b>";
+    qrHashEl.textContent = tok.jti;
+    if (qrSafetyEl) {
+      qrSafetyEl.textContent =
+        tokStatus === "active"
+          ? "Демо-превью · боевой QR подписывает только сервер X5"
+          : tokStatus === "redeemed"
+            ? "Погашен 1 раз · повторный скан вернёт 410 Gone"
+            : "Токен истёк · нажмите «Новый QR»";
+    }
+    qrTtlBox?.classList.add("active");
+    if (qrAmountLbl) qrAmountLbl.textContent = `Любая сумма: ${tok.amountRub.toLocaleString("ru-RU")} ₽`;
+    if (qrStatusBadge) {
+      qrStatusBadge.className = `qr-status-badge ${tokStatus === "active" ? "active" : tokStatus === "redeemed" ? "redeemed" : "expired"}`;
+      qrStatusBadge.textContent =
+        tokStatus === "active"
+          ? `Активен · ${formatTtlCountdown(remMs)}`
+          : tokStatus === "redeemed"
+            ? "Погашен (1/1)"
+            : "Истёк (410 Gone)";
+    }
+    if (redeemBtn) {
+      redeemBtn.textContent = tokStatus === "redeemed" ? "Повторный скан (410)" : "Тест списания (1 раз)";
+    }
+  }
 
   const dishesList = byId("c-dishes-list");
   dishesList.innerHTML = basket.matchedRecipes.length
@@ -1755,6 +1833,98 @@ byId("btn-dl-csv").onclick = () => {
   );
   showToast("Реестр выгружен в CSV");
 };
+
+// --- Dynamic Unique + TTL QR Anti-Fraud Controls ---
+function syncQrCountdownOnly() {
+  if (qrViewMode !== "token" || !activeDemoQrToken) return;
+  const tok = activeDemoQrToken;
+  const st = getQrTokenStatus(tok);
+  const remMs = getQrTokenRemainingMs(tok);
+  const badge = document.getElementById("c-qr-status-badge");
+  const qrWrapEl = document.getElementById("c-qr-wrap");
+  const qrSafetyEl = document.getElementById("c-qr-safety-note");
+  if (qrWrapEl) qrWrapEl.classList.toggle("is-expired", st !== "active");
+  if (badge) {
+    badge.className = `qr-status-badge ${st === "active" ? "active" : st === "redeemed" ? "redeemed" : "expired"}`;
+    badge.textContent =
+      st === "active"
+        ? `Активен · ${formatTtlCountdown(remMs)}`
+        : st === "redeemed"
+          ? "Погашен (1/1)"
+          : "Истёк (410 Gone)";
+  }
+  if (qrSafetyEl && st === "expired") {
+    qrSafetyEl.textContent = "Токен истёк · нажмите «Новый QR»";
+  }
+}
+
+function ensureQrTimerRunning() {
+  if (qrCountdownTimer !== null) return;
+  qrCountdownTimer = window.setInterval(syncQrCountdownOnly, 1000);
+}
+
+document.getElementById("qr-mode-tabs")?.addEventListener("click", (ev) => {
+  const btn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-qr-mode]");
+  if (!btn) return;
+  const nextMode = btn.dataset.qrMode === "token" ? "token" : "checklist";
+  if (nextMode !== qrViewMode) {
+    qrViewMode = nextMode;
+    if (qrViewMode === "token") {
+      activeDemoQrToken = issueDemoQrToken({
+        amountRub: budget,
+        regionId,
+        ttlSeconds: qrTtlSeconds,
+        previousToken: activeDemoQrToken,
+      });
+      ensureQrTimerRunning();
+    }
+    playSfx("click");
+    renderConstructor();
+  }
+});
+
+document.getElementById("c-qr-ttl-controls")?.addEventListener("click", (ev) => {
+  const ttlBtn = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-qr-ttl]");
+  if (!ttlBtn) return;
+  const nextTtl = Number(ttlBtn.dataset.qrTtl || DEFAULT_QR_TTL_SECONDS);
+  qrTtlSeconds = nextTtl;
+  activeDemoQrToken = issueDemoQrToken({
+    amountRub: budget,
+    regionId,
+    ttlSeconds: qrTtlSeconds,
+    previousToken: activeDemoQrToken,
+  });
+  ensureQrTimerRunning();
+  playSfx("click");
+  renderConstructor();
+  showToast(`Выпущен новый уникальный QR ${activeDemoQrToken.jti} (срок жизни: ${ttlBtn.textContent?.trim()})`);
+});
+
+document.getElementById("btn-reissue-qr")?.addEventListener("click", () => {
+  const prevJti = activeDemoQrToken?.jti;
+  activeDemoQrToken = issueDemoQrToken({
+    amountRub: budget,
+    regionId,
+    ttlSeconds: qrTtlSeconds,
+    previousToken: activeDemoQrToken,
+  });
+  ensureQrTimerRunning();
+  playSfx("click");
+  renderConstructor();
+  showToast(
+    prevJti
+      ? `Новый QR ${activeDemoQrToken.jti} выпущен (прошлый ${prevJti} отозван)`
+      : `Выпущен уникальный QR ${activeDemoQrToken.jti}`,
+  );
+});
+
+document.getElementById("btn-test-redeem-qr")?.addEventListener("click", () => {
+  if (!activeDemoQrToken) return;
+  const res = redeemDemoQrToken(activeDemoQrToken);
+  playSfx(res.ok ? "success" : "error");
+  renderConstructor();
+  showToast(res.message);
+});
 
 // --- Store Checklist Mode & Interactive Jury Tour ---
 document.getElementById("btn-open-store-checklist")?.addEventListener("click", () => {

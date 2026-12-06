@@ -6,10 +6,55 @@
     <title>X5 · Выручаем — 3D-стол и дом Пятёрика</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="preload" as="fetch" crossorigin href="./assets/x5/X5_Sofa.glb" />
+    <link rel="preload" as="fetch" crossorigin href="./assets/x5/X5_Bookshelf.glb" />
     <style id="x5-fouc-guard">
       html, body { margin: 0; background: #f2f7f1; }
       .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
       .edge-tab svg { width: 22px; height: 22px; }
+      .mobile-cam-bar {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+        padding: 4px 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.88);
+        border: 1px solid rgba(25, 48, 34, 0.12);
+        box-shadow: 0 4px 14px rgba(17, 36, 22, 0.12);
+        backdrop-filter: blur(10px);
+        max-width: calc(100vw - 20px);
+      }
+      .mobile-cam-btn {
+        border: 0;
+        background: transparent;
+        color: #1c3123;
+        font: 700 11.5px/1.1 inherit;
+        padding: 5px 9px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .mobile-cam-btn.active {
+        background: #2e8b22;
+        color: #ffffff;
+      }
+      .mobile-swipe-hint {
+        display: none;
+        font-size: 11px;
+        font-weight: 700;
+        color: #1c3123;
+        background: rgba(255, 255, 255, 0.88);
+        border: 1px solid rgba(46, 139, 34, 0.25);
+        padding: 4px 11px;
+        border-radius: 999px;
+        box-shadow: 0 3px 10px rgba(17, 36, 22, 0.10);
+      }
+      @media (max-width: 760px) {
+        .mobile-cam-bar { display: inline-flex; }
+        .mobile-swipe-hint.visible { display: inline-flex; }
+      }
     </style>
     <link rel="stylesheet" href="/src/styles/x5-ui.css" />
     <link rel="stylesheet" href="./fonts/fonts.css" />
@@ -177,6 +222,14 @@
         </div>
         <div class="variants-row" id="variants-row"></div>
         <div class="color-swatches-bar" id="color-swatches-bar" style="display:none;" aria-label="Выбор цвета модели"></div>
+      </div>
+
+      <div class="mobile-swipe-hint" id="room-swipe-hint" role="status">Проведите влево или вправо, чтобы осмотреть мебель</div>
+      <div class="mobile-cam-bar" id="room-mobile-cam-bar" role="group" aria-label="Обзор комнаты на телефоне">
+        <button type="button" class="mobile-cam-btn" data-cam-view="sofa">Диван</button>
+        <button type="button" class="mobile-cam-btn active" data-cam-view="center">Центр</button>
+        <button type="button" class="mobile-cam-btn" data-cam-view="shelf">Стеллаж</button>
+        <button type="button" class="mobile-cam-btn" data-cam-view="wide">Вся комната</button>
       </div>
 
       <div class="mini-status-pill">
