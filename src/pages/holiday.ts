@@ -514,7 +514,8 @@ function renderConstructor() {
     (basket.totalFinal || basket.totalEdlp || 0) > MAX_DEMO_SINGLE_DONATION_RUB ||
     basket.remaining > MAX_DEMO_SINGLE_DONATION_RUB;
   donateBtn.classList.toggle("is-limit-disabled", overDemoLimit);
-  donateBtn.setAttribute("aria-disabled", overDemoLimit ? "true" : "false");
+  donateBtn.dataset.limitDisabled = overDemoLimit ? "true" : "false";
+  donateBtn.title = overDemoLimit ? "Демо-лимит одного взноса — 100 000 ₽" : "";
   const limitHintEl = document.getElementById("c-donate-limit-hint");
   if (limitHintEl) limitHintEl.style.display = overDemoLimit ? "block" : "none";
 
