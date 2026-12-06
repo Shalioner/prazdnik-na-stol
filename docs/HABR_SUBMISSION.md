@@ -38,7 +38,7 @@
 | :--- | :--- | :--- |
 | Проверка чистоты IP | `npm run check:ip` | `IP_GATE_OK` |
 | Строгий TypeScript | `npx tsc -b` | 0 ошибок |
-| Unit-тесты ядра | `npm test` (Vitest) | 100 / 100 пройдено (9 тестовых файлов) |
+| Unit-тесты ядра | `npm test` (Vitest) | 104 / 104 пройдено (9 тестовых файлов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.2 с (7 HTML-страниц) |
 | Живой E2E прогон | `npm run verify:e2e` (Chromium Headless + SwiftShader WebGL) | `0` console/page/HTTP/API ошибок; все 7 страниц с `scrollWidth === 390` на мобильном экране `390x844`; стартовый трафик `1 231.2 KB`; первый 3D-кадр в SwiftShader `~14.1 s`; сохранение прогресса после `reload`; QR SVG `845` модулей; 0-PII JSON/CSV экспорт и дедупликация чеков; маскирование тест-карты и точное попадание сектора гранта (`winnerId === landedSliceId`) |
 

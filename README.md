@@ -42,7 +42,7 @@ npm install
 npm run dev          # локальный сервер разработки Vite
 npm run check:ip     # проверка отсутствия стороннего IP и запрещённых паттернов
 npx tsc --noEmit     # строгая проверка типов TypeScript
-npm test             # 100 unit-тестов ядра, движка и безопасности (Vitest)
+npm test             # 104 unit-теста ядра, движка и безопасности (Vitest)
 npm run build        # production-сборка 7 страниц в dist/ (base: './')
 npm run verify:e2e   # живой Playwright E2E прогон всех 7 страниц (desktop + mobile 390px)
 bash scripts/backup_project.sh manual  # резервная копия проекта во внешний каталог
@@ -54,7 +54,7 @@ bash scripts/backup_project.sh manual  # резервная копия прое�
 | :--- | :--- | :--- |
 | Чистота IP (`check:ip`) | `npm run check:ip` | `IP_GATE_OK`, 0 нарушений |
 | Типы TypeScript | `npx tsc -b` | 0 ошибок |
-| Unit-тесты (Vitest) | `npm test` | 100 / 100 пройдено (9 файлов тестов) |
+| Unit-тесты (Vitest) | `npm test` | 104 / 104 пройдено (9 файлов тестов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.2 с (7 HTML-точек входа: `index`, `holiday`, `fund`, `games`, `learn`, `deeds`, `bathroom`) |
 | Живой E2E (Playwright) | `npm run verify:e2e` (Headless Chromium SwiftShader) | `0` console/page/HTTP/API ошибок; все 7 страниц без горизонтального скролла на `390x844`; первичная загрузка `1 231.2 KB`, первый 3D-кадр SwiftShader `~14.1 s`, сохранность данных после `reload`, QR SVG `845` модулей, дедупликация чеков, маскирование тест-карты и точное совпадение сектора гранта |
 
