@@ -869,6 +869,16 @@ html, body {
     top: calc(env(safe-area-inset-top, 0px) + 158px);
     z-index: 27;
   }
+  body:has(#holiday-hero-card:not(.collapsed)) .speech-bubble {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 162px);
+    z-index: 25;
+    pointer-events: none;
+  }
+  body:has(#holiday-hero-card:not(.collapsed)) .speech-bubble a,
+  body:has(#holiday-hero-card:not(.collapsed)) .speech-bubble button {
+    pointer-events: none;
+  }
   .ach-tabs { width: 100%; border-radius: 18px; }
   .ach-tab-btn { font-size: 12px; padding: 7px 12px; }
   .holiday-hero-card {
