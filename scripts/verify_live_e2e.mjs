@@ -110,10 +110,38 @@ async function checkMobileNoOverflow(page, label) {
         });
       }
     }
+    const fixedSelectors = [".mini-status-pill", "#x5-unified-top", "#holiday-hero-card"];
+    const seenFixed = new Set();
+    const fixedElements = [];
+    for (const sel of fixedSelectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (seenFixed.has(el)) continue;
+        seenFixed.add(el);
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        if (
+          style.position !== "fixed" ||
+          style.display === "none" ||
+          style.visibility === "hidden" ||
+          Number(style.opacity || "1") === 0 ||
+          rect.width <= 0 ||
+          rect.height <= 0
+        ) {
+          continue;
+        }
+        fixedElements.push({
+          selector: sel,
+          id: el.id || undefined,
+          right: Number(rect.right.toFixed(2)),
+          width: Number(rect.width.toFixed(2)),
+        });
+      }
+    }
     return {
       scrollWidth: Math.ceil(document.documentElement.scrollWidth),
       innerWidth: window.innerWidth,
       containers,
+      fixedElements,
     };
   });
   if (dims.scrollWidth > dims.innerWidth + 1) {
@@ -123,6 +151,13 @@ async function checkMobileNoOverflow(page, label) {
     if (c.clientWidth > 0 && c.scrollWidth > c.clientWidth + 1) {
       throw new Error(
         `Container horizontal overflow on mobile ${label} (${c.selector}${c.id ? `#${c.id}` : ""}): scrollWidth=${c.scrollWidth} > clientWidth=${c.clientWidth}`,
+      );
+    }
+  }
+  for (const f of dims.fixedElements) {
+    if (f.right > dims.innerWidth + 1) {
+      throw new Error(
+        `Fixed element horizontal overflow on mobile ${label} (${f.selector}${f.id ? `#${f.id}` : ""}): right=${f.right} > innerWidth=${dims.innerWidth}`,
       );
     }
   }
