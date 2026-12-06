@@ -349,15 +349,17 @@ const winMatNight = new THREE.MeshBasicMaterial({ color: 0x243356, transparent: 
 const winMats = { day: winMatDay, sunset: winMatSunset, night: winMatNight } as const;
 function ensureWindowTex(kind: "day" | "sunset" | "night"): THREE.Texture {
   if (!winTexCache[kind]) {
-    winTexCache[kind] = texLoader.load(winTexUrls[kind], (t) => {
+    const tex = texLoader.load(winTexUrls[kind], (t) => {
       t.colorSpace = THREE.SRGBColorSpace;
       const mat = winMats[kind];
       mat.map = t;
       mat.color.setHex(0xffffff);
       mat.needsUpdate = true;
     });
+    tex.userData.__shared = true;
+    winTexCache[kind] = tex;
     const mat = winMats[kind];
-    mat.map = winTexCache[kind]!;
+    mat.map = tex;
     mat.color.setHex(0xffffff);
     mat.needsUpdate = true;
   }
