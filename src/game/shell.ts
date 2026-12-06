@@ -236,7 +236,8 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     const dockRoot = dockWrap.querySelector(".nav-demo");
     if (dockRoot && window.MatteNavigation) {
       window.SLNavigationInstance = window.MatteNavigation.mount(dockRoot as HTMLElement);
-      const prevIdx = Number(safeStorageGet("x5_prev_dock", "session"));
+      const rawPrevDock = safeStorageGet("x5_prev_dock", "session");
+      const prevIdx = rawPrevDock !== null && rawPrevDock !== "" ? Number(rawPrevDock) : Number.NaN;
       if (Number.isInteger(prevIdx) && prevIdx >= 0 && prevIdx !== activeIdx) {
         safeStorageRemove("x5_prev_dock", "session");
         const dockEl = dockRoot.querySelector(".bottom-dock") as HTMLElement | null;

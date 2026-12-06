@@ -1363,7 +1363,11 @@ byId("btn-dl-json").onclick = () => {
 
 byId("btn-dl-csv").onclick = () => {
   const entries = appState.x5?.charityLedger || [];
-  downloadTextFile("x5-vyruchaem-ledger.csv", "text/csv;charset=utf-8", ledgerToCsvExport(entries));
+  downloadTextFile(
+    "x5-vyruchaem-ledger.csv",
+    "text/csv;charset=utf-8",
+    ledgerToCsvExport(entries, appState.x5?.donationsRub),
+  );
   showToast("Реестр выгружен в CSV");
 };
 
