@@ -444,7 +444,7 @@ slots.decor.add(wallDecorGroup);
 const loader = new GLTFLoader();
 let dracoConfigured = false;
 async function ensureDracoConfigured() {
-  if (dracoConfigured) return;
+  if (!renderer || dracoConfigured) return;
   const { DRACOLoader } = await import("three/examples/jsm/loaders/DRACOLoader.js");
   const draco = new DRACOLoader();
   draco.setDecoderPath("./draco/");
@@ -1160,6 +1160,7 @@ let decorPackPromise: Promise<void> | null = null;
 let holidayTablePromise: Promise<void> | null = null;
 
 function ensureRoomKitLoaded(): Promise<void> {
+  if (!renderer) return Promise.resolve();
   if (roomKitPromise) return roomKitPromise;
   roomKitPromise = (async () => {
     try {
@@ -1236,6 +1237,7 @@ function ensureRoomKitLoaded(): Promise<void> {
 }
 
 function ensureDecorPackLoaded(): Promise<void> {
+  if (!renderer) return Promise.resolve();
   if (decorPackPromise) return decorPackPromise;
   decorPackPromise = (async () => {
     try {
@@ -1276,6 +1278,7 @@ function ensureDecorPackLoaded(): Promise<void> {
 }
 
 function ensureHolidayTableLoaded(): Promise<void> {
+  if (!renderer) return Promise.resolve();
   if (holidayTablePromise) return holidayTablePromise;
   holidayTablePromise = loader
     .loadAsync("./assets/x5/X5_Holiday_Table.glb")
@@ -1341,8 +1344,8 @@ shelfWrap.rotation.y = -0.36;
 slots.shelf.add(shelfWrap);
 kit.shelfWrap = shelfWrap;
 
-window.__x5RoomLoaded = false;
-Promise.allSettled([
+window.__x5RoomLoaded = !renderer;
+if (renderer) Promise.allSettled([
   loader.loadAsync("./assets/x5/X5_Sofa.glb"),
   loader.loadAsync("./assets/x5/X5_Bookshelf.glb"),
 ]).then((results) => {
@@ -1450,6 +1453,7 @@ mascotPivot.add(foamGroup);
 const dishesTemplates = new Map();
 let dishesPromise: any = null;
 function ensureDishesLoaded() {
+  if (!renderer) return Promise.resolve(dishesTemplates);
   if (dishesTemplates.size > 0) return Promise.resolve(dishesTemplates);
   if (!dishesPromise) {
     dishesPromise = loader.loadAsync("./assets/x5/X5_Dishes.glb")
@@ -1671,6 +1675,7 @@ function playAnim(name: any, fadeSec = 0.55) {
 }
 
 async function loadMascot(gender: any) {
+  if (!renderer) return;
   const token = ++mascotLoadToken;
   const g = gender === "female" ? "female" : "male";
   let entry = mascotCache.get(g);

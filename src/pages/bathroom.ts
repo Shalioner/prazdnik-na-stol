@@ -402,10 +402,12 @@ const showerMat = new THREE.Mesh(
 showerMat.position.set(2.48, 0.013, -0.82); (showerMat as any).receiveShadow = true; scene.add(showerMat);
 
 // --- Load Audited Complete 3D Bathroom Kit ---
-const draco = new DRACOLoader();
-draco.setDecoderPath("./draco/");
 const loader = new GLTFLoader();
-loader.setDRACOLoader(draco);
+if (renderer) {
+  const draco = new DRACOLoader();
+  draco.setDecoderPath("./draco/");
+  loader.setDRACOLoader(draco);
+}
 
 const glassSheenTex = makeGlassSheenTex();
 const mirrorGradTex = makeMirrorGradientTex();
@@ -476,7 +478,7 @@ vanityStepStool.position.copy(STOOL_PARKED);
 }
 scene.add(vanityStepStool);
 
-loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
+if (renderer) loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
   const root = gltf.scene;
   const placements = {
     Bath_Vanity: { pos: new THREE.Vector3(-3.23, 0.0, -0.55), rotY: -Math.PI / 2 },
@@ -962,6 +964,7 @@ function playAnim(name: any, fadeSec = 0.55) {
 
 let activeBathRig: any = null;
 async function loadMascot(gender: any) {
+  if (!renderer) return;
   const token = ++mascotLoadToken;
   currentGender = gender === "female" ? "female" : "male";
 
@@ -1009,6 +1012,29 @@ async function loadMascot(gender: any) {
 async function runProcedure(kind: any) {
   if (busyProcedure || proc.active) return;
   busyProcedure = true;
+  if (!renderer) {
+    proc.active = true;
+    proc.kind = kind;
+    if (kind === "foam") playSfx("wash");
+    else if (kind === "shower") playSfx("shower");
+    else if (kind === "teeth") playSfx("teeth");
+    try {
+      const res = await apiClient.post<any>("/x5/wash", { dirty: false });
+      if (res?.data?.x5) x5State = res.data.x5;
+      else x5State.cleanliness = 100;
+      await shell?.refreshState?.();
+    } catch {
+      x5State.cleanliness = 100;
+    } finally {
+      proc.active = false;
+      proc.phase = "idle";
+      proc.kind = null;
+      busyProcedure = false;
+    }
+    syncHUD();
+    showSpeech("Чистота 100%! +15 баллов X5 ✨", 2800);
+    return;
+  }
   dustGroup.visible = false;
   faucetWaterGroup.visible = false;
   rainGroup.visible = false;

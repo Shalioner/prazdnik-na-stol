@@ -171,10 +171,12 @@ addStylizedTree(-5.2, -9.2, 1.35); addStylizedTree(5.6, -8.8, 1.25);
 addStreetLamp(-6.8, 5.1); addStreetLamp(6.4, 5.1); addBench(5.4, 2.0);
 
 // --- Load Building, Fixed Sedan, Event Props GLB & Active Mascot ---
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath("./draco/");
 const loader = new GLTFLoader();
-loader.setDRACOLoader(dracoLoader);
+if (renderer) {
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath("./draco/");
+  loader.setDRACOLoader(dracoLoader);
+}
 
 let sedanRoot: any = null, trunkPivot: any = null, trunkCargoAnchor: any = null, wheels: any = [];
 let eventPropsGltf: any = null;
@@ -217,63 +219,65 @@ for (let i = 0; i < 8; i++) {
 }
 scene.add(steamGroup);
 
-loader.load("./assets/x5/X5_Residential.glb", (gltf) => {
-  resBuilding = gltf.scene;
-  resBuilding.position.set(0, 0, -2.6);
-  resBuilding.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
-  locGroups.residential.add(resBuilding);
-});
-
-loader.load("./assets/x5/X5_Sedan.glb", (gltf) => {
-  sedanRoot = gltf.scene;
-  sedanRoot.position.set(0.6, 0.08, 7.6);
-  sedanRoot.rotation.y = Math.PI; // rear trunk (+X) opens cleanly toward camera
-  sedanRoot.traverse((o: any) => {
-    if ((o as any).isMesh) {
-      (o as any).castShadow = true;
-      (o as any).receiveShadow = true;
-      if ((o as any).material?.name === "X5_TintedGlass") {
-        (o as any).material = (o as any).material.clone();
-        (o as any).material.transparent = true;
-        (o as any).material.opacity = 0.34;
-        (o as any).material.depthWrite = false;
-        (o as any).material.roughness = 0.12;
-        (o as any).material.needsUpdate = true;
-      }
-    }
+if (renderer) {
+  loader.load("./assets/x5/X5_Residential.glb", (gltf) => {
+    resBuilding = gltf.scene;
+    resBuilding.position.set(0, 0, -2.6);
+    resBuilding.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
+    locGroups.residential.add(resBuilding);
   });
-  scene.add(sedanRoot);
-  trunkPivot = sedanRoot.getObjectByName("TrunkPivot");
-  trunkCargoAnchor = sedanRoot.getObjectByName("TrunkCargoAnchor");
-  wheels = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"].map((n) => sedanRoot.getObjectByName(n)).filter(Boolean);
-});
 
-loader.load("./assets/x5/X5_Event_Props.glb", (gltf) => {
-  eventPropsGltf = gltf;
-});
+  loader.load("./assets/x5/X5_Sedan.glb", (gltf) => {
+    sedanRoot = gltf.scene;
+    sedanRoot.position.set(0.6, 0.08, 7.6);
+    sedanRoot.rotation.y = Math.PI; // rear trunk (+X) opens cleanly toward camera
+    sedanRoot.traverse((o: any) => {
+      if ((o as any).isMesh) {
+        (o as any).castShadow = true;
+        (o as any).receiveShadow = true;
+        if ((o as any).material?.name === "X5_TintedGlass") {
+          (o as any).material = (o as any).material.clone();
+          (o as any).material.transparent = true;
+          (o as any).material.opacity = 0.34;
+          (o as any).material.depthWrite = false;
+          (o as any).material.roughness = 0.12;
+          (o as any).material.needsUpdate = true;
+        }
+      }
+    });
+    scene.add(sedanRoot);
+    trunkPivot = sedanRoot.getObjectByName("TrunkPivot");
+    trunkCargoAnchor = sedanRoot.getObjectByName("TrunkCargoAnchor");
+    wheels = ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"].map((n) => sedanRoot.getObjectByName(n)).filter(Boolean);
+  });
 
-loader.load("./assets/x5/X5_Event_Locations.glb", (gltf) => {
-  const root = gltf.scene;
-  root.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
+  loader.load("./assets/x5/X5_Event_Props.glb", (gltf) => {
+    eventPropsGltf = gltf;
+  });
 
-  const orph = root.getObjectByName("Loc_Orphanage");
-  const kids = root.getObjectByName("NPC_Kids_Group");
-  if (orph) { orph.position.set(0, 0, -2.6); locGroups.orphanage.add(orph); }
-  if (kids) { kids.position.set(-1.15, 0.16, 1.80); kids.name = "NPC_Kids_Group"; locGroups.orphanage.add(kids); }
+  loader.load("./assets/x5/X5_Event_Locations.glb", (gltf) => {
+    const root = gltf.scene;
+    root.traverse((o: any) => { if ((o as any).isMesh) { (o as any).castShadow = true; (o as any).receiveShadow = true; } });
 
-  const kit = root.getObjectByName("Loc_CharityKitchen");
-  const chefs = root.getObjectByName("NPC_Chefs_Group");
-  if (kit) { kit.position.set(-0.95, 0.12, 0.25); locGroups.chef.add(kit); }
-  if (chefs) { chefs.position.set(-0.95, 0.16, 1.70); chefs.name = "NPC_Chefs_Group"; locGroups.chef.add(chefs); }
+    const orph = root.getObjectByName("Loc_Orphanage");
+    const kids = root.getObjectByName("NPC_Kids_Group");
+    if (orph) { orph.position.set(0, 0, -2.6); locGroups.orphanage.add(orph); }
+    if (kids) { kids.position.set(-1.15, 0.16, 1.80); kids.name = "NPC_Kids_Group"; locGroups.orphanage.add(kids); }
 
-  const eld = root.getObjectByName("Loc_ElderlyProps");
-  const elders = root.getObjectByName("NPC_Elderly_Group");
-  if (eld) { eld.position.set(3.8, 0.16, 1.35); locGroups.elderly.add(eld); }
-  if (elders) { elders.position.set(-1.10, 0.16, 2.05); elders.name = "NPC_Elderly_Group"; locGroups.elderly.add(elders); }
+    const kit = root.getObjectByName("Loc_CharityKitchen");
+    const chefs = root.getObjectByName("NPC_Chefs_Group");
+    if (kit) { kit.position.set(-0.95, 0.12, 0.25); locGroups.chef.add(kit); }
+    if (chefs) { chefs.position.set(-0.95, 0.16, 1.70); chefs.name = "NPC_Chefs_Group"; locGroups.chef.add(chefs); }
 
-  locationsLoaded = true;
-  if (!missionState) switchEventLocation("family");
-});
+    const eld = root.getObjectByName("Loc_ElderlyProps");
+    const elders = root.getObjectByName("NPC_Elderly_Group");
+    if (eld) { eld.position.set(3.8, 0.16, 1.35); locGroups.elderly.add(eld); }
+    if (elders) { elders.position.set(-1.10, 0.16, 2.05); elders.name = "NPC_Elderly_Group"; locGroups.elderly.add(elders); }
+
+    locationsLoaded = true;
+    if (!missionState) switchEventLocation("family");
+  });
+}
 
 function switchEventLocation(evId: any) {
   const isOrph = evId === "orphanage";
@@ -315,6 +319,7 @@ function playMascotAnim(name: any, loop = false) {
 }
 
 async function loadMascot(gender: any) {
+  if (!renderer) return;
   const token = ++mascotLoadToken;
   const g = gender === "female" ? "female" : "male";
   let entry = mascotCache.get(g);
@@ -422,6 +427,19 @@ function setBanner(text: any) {
 
 function startEventAnimation(evId: any) {
   const ev = CHARITY_EVENTS.find((e) => e.id === evId) || CHARITY_EVENTS[0];
+  if (!renderer) {
+    eventsDrawer.classList.remove("open");
+    const togBtn = byId("btn-toggle-ev-drawer");
+    if (togBtn) togBtn.textContent = "События и пополнение";
+    missionState = { type: ev.id, ev, t: 0, rewarded: true };
+    setBanner(`✅ «${ev.title}» выполнено! +${ev.rewardPoints} ★ и +${ev.rewardRating} очков городу!`);
+    renderEventsUI();
+    void shell?.postAction?.("/x5/event-complete", { eventId: ev.id }).then(() => {
+      appState = shell.getState();
+      renderEventsUI();
+    });
+    return;
+  }
   switchEventLocation(ev.id);
   while (propsGroup.children.length) propsGroup.remove(propsGroup.children[0]);
   steamGroup.visible = ev.id === "chef";
