@@ -26,6 +26,7 @@ import {
 } from "../data/settlements";
 import type { AllergenKey, CampaignId, CertificateTypeId, DietProfile, SettlementType } from "../core/types";
 import { attachSlidingPill, initX5Shell } from "../game/shell";
+import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -73,7 +74,7 @@ let budget = 5000;
 let x5CharityDiscount = true;
 let fontScaleIdx = Math.max(
   0,
-  FONT_STEPS.indexOf((Number(localStorage.getItem("x5_holiday_font_scale") || "1") as (typeof FONT_STEPS)[number]) || 1),
+  FONT_STEPS.indexOf((Number(safeStorageGet("x5_holiday_font_scale") || "1") as (typeof FONT_STEPS)[number]) || 1),
 );
 if (!FONT_STEPS[fontScaleIdx]) fontScaleIdx = 1;
 let excludedIds: string[] = [];
@@ -152,12 +153,12 @@ function initMascotGuideToggle() {
   const card = document.getElementById("mascot-guide-card");
   const btn = document.getElementById("btn-toggle-mascot-guide");
   if (!card || !btn) return;
-  const savedCollapsed = localStorage.getItem("x5_mascot_guide_collapsed") === "1";
+  const savedCollapsed = safeStorageGet("x5_mascot_guide_collapsed") === "1";
   const applyCollapsed = (collapsed: boolean) => {
     card.classList.toggle("collapsed", collapsed);
     btn.textContent = collapsed ? "Показать" : "Свернуть";
     btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-    localStorage.setItem("x5_mascot_guide_collapsed", collapsed ? "1" : "0");
+    safeStorageSet("x5_mascot_guide_collapsed", collapsed ? "1" : "0");
   };
   applyCollapsed(savedCollapsed);
   btn.onclick = () => {
@@ -218,7 +219,7 @@ function formatDaysRu(days: number): string {
 
 function applyFontScale() {
   const scale = FONT_STEPS[fontScaleIdx] ?? 1.0;
-  localStorage.setItem("x5_holiday_font_scale", String(scale));
+  safeStorageSet("x5_holiday_font_scale", String(scale));
   const shellEl = byId("holiday-main-shell");
   shellEl.style.setProperty("--x5-scale", String(scale));
   const isLarge = scale >= 1.25;
@@ -681,13 +682,20 @@ function renderHubState() {
               ${deck.tasks.map((t: any) => {
                 const quizOpen = openQuizTasks.has(t.id);
                 const rewardCircleBg = t.rewardType === "charity" ? "#e30613" : "#008d30";
-                const rightHtml = t.done
-                  ? `<span class="ch-done-pill">✓ Выполнено</span>`
-                  : t.actionType === "link" && t.actionHref
-                    ? (t.actionHref.startsWith("#")
-                        ? `<button type="button" class="ch-action-pill ch-internal-jump" data-jump="${t.actionHref}">${t.actionLabel}</button>`
-                        : `<a class="ch-action-pill" href="${t.actionHref}">${t.actionLabel}</a>`)
-                    : `<button type="button" class="ch-action-pill ch-task-act-btn" data-task-id="${t.id}" data-act-type="${t.actionType}" data-brand="${t.brandId || ""}">${t.actionLabel}</button>`;
+                const rightHtml =
+                  t.actionType === "auto"
+                    ? t.claimed
+                      ? `<span class="ch-done-pill">✓ Получено</span>`
+                      : t.done
+                        ? `<button type="button" class="ch-action-pill ch-task-act-btn" data-task-id="${t.id}" data-act-type="${t.actionType}" data-brand="${t.brandId || ""}">${t.actionLabel || "Забрать"}</button>`
+                        : `<button type="button" class="ch-action-pill ch-progress-pill" disabled aria-disabled="true" title="Выполните условие (${t.currentCount}/${t.targetCount})">${t.currentCount}/${t.targetCount}</button>`
+                    : t.done
+                      ? `<span class="ch-done-pill">✓ Выполнено</span>`
+                      : t.actionType === "link" && t.actionHref
+                        ? (t.actionHref.startsWith("#")
+                            ? `<button type="button" class="ch-action-pill ch-internal-jump" data-jump="${t.actionHref}">${t.actionLabel}</button>`
+                            : `<a class="ch-action-pill" href="${t.actionHref}">${t.actionLabel}</a>`)
+                        : `<button type="button" class="ch-action-pill ch-task-act-btn" data-task-id="${t.id}" data-act-type="${t.actionType}" data-brand="${t.brandId || ""}">${t.actionLabel}</button>`;
                 return `
                   <div class="ch-task-row" data-task-row="${t.id}">
                     <div class="ch-task-top">
@@ -816,32 +824,48 @@ function renderHubState() {
     };
   });
 
-  decksWrap.querySelectorAll<HTMLElement>(".ch-quiz-submit").forEach((btn) => {
+  decksWrap.querySelectorAll<HTMLButtonElement>(".ch-quiz-submit").forEach((btn) => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       const taskId = btn.dataset.quizId || "";
       const inp = byId<HTMLInputElement>(`quiz-inp-${taskId}`);
-      const res = await shell.postAction("/x5/challenges/complete", {
-        taskId,
-        answer: inp?.value || "",
-        operationId: `ch_quiz_${taskId}_${Date.now()}`,
-      });
-      if (res?.success) {
-        openQuizTasks.delete(taskId);
-        showToast(`✨ Верно! Награда начислена!`);
-      } else if (res?.error) {
-        showToast(`💡 ${res.error}`);
+      btn.disabled = true;
+      try {
+        const res = await shell.postAction("/x5/challenges/complete", {
+          taskId,
+          answer: inp?.value || "",
+          operationId: `ch_quiz_${taskId}_${Date.now()}`,
+        });
+        if (res?.success) {
+          openQuizTasks.delete(taskId);
+          showToast(`✨ Верно! Награда начислена!`);
+        } else {
+          showToast(`💡 ${res?.error || "Не удалось проверить ответ — попробуйте ещё раз."}`);
+        }
+      } finally {
+        btn.disabled = false;
       }
     };
   });
 
-  decksWrap.querySelectorAll<HTMLElement>(".ch-claim-deck-btn").forEach((btn) => {
+  decksWrap.querySelectorAll<HTMLButtonElement>(".ch-claim-deck-btn").forEach((btn) => {
     btn.onclick = async () => {
+      if (btn.disabled) return;
       const deckId = btn.dataset.deck || "";
-      const res = await shell.postAction("/x5/challenges/complete", {
-        deckId,
-        operationId: `ch_deck_${deckId}_${Date.now()}`,
-      });
-      if (res?.success) showToast(`🏆 Награда челленджа получена!`);
+      btn.disabled = true;
+      try {
+        const res = await shell.postAction("/x5/challenges/complete", {
+          deckId,
+          operationId: `ch_deck_${deckId}_${Date.now()}`,
+        });
+        if (res?.success) {
+          showToast(`🏆 Награда челленджа получена!`);
+        } else {
+          showToast(res?.error || "Не удалось забрать награду блока — попробуйте ещё раз.");
+        }
+      } finally {
+        btn.disabled = false;
+      }
     };
   });
 
@@ -873,14 +897,20 @@ function renderHubState() {
     `;
   }).join("");
 
-  achGrid.querySelectorAll<HTMLElement>(".ach-gift-btn.ready").forEach((b) => {
+  achGrid.querySelectorAll<HTMLButtonElement>(".ach-gift-btn.ready").forEach((b) => {
     b.onclick = async () => {
-      const res = await shell.postAction("/x5/achievements/claim", { id: b.dataset.ach });
-      if (res?.success && res?.data?.claimed) {
-        const c = res.data.claimed as { bonusPoints: number; charityMatchRub: number };
-        showToast(`Награда получена: +${c.bonusPoints} ★${c.charityMatchRub ? ` и +${c.charityMatchRub} ₽ в фонд` : ""}!`);
-      } else if (res?.error) {
-        showToast(res.error);
+      if (b.disabled) return;
+      b.disabled = true;
+      try {
+        const res = await shell.postAction("/x5/achievements/claim", { id: b.dataset.ach });
+        if (res?.success && res?.data?.claimed) {
+          const c = res.data.claimed as { bonusPoints: number; charityMatchRub: number };
+          showToast(`Награда получена: +${c.bonusPoints} ★${c.charityMatchRub ? ` и +${c.charityMatchRub} ₽ в фонд` : ""}!`);
+        } else {
+          showToast(res?.error || "Не удалось забрать награду достижения.");
+        }
+      } finally {
+        b.disabled = false;
       }
     };
   });
@@ -1040,17 +1070,24 @@ byId("btn-route-remainder").onclick = async () => {
   btn.disabled = true;
   try {
     const activeCids = getActiveCampaignIds();
+    const opKey = `route_remainder:${b.remaining}:${activeCids.join(",")}`;
+    const operationId = getPendingOpId(opKey, "rem");
     const res = await shell.postAction("/x5/charity/suspend", {
       productName: "Остаток сертификата",
       chain: "5ka",
       amountRub: 0,
       remainderRub: b.remaining,
       remainderCampaignIds: activeCids,
-      operationId: `rem_${Math.floor(Date.now() / 1500)}_${b.remaining}`,
+      operationId,
     });
     if (res?.success && res?.data) {
-      setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
-      showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash})`);
+      pendingOpIds.delete(opKey);
+      if (res.data.idempotentReplay) {
+        showToast("Этот перевод остатка уже учтён в реестре — повторная запись не создана");
+      } else {
+        setMascotGuide("heart", "Доброе дело записано", `Спасибо! Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ распределён поровну между выбранными акциями (демо-реестр).`, 4500);
+        showToast(`Остаток ${b.remaining.toLocaleString("ru-RU")} ₽ направлен поровну: «${res.data.remainderCampaignTitle}» (${res.data.entry?.receiptHash || "X5D"})`);
+      }
     } else {
       showToast(res?.error || "Не удалось направить остаток в фонд — попробуйте ещё раз.");
     }
@@ -1083,18 +1120,25 @@ byId("btn-donate-holiday-basket").onclick = async () => {
   btn.disabled = true;
   try {
     const activeCids = getActiveCampaignIds();
+    const opKey = `donate_basket:${regionId}:${budget}:${amountRub}:${b.remaining}:${activeCids.join(",")}`;
+    const operationId = getPendingOpId(opKey, "basket");
     const res = await shell.postAction("/x5/charity/suspend", {
       productName: `Корзина «Праздник на стол» (${selectedLocation.name}${b.basketCount > 1 ? ` ×${b.basketCount}` : ""})`,
       chain: "5ka",
       amountRub,
       remainderRub: b.remaining,
       remainderCampaignIds: activeCids,
-      operationId: `basket_${Math.floor(Date.now() / 1500)}_${budget}_${regionId}`,
+      operationId,
     });
     if (res?.success && res?.data) {
-      const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
-      setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
-      showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+      pendingOpIds.delete(opKey);
+      if (res.data.idempotentReplay) {
+        showToast("Эта корзина уже учтена в реестре — повторная запись не создана");
+      } else {
+        const remNote = b.remaining > 0 ? ` + остаток ${b.remaining.toLocaleString("ru-RU")} ₽` : "";
+        setMascotGuide("heart", "Спасибо за доброе дело", `Корзина для «${selectedLocation.name}» добавлена в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
+        showToast(`Корзина для «${selectedLocation.name}» записана в демо-реестр${remNote} (${res.data.entry?.receiptHash || "X5D"})`);
+      }
     } else {
       showToast(res?.error || "Не удалось записать корзину в демо-реестр.");
     }
@@ -1115,15 +1159,24 @@ document.querySelectorAll<HTMLButtonElement>(".suspend-cash-btn").forEach((btn) 
     btn.disabled = true;
     try {
       const rub = Number(btn.dataset.rub || 150);
+      const chain = btn.dataset.chain || "5ka";
+      const productName = btn.dataset.name || "Набор на Полку добра";
+      const opKey = `suspend_cash:${chain}:${rub}:${productName}`;
+      const operationId = getPendingOpId(opKey, "shelf");
       const res = await shell.postAction("/x5/charity/suspend", {
-        productName: btn.dataset.name,
-        chain: btn.dataset.chain,
+        productName,
+        chain,
         amountRub: rub,
-        operationId: `shelf_${Math.floor(Date.now() / 1500)}_${btn.dataset.chain || "5ka"}_${rub}`,
+        operationId,
       });
       if (res?.success && res?.data) {
-        setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в демо-реестр (${res.data.entry?.receiptHash}).`, 4500);
-        showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash})`);
+        pendingOpIds.delete(opKey);
+        if (res.data.idempotentReplay) {
+          showToast("Этот товар уже учтён на Полке добра — повторная запись не создана");
+        } else {
+          setMascotGuide("heart", "Полка добра пополнена", `Набор на ${res.data.amountRub} ₽ записан в демо-реестр (${res.data.entry?.receiptHash || "X5D"}).`, 4500);
+          showToast(`Товар добавлен на Полку добра (${res.data.amountRub} ₽ · ${res.data.entry?.receiptHash || "X5D"})`);
+        }
       } else {
         showToast(res?.error || "Не удалось добавить товар на Полку добра.");
       }
@@ -1221,6 +1274,8 @@ byId("btn-ledger-donate").onclick = async () => {
         showToast(`Записано в реестр: +${calc.donationRub} ₽ (${res.data?.receiptHash})`);
         shell.maybeTriggerAutoMilestone(res);
       }
+    } else {
+      showToast(res?.error || "Не удалось записать округление чека — попробуйте ещё раз.");
     }
   } finally {
     ledgerDonateBusy = false;

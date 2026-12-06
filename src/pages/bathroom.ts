@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { initX5Shell } from "../game/shell";
+import { safeStorageGet, safeStorageSet } from "../game/safeStorage";
 import { createSafeWebGLRenderer, mountWebGLFallback } from "../game/webglFallback";
 import {
   applyWardrobeToRig,
@@ -871,10 +872,10 @@ window.__x5BathDebug = () => ({
 });
 let x5State: any = { cleanliness: 100, mood: 85 };
 
-let bathTier = localStorage.getItem("x5_bath3d_tier") || "base";
+let bathTier = safeStorageGet("x5_bath3d_tier") || "base";
 function applyTier(t: any) {
   bathTier = ["base", "cozy", "full"].includes(t) ? t : "base";
-  localStorage.setItem("x5_bath3d_tier", bathTier);
+  safeStorageSet("x5_bath3d_tier", bathTier);
   btnBase.classList.toggle("is-active", bathTier === "base");
   btnCozy.classList.toggle("is-active", bathTier === "cozy");
   btnFull.classList.toggle("is-active", bathTier === "full");
@@ -1362,6 +1363,7 @@ function animate() {
         if (proc.apiRes?.data?.x5) x5State = proc.apiRes.data.x5;
         else x5State.cleanliness = 100;
         syncHUD();
+        void shell?.refreshState?.();
         playAnim("x5-wash-sparkle", 0.25);
         spawnFx(["✨", "💚", "🫧"], 6);
         showSpeech("Чистота 100%! +15 баллов X5 ✨", 2800);
