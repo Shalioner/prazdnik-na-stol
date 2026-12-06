@@ -835,6 +835,10 @@ html, body {
 .holiday-step-chip.active { background: #eaf6e8; color: #246e1d; border-color: rgba(63, 165, 53, 0.45); }
 @media (max-width: 640px) {
   .speech-bubble { top: calc(env(safe-area-inset-top, 0px) + 108px); }
+  body:has(#holiday-hero-card) .speech-bubble {
+    top: calc(env(safe-area-inset-top, 0px) + 158px);
+    z-index: 27;
+  }
   .ach-tabs { width: 100%; border-radius: 18px; }
   .ach-tab-btn { font-size: 12px; padding: 7px 12px; }
   .holiday-hero-card {
@@ -1874,8 +1878,11 @@ html, body {
 }
 .x5-site-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
+  gap: 4px 6px;
+  text-align: center;
   padding: 8px 4px 2px;
   font-size: 11.5px;
 }
