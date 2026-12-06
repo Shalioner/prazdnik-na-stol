@@ -1,6 +1,6 @@
 /**
  * Unified Web Audio SFX & global sound toggle for X5 project.
- * Shared contract across all pages (including Agent A's learning game):
+ * Shared contract across all pages (including the learning module):
  * - localStorage key: "x5.sound.enabled" ("1" enabled / "0" disabled, default "1")
  * - window CustomEvent: "x5:sound-change" with detail { enabled: boolean }
  * - Short (<= 0.6s), gentle (gain <= 0.15) Web Audio synthesis, zero external audio files.
