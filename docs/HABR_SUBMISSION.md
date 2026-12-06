@@ -38,9 +38,9 @@
 | :--- | :--- | :--- |
 | Проверка чистоты IP | `npm run check:ip` | `IP_GATE_OK` |
 | Строгий TypeScript | `npx tsc --noEmit` | 0 ошибок |
-| Unit-тесты ядра | `npm test` (Vitest) | 118 / 118 пройдено (10 тестовых файлов) |
+| Unit-тесты ядра | `npm test` (Vitest) | 122 / 122 пройдено (10 тестовых файлов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.5 с (7 HTML-страниц) |
-| Живой E2E прогон | `npm run verify:e2e` (Chromium Headless + SwiftShader WebGL) | `0` console/page/HTTP/API ошибок; все 7 страниц и их scroll-контейнеры с `scrollWidth === 390` на мобильном экране `390x844`; стартовый трафик `1 235.6 KB`; первый 3D-кадр в SwiftShader `~12.7 s`; сохранение прогресса после `reload`; QR SVG `841` модуль; `holiday.html?embed=1`, санитизация `deeds.html?returnTo`, шаг в `learn.html`; 0-PII JSON/CSV экспорт и дедупликация чеков; маскирование тест-карты и точное попадание сектора гранта (`winnerId === landedSliceId`) |
+| Живой E2E прогон | `npm run verify:e2e` (Chromium Headless + SwiftShader WebGL) | `0` console/page/HTTP/API ошибок; все 7 страниц и их scroll-контейнеры с `scrollWidth === 390` на мобильном экране `390x844`; стартовый трафик `1 235.6 KB`; первый 3D-кадр в SwiftShader `~12.7 s`; сохранение прогресса после `reload`; QR SVG `841` модуль; `holiday.html?embed=1`, санитизация `deeds.html?returnTo`, шаг в `learn.html`; 0-PII JSON/CSV экспорт и защита от повторной отправки и двойного клика (`operationId`); маскирование тест-карты и точное попадание сектора гранта (`winnerId === landedSliceId`) |
 
 ---
 
