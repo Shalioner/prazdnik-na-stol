@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "check:ip": "node scripts/check_ip_cleanliness.mjs",
     "mock:ofd": "node scripts/mock_ofd_server.mjs",
+    "verify:pages": "node scripts/verify_pages.mjs",
     "verify:e2e": "node scripts/verify_live_e2e.mjs",
     "data:update": "python3 scripts/update_rosstat_prices.py"
   },

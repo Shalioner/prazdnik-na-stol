@@ -39,6 +39,11 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Build isolated FundCore bundle and assert zero three.js/GLB
+        run: |
+          npm run build:fundcore
+          node -e 'const fs=require("fs"),p=require("path");const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(p.join(d,e.name)):[p.join(d,e.name)]);const files=walk("dist-fundcore");if(files.some(f=>/\.glb$|three/i.test(f)))throw new Error("Stage-2 asset leaked into dist-fundcore");console.log("FUNDCORE_GATE_OK:",files.length,"files");'
+
       - name: Build static multi-page bundle
         run: npm run build
 

@@ -5,7 +5,12 @@
 ![Демо маршрута Праздник на стол](docs/demo.gif)
 
 - **Адрес GitHub Pages** (публикация через [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) при релизе в `main`): `https://shalioner.github.io/x5/`
-- **Быстрые ссылки для проверки (работают сразу после публикации и локально на `vite preview`):**
+- **Локальная проверка одной командой (аналог GitHub Pages `/x5/` для жюри):**
+  ```bash
+  npm run verify:pages
+  ```
+  Команда собирает `dist/`, поднимает `vite preview --base /x5/` и в реальном Chromium проверяет `HTTP 200`, `0` консольных/сетевых/внешних ошибок и адаптив `390px` на `/x5/`, `/x5/?tour=1`, `/x5/#checklist`, `/x5/fund.html` (включая картограмму 85 регионов и 5-шаговый тестовый стенд ОФД), `/x5/room.html` и `/x5/holiday.html?embed=1`.
+- **Быстрые ссылки для проверки (работают сразу после публикации и локально на `vite preview --base /x5/`):**
   - **Тур за 2 минуты (5 интерактивных шагов):** [`index.html?tour=1`](index.html?tour=1)
   - **Контраст 5 000 ₽ Якутия vs Краснодар:** [`index.html?r=sa&s=city&b=5000&h=family_kids`](index.html?r=sa&s=city&b=5000&h=family_kids)
   - **Офлайн QR-чек-лист в магазине + памятка на кассе:** [`index.html?r=sa&b=5000#checklist`](index.html?r=sa&b=5000#checklist)
@@ -52,6 +57,8 @@ npx tsc --noEmit     # строгая проверка типов TypeScript
 npm test             # 182 unit-теста ядра, Росстата, картограммы, сверки чеков, OpenAPI-стенда, нутрициологии, меню дня, QR/HTTP, аналитики, паритета и безопасности (Vitest)
 npm run build        # production-сборка 8 страниц в dist/ (base: './')
 npm run build:fundcore # изолированная сборка ядра FundCore (index/holiday/fund в dist-fundcore/, 0 чанков three.js и 0 GLB)
+npm run verify:pages # локальная проверка GitHub Pages под префиксом /x5/ одной командой (/, ?tour=1, #checklist, fund.html, room.html, ?embed=1)
+npm run mock:ofd     # локальный HTTP-стенд ОФД / X5 API по контракту docs/openapi-core.yaml (127.0.0.1:8787)
 npm run verify:e2e   # живой Playwright E2E прогон всех страниц (desktop + mobile 390px)
 ```
 
@@ -63,6 +70,8 @@ npm run verify:e2e   # живой Playwright E2E прогон всех стра�
 | Типы TypeScript | `npx tsc --noEmit` | 0 ошибок |
 | Unit-тесты (Vitest) | `npm test` | 182 / 182 пройдено (20 файлов тестов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.5 с (8 HTML-точек входа; `holiday.html` — тонкий редирект 0.98 кБ на `index.html`) |
+| Изолированное ядро (`FundCore`) | `npm run build:fundcore` | `dist-fundcore/` (`~1.0 МБ`, только `index.html`, `holiday.html`, `fund.html`; `0` чанков `three.js` и `0` `.glb`) |
+| Проверка Pages (`/x5/`) | `npm run verify:pages` | `PAGES_VERIFY_OK`: HTTP 200 на `/x5/`, `?tour=1`, `#checklist`, `fund.html`, `room.html`, `holiday.html?embed=1`; `0` ошибок, `0` утечек за `/x5/`, `0` перелива на `390px` |
 | Живой E2E (Playwright) | `npm run verify:e2e` (Chromium Headless) | `0` console/page/HTTP/API/внешних сетевых ошибок; все страницы без горизонтального перелива на `390x844`; конструктор 85 регионов + рецепты + замены + До/После + сохраняемый `#checklist` + `?tour=1` + «Трек помощи» `X5F-*`; `fund.html` с Пультом организатора, импортом JSON и расчётом по Росстату; `room.html` с 3D-столом; `holiday.html?embed=1`; 0-PII JSON/CSV экспорт без демо-сидов |
 
 > Примечание: показатели `FPS` и времени первого кадра измерены в headless-браузере на программном растеризаторе SwiftShader; на реальных устройствах с аппаратным GPU отрисовка работает существенно быстрее благодаря ограничению `devicePixelRatio` (`<= 1.0` на мобильных / `<= 1.25` на десктопе) и сжатию `meshoptimizer` (`EXT_meshopt_compression`).
