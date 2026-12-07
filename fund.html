@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Для фонда «Выручаем» и жюри — техническое описание прототипа X5</title>
+    <title>Кабинет БФ «Выручаем» — карта 85 регионов и доплата до равного стола</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" href="./favicon.ico" sizes="any" />
     <style id="x5-fouc-guard">
@@ -1044,6 +1044,11 @@
           font-size: 10px;
         }
       }
+      abbr[title] {
+        text-decoration: underline dotted var(--x5-secondary);
+        text-underline-offset: 2px;
+        cursor: help;
+      }
     </style>
   </head>
   <body>
@@ -1055,21 +1060,20 @@
       <div class="fund-page">
         <section class="ach-hero">
           <div>
-            <span class="fund-kicker">Техническая страница · Для БФ «Выручаем» и жюри</span>
-            <h1>Праздник на стол × БФ «Выручаем»: описание прототипа</h1>
+            <span class="fund-kicker">Кабинет БФ «Выручаем» · 85 субъектов РФ · <abbr title="0-PII, 152-ФЗ: персональные данные не собираются">без персональных данных</abbr></span>
+            <h1>Праздник на стол × БФ «Выручаем»: доплата до равного стола</h1>
             <p>
-              Кабинет БФ «Выручаем»: карта 85 регионов и расчёт доплаты до равного стола, сверка реальных чеков (CSV), тестовый стенд интеграции с кассами, план внедрения на 180 дней и открытые источники расчёта.
+              Выберите регион на карте ниже, чтобы рассчитать точную доплату к сертификату 5&nbsp;000&nbsp;₽ на нужное число семей по ценам Росстата (октябрь 2026), сверить расчёт с реальными чеками и проверить обмен с кассами.
             </p>
             <nav class="fund-toc" aria-label="Разделы страницы">
-              <a href="#fund-admin-monitor">0. Пульт мониторинга</a>
-              <a href="#fund-about">1. Продукт</a>
-              <a href="#fund-value">2. Польза для фонда</a>
-              <a href="#fund-mechanics">3. Механики</a>
-              <a href="#fund-matrix-section">4. Реально vs симуляция</a>
-              <a href="#fund-rosstat">5. Цены Росстата и отдача бюджета</a>
+              <a href="#fund-rosstat">1. Карта и доплата</a>
+              <a href="#fund-verify-pilot">2. Сверка чеков</a>
+              <a href="#fund-integration-stand">3. Проверка касс/ОФД</a>
+              <a href="#fund-roadmap-section">4. План на 180 дней</a>
+              <a href="#fund-about">5. О продукте и границах</a>
               <a href="#fund-sources">6. Источники норм</a>
-              <a href="#fund-roadmap-section">7. Пилот и 180 дней</a>
-              <a href="#fund-card-link-section">8. Инструменты и демо</a>
+              <a href="#fund-admin-monitor">7. Пульт мониторинга</a>
+              <a href="#fund-iframe-section">8. Встраивание iframe</a>
             </nav>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -1077,399 +1081,13 @@
           </div>
         </section>
 
-        <!-- 0. Пульт организатора БФ «Выручаем» × X5 Tech (Админка мониторинга) -->
-        <section class="card-panel" id="fund-admin-monitor">
-          <div class="fund-section-head">
-            <div>
-              <span class="fund-kicker">Кабинет организатора · 0-PII · Live &amp; Pilot Analytics</span>
-              <h2 style="margin:0;">0. Пульт мониторинга БФ «Выручаем» × X5 Tech</h2>
-            </div>
-            <div class="admin-toolbar" style="margin-bottom:0;">
-              <button type="button" class="btn-secondary" id="btn-admin-export-csv" style="padding:5px 10px;font-size:12px;">Отчёт CSV</button>
-              <button type="button" class="btn-secondary" id="btn-admin-export-json" style="padding:5px 10px;font-size:12px;">Отчёт JSON</button>
-            </div>
-          </div>
-
-          <div class="admin-controls-stack">
-            <div class="seg-switch x5-pill-group admin-view-tabs" role="tablist" aria-label="Режим отображения пульта">
-              <button type="button" class="seg-btn active" data-admin-view="fund" role="tab" aria-selected="true">Пульт фонда</button>
-              <button type="button" class="seg-btn" data-admin-view="analyst" role="tab" aria-selected="false">Отчёт и аналитика</button>
-            </div>
-
-            <div class="seg-switch x5-pill-group admin-mode-bar" role="tablist" aria-label="Источник данных мониторинга">
-              <button type="button" class="seg-btn admin-mode-btn active" data-admin-mode="live" role="tab" aria-selected="true">Живая сессия</button>
-              <button type="button" class="seg-btn admin-mode-btn" data-admin-mode="pilot_sim" role="tab" aria-selected="false">Модель пилота (симуляция)</button>
-              <button type="button" class="seg-btn admin-mode-btn" data-admin-mode="imported" role="tab" aria-selected="false">Импорт JSON</button>
-            </div>
-          </div>
-
-          <div class="admin-period-bar" role="region" aria-label="Временной диапазон и гранулярность">
-            <div class="admin-period-presets" id="admin-period-presets" role="group" aria-label="Быстрый выбор периода">
-              <button type="button" class="admin-period-btn" data-admin-preset="1h" aria-pressed="false">1 ч</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="24h" aria-pressed="false">24 ч</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="3d" aria-pressed="false">3 д</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="7d" aria-pressed="false">7 д</button>
-              <button type="button" class="admin-period-btn active" data-admin-preset="1m" aria-pressed="true">1 мес</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="3m" aria-pressed="false">3 мес</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="6m" aria-pressed="false">6 мес</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="9m" aria-pressed="false">9 мес</button>
-              <button type="button" class="admin-period-btn" data-admin-preset="1y" aria-pressed="false">1 год</button>
-            </div>
-            <div class="admin-date-range">
-              <label><span>с</span><input type="date" id="admin-date-from" aria-label="Дата начала периода (МСК)" /></label>
-              <label><span>по</span><input type="date" id="admin-date-to" aria-label="Дата окончания периода (МСК)" /></label>
-            </div>
-          </div>
-
-          <div id="admin-source-banner" class="admin-banner">Загрузка телеметрии…</div>
-
-          <div id="admin-import-panel" class="admin-import-panel" style="display:none;">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-              <div>
-                <b style="font-size:13px;">0-backend агрегация отчётов координаторов (дедупликация по <code>X5D-*</code>)</b>
-                <div class="x5-sub" id="admin-import-status">Загрузите один или несколько JSON-отчётов из браузера — данные объединяются локально без сервера.</div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                <button type="button" class="btn-primary" id="btn-admin-load-demo-pack" style="padding:5px 11px;font-size:12px;">Демо-пакет 3 регионов (1 клик)</button>
-                <label class="btn-secondary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
-                  Загрузить JSON
-                  <input type="file" id="admin-json-files" accept=".json,application/json" multiple style="display:none;" />
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div class="admin-toolbar" id="admin-live-actions">
-            <span class="x5-sub" style="font-weight:700;">Проверить живую связность «Покупатель → Пульт фонда»:</span>
-            <button type="button" class="btn-primary" id="btn-admin-sim-rounding" style="padding:5px 10px;font-size:12px;">+1 округление чека (Пятёрочка)</button>
-            <button type="button" class="btn-secondary" id="btn-admin-refresh" style="padding:5px 10px;font-size:12px;">Обновить срез</button>
-          </div>
-
-          <!-- Вкладка 1: Оперативный пульт фонда (понятный язык без DS/ML-жаргона) -->
-          <div id="admin-view-fund">
-            <div class="admin-kpi-grid" id="admin-kpi-grid"></div>
-
-            <details id="admin-tamagotchi-details" class="admin-details-panel" data-stage2-only="1">
-              <summary class="admin-details-summary">
-                <span id="admin-tamagotchi-summary-title">Вовлечение: Тамагочи 3D, мини-игры и Школа питания</span>
-                <span class="x5-sub" id="admin-tamagotchi-summary-metrics">Раскрыть детальную сводку ▾</span>
-              </summary>
-              <div class="admin-details-body" id="admin-tamagotchi-details-mount"></div>
-            </details>
-
-            <div class="admin-viz-grid">
-              <div class="admin-viz-box">
-                <h3 id="admin-fund-primary-title">Маршрут текущей сессии</h3>
-                <div class="x5-sub" id="admin-fund-primary-sub" style="margin-bottom:8px;"></div>
-                <div id="admin-fund-primary-mount"></div>
-              </div>
-              <div class="admin-viz-box">
-                <h3>Структура взносов: число операций vs вклад (₽)</h3>
-                <div class="x5-sub" style="margin-bottom:8px;">4 понятных ступени: как массовые округления и крупные сертификаты дополняют друг друга.</div>
-                <div id="admin-tiers-mount"></div>
-              </div>
-            </div>
-
-            <div class="admin-viz-grid">
-              <div class="admin-viz-box">
-                <h3>Разрез по сетям X5, каналам и городам</h3>
-                <div class="x5-sub" style="margin-bottom:8px;">Клик по любой полосе фильтрует реестр операций ниже.</div>
-                <div id="admin-funnel-mount" style="margin-bottom:10px;"></div>
-                <div id="admin-breakdown-mount"></div>
-              </div>
-              <div class="admin-viz-box">
-                <h3>Защита от повторов QR и 152-ФЗ</h3>
-                <div class="x5-sub" style="margin-bottom:8px;">Одноразовое гашение (TTL + HTTP 410 Gone), квоты операций и проверка отсутствия ПДн.</div>
-                <div id="admin-antifraud-mount"></div>
-              </div>
-            </div>
-
-            <div class="admin-viz-box" style="margin-bottom:0;">
-              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-                <h3 style="margin:0;">Обезличенный реестр операций (0-PII, 152-ФЗ)</h3>
-                <button type="button" id="admin-active-filter-chip" class="admin-filter-chip" hidden></button>
-              </div>
-              <div class="admin-filter-row">
-                <select id="admin-filter-chain" aria-label="Фильтр по сети X5">
-                  <option value="all">Все сети X5</option>
-                  <option value="5ka">Пятёрочка</option>
-                  <option value="perekrestok">Перекрёсток</option>
-                  <option value="chizhik">Чижик</option>
-                </select>
-                <select id="admin-filter-channel" aria-label="Фильтр по каналу">
-                  <option value="all">Все каналы</option>
-                  <option value="rounding">Округление чеков</option>
-                  <option value="shelf">Полка добра</option>
-                  <option value="brand">Челленджи СТМ</option>
-                  <option value="direct">Прямой взнос / сертификат</option>
-                  <option value="auto_receipt">Авточек (демо)</option>
-                </select>
-                <select id="admin-filter-impact-status" aria-label="Фильтр по статусу помощи">
-                  <option value="all">Все статусы помощи</option>
-                  <option value="pooled">В пуле сбора</option>
-                  <option value="issued">Сертификат выдан семье</option>
-                  <option value="redeemed">Погашен на кассе ✓</option>
-                </select>
-                <input type="search" id="admin-filter-query" placeholder="Код X5D-* или город" aria-label="Поиск по коду X5D или городу" />
-                <label style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px;color:var(--x5-secondary);cursor:pointer;">
-                  <input type="checkbox" id="admin-filter-show-demo" />
-                  Демо-сиды
-                </label>
-              </div>
-              <div class="admin-table-wrap">
-                <table class="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Код 0-PII</th>
-                      <th>Дата</th>
-                      <th>Сеть</th>
-                      <th>Источник</th>
-                      <th>Город</th>
-                      <th>Сумма</th>
-                      <th>Получатель (0-PII)</th>
-                      <th>Статус / Трек</th>
-                    </tr>
-                  </thead>
-                  <tbody id="admin-ledger-tbody"></tbody>
-                </table>
-              </div>
-              <div id="admin-trace-panel" class="impact-trace-panel" hidden></div>
-            </div>
-          </div>
-
-          <!-- Вкладка 2: Понятный отчёт для руководства и совета директоров + сворачиваемая методика X5 Tech -->
-          <div id="admin-view-analyst" hidden>
-            <div class="admin-kpi-grid" id="admin-exec-kpi-grid" style="margin-bottom:12px;"></div>
-
-            <div class="admin-viz-grid">
-              <div class="admin-viz-box">
-                <h3>Рост помощи нарастающим итогом</h3>
-                <div class="x5-sub" id="admin-exec-cum-sub" style="margin-bottom:6px;">Линейный график накопленной суммы и закрытых семей за выбранный период.</div>
-                <div id="admin-exec-cumulative-mount"></div>
-              </div>
-              <div class="admin-viz-box">
-                <h3>Сборы по периодам</h3>
-                <div class="x5-sub" id="admin-exec-bars-sub" style="margin-bottom:6px;">Столбчатая диаграмма динамики поступлений и средней линии периода.</div>
-                <div id="admin-exec-bars-mount"></div>
-              </div>
-            </div>
-
-            <div class="admin-viz-grid">
-              <div class="admin-viz-box">
-                <h3>Сколько семей закроет 1 млн ₽ по регионам РФ</h3>
-                <div class="x5-sub" style="margin-bottom:6px;">Реальные цены Росстата (октябрь 2026, 85 субъектов, без демо-скидок): сравнение регионов с сетями X5 и без них.</div>
-                <div id="admin-exec-rosstat-mount"></div>
-              </div>
-              <div class="admin-viz-box">
-                <h3>Эффект вовлечения: с маскотом и играми vs обычная страница</h3>
-                <div class="x5-sub" id="admin-exec-impact-sub" style="margin-bottom:6px;">Во сколько раз доноры чаще возвращаются и помогают повторно (гипотеза 4-недельного пилота).</div>
-                <div id="admin-exec-impact-mount"></div>
-              </div>
-            </div>
-
-            <details id="admin-tech-methodology" class="admin-details-panel" style="margin-top:4px;margin-bottom:0;">
-              <summary class="admin-details-summary">
-                <span>Для аналитиков X5 Tech: детальная методика и статтесты</span>
-                <span class="x5-sub">Boxplot 85 регионов · SPC Шухарта I-MR · Wilson 95% CI · Forest Plot · CUPED ▾</span>
-              </summary>
-              <div class="admin-details-body" style="padding-top:12px;">
-                <div class="admin-viz-grid">
-                  <div class="admin-viz-box">
-                    <h3>Стоимость стола в 85 регионах Росстата: сети X5 (72) vs без X5 (13)</h3>
-                    <div class="x5-sub" style="margin-bottom:6px;">Реальные данные Росстата (окт. 2026, без демо-скидок): на 1 млн ₽ фонда в 72 регионах присутствия X5 закрывается больше семей из-за более низких региональных цен, чем в 13 отдалённых субъектах без X5.</div>
-                    <div id="admin-rosstat-comp-mount"></div>
-                  </div>
-                  <div class="admin-viz-box">
-                    <h3>Контрольная карта Шухарта (SPC · I-MR μ ± 2σ / 3σ)</h3>
-                    <div class="x5-sub" style="margin-bottom:6px;">Оценка разброса по скользящим размахам I-MR (d₂ = 1.128) и скользящее среднее MA под шаг периода (|z| ≥ 3σ — аномалия, |z| ≥ 2σ — сигнал; неполные краевые интервалы не считаются аномалией).</div>
-                    <div id="admin-spc-mount"></div>
-                  </div>
-                </div>
-
-                <div id="admin-cohort-box" class="admin-viz-box" style="margin-bottom:0;">
-                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-                    <h3 style="margin:0;">A/B-эксперимент (тамагочи vs контроль): Wilson 95% CI, z-тест и калькулятор CUPED / MDE</h3>
-                    <span class="admin-pill-tag warn" id="admin-ab-badge">Гипотеза пилота + калькулятор мощности</span>
-                  </div>
-                  <div id="admin-cohort-mount"></div>
-                  <div class="admin-cuped-grid" id="admin-cuped-calc">
-                    <label>
-                      Ожидаемый MDE (отн.): <span id="cuped-mde-val">20%</span>
-                      <input type="range" id="cuped-mde-slider" min="5" max="50" step="1" value="20" />
-                    </label>
-                    <label>
-                      Ковариата CUPED ρ: <span id="cuped-rho-val">0.60</span>
-                      <input type="range" id="cuped-rho-slider" min="0" max="0.85" step="0.05" value="0.60" />
-                    </label>
-                    <label>
-                      Мощность (1 − β):
-                      <select id="cuped-power-select" style="padding:4px 8px;border-radius:8px;border:1px solid var(--x5-rule);">
-                        <option value="0.8" selected>80% (α = 0.05)</option>
-                        <option value="0.9">90% (α = 0.05)</option>
-                      </select>
-                    </label>
-                    <div class="admin-cuped-result" id="admin-cuped-result"></div>
-                  </div>
-                </div>
-              </div>
-            </details>
-          </div>
-        </section>
-
-        <!-- Проверка за 60 секунд -->
-        <section class="card-panel" id="fund-quick-check">
-          <h2>Быстрая проверка основных сценариев</h2>
-          <ol class="fund-list">
-            <li><b><a href="#fund-rosstat">Карта 85 регионов и калькулятор доплаты</a>:</b> кликните по Якутии, Приморью или Мордовии на офлайн-картограмме, чтобы пересчитать доплату до равного стола на <code>N</code> семей и бюджет 1 млн ₽.</li>
-            <li><b>Конструктор корзины семьи + печать/QR (<a href="./index.html">index.html</a>):</b> сравните стол на 5 000 ₽ в Мордовии и Якутии, проверьте замены «Нет на полке», крупный шрифт (<code>A+</code>), офлайн чек-лист (<code>#checklist</code>) и печать A4/A5.</li>
-            <li><b>Сверка чеков, стенд интеграции и встраивание (<a href="./holiday.html?embed=1">holiday.html?embed=1</a>):</b> проверьте ниже загрузку CSV реальных чеков, 5-шаговый тестовый стенд ОФД/X5 API и встраиваемый блок на сайт фонда без лишней навигации.</li>
-          </ol>
-        </section>
-
-        <!-- 1. Что это за продукт -->
-        <section class="card-panel" id="fund-about">
-          <h2>1. Что это за продукт</h2>
-          <p class="x5-sub" style="margin:0;font-size:13.5px;line-height:1.55;color:var(--x5-ink);">
-            Автономное статическое веб-приложение без бэкенда в поддержку акции «Праздник на стол» БФ «Выручаем» и торговых сетей X5.
-            Ядро решает две практические задачи: помогает <b>семье</b> собрать сбалансированную корзину на сертификат 5 000 ₽ с печатью и офлайн-чеклистом в магазине, а <b>фонду</b> — наглядно рассчитать региональную доплату до равного стола по всем 85 субъектам РФ и сверить расчёт с реальными чеками.
-            Все расчёты работают локально в браузере без передачи персональных данных.
-          </p>
-        </section>
-
-        <!-- 2. Польза для фонда «Выручаем» -->
-        <section class="card-panel" id="fund-value">
-          <h2>2. Польза для фонда «Выручаем»</h2>
-          <ul class="fund-list">
-            <li><b>Помощь благополучателям уложиться в сертификат:</b> конструктор заранее пересчитывает корзину под региональные цены, диету и аллергии, исключает ненужные товары и раскладывает список по отделам магазина.</li>
-            <li><b>Наглядный запас питания:</b> семья и донор сразу видят, на сколько дней хватит набора по калорийности и белку для конкретного состава семьи (дети, пожилые, взрослые).</li>
-            <li><b>3 равноправных канала выдачи и несгораемый остаток:</b> смартфон (<b>X5 Клуб / «Апельсин»</b> с динамическим QR 8/24 ч), <b>кнопочный телефон</b> (обычная SMS с кодом для кассира и остатком без интернета, через защищённый контур ПДн X5 ID / НКО) и <b>бумажная памятка A4</b> с крупным шрифтом до 145%. Остаток сертификата <b>не сгорает</b> (пример: чек 4 990 ₽ → 10 ₽ переносятся на следующий визит или складываются с новым сертификатом).</li>
-            <li><b>Механики микропожертвований:</b> наглядное округление чека (шаг 1 / 10 / 50 / 100 ₽), распределение остатка сертификата между выбранными акциями фонда и «Полка добра».</li>
-            <li><b>Прозрачный обезличенный реестр:</b> формат <code>X5D-*</code> без ФИО, телефонов и карт с выгрузкой JSON и CSV, готовый к запуску в 4-недельный пилот без изменений бэкенда X5.</li>
-          </ul>
-        </section>
-
-        <!-- 3. Как это работает -->
-        <section class="card-panel" id="fund-mechanics">
-          <h2>3. Как это работает</h2>
-          <div class="contrast-grid">
-            <div class="card-panel" style="padding:12px;">
-              <b>Сети на старте</b>
-              <p class="x5-sub" style="margin:6px 0 0;line-height:1.45;">
-                В контуре прототипа участвуют только три сети X5: <b>Пятёрочка</b>, <b>Перекрёсток</b> и <b>Чижик</b>. Конфиг <code>src/data/partners.ts</code> расширяем по типу и массиву, без выдуманных внешних брендов.
-              </p>
-            </div>
-            <div class="card-panel" style="padding:12px;">
-              <b>Сертификат и скидка −5%</b>
-              <p class="x5-sub" style="margin:6px 0 0;line-height:1.45;">
-                В <code>src/core/pricing.ts</code> базовая цена SKU умножается на региональный индекс и коэффициент населённого пункта; тумблер скидки −5% (настраиваемая демо-опция расчёта, не является публичной офертой) пересчитывает итог корзины. Если номинал превышает 1 корзину, рассчитывается несколько полных наборов и точный остаток.
-              </p>
-            </div>
-            <div class="card-panel" style="padding:12px;">
-              <b>Округление, баллы и демо-авточек</b>
-              <p class="x5-sub" style="margin:6px 0 0;line-height:1.45;">
-                Округление чека (<code>src/core/rounding.ts</code>) и конвертация баллов (100 ★ → 25 ₽ на «Полку добра») фиксируются в локальном реестре. В демо-привязке карты используются синтетические пресеты (тестовые телефоны с маской <code>+7 *** ***-**-12</code> и <code>+7 *** ***-**-48</code>, ручной ввод отключён), хранится только SHA-256 хеш с солью; условный 1% в демо зачисляется в счётчик «В фонд».
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <!-- 4. Что симулировано, а что реально -->
-        <section class="card-panel" id="fund-matrix-section">
-          <h2>4. Что симулировано, а что реально</h2>
-          <p class="x5-sub" style="margin:0 0 12px;line-height:1.45;">
-            Таблица отражает фактическое состояние кода. Публичного API у X5 нет, реальных списаний, эквайринга и передачи данных во внешние системы нет.
-          </p>
-          <div style="overflow-x:auto;">
-            <table class="fund-matrix-table">
-              <thead>
-                <tr>
-                  <th>Контур</th>
-                  <th>Статус</th>
-                  <th>Как устроено сейчас в коде</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><b>Региональные цены (85 субъектов, 25 товаров)</b></td>
-                  <td><span class="fund-badge-real">Официальные данные</span></td>
-                  <td>Прямые потребительские цены Росстата (<code>sred_potreb_cen_10-2026.xlsx</code>, октябрь 2026, 85 субъектов РФ: 23 прямые позиции + 2 индексные: мандарины→апельсины, зефир б/с→зефир/пастила) в <code>src/data/regions.json</code> с актуальной матрицей присутствия сетей X5 и скриптом <code>scripts/update_rosstat_prices.py</code>. Свой прайс магазина CSV изолирован от межрегиональной статистики.</td>
-                </tr>
-                <tr>
-                  <td><b>Скидка −5%, остаток и расчёт КБЖУ / дней</b></td>
-                  <td><span class="fund-badge-real">Реальный расчёт</span></td>
-                  <td>Детерминированные функции <code>src/core/pricing.ts</code> и <code>src/core/nutrition.ts</code> (МР 2.3.1.0253-21 и справочник Скурихина/Тутельяна), покрыты автотестами Vitest.</td>
-                </tr>
-                <tr>
-                  <td><b>Памятка A4, Смартфон / «Апельсин», Кнопочный тел. (SMS) и остаток</b></td>
-                  <td><span class="fund-badge-real">3 канала · 0-PII</span></td>
-                  <td>QR-список (<code>#checklist</code>) открывает только офлайн-чек-лист. В переключателе выдачи показаны все 3 маршрута: (1) смартфон <b>X5 Клуб / «Апельсин»</b> (динамический одноразовый QR с TTL 8 ч / 24 ч и HTTP <code>410 Gone</code> при повторе), (2) <b>кнопочный телефон (SMS-демо)</b> строго без ввода реального телефона (синтетическая маска <code>+7 555 ***-**-55</code>, код кассиру <code>5555-5555</code> и симулятор несгораемого остатка <code>4 990 ₽ → 10 ₽ → 5 010 ₽</code>), (3) печатная <b>памятка A4 (A+)</b>. В продакшне боевые SMS и QR подписывает/отправляет только контур X5 ID / НКО по 152-ФЗ (<code>docs/openapi.yaml</code>).</td>
-                </tr>
-                <tr>
-                  <td><b>Привязка карты и 152-ФЗ (антифишинг)</b></td>
-                  <td><span class="fund-badge-sim">Синтетический демо-стенд</span></td>
-                  <td>Ввод реальных телефонов и номеров карт намеренно отключён на статическом домене; демо использует синтетические тест-карты и случайную соль устройства в <code>src/core/cardLink.ts</code>. В продакшене привязка выполняется строго через официальный <b>X5 ID OAuth</b> и серверную HMAC-токенизацию с согласием по 152-ФЗ.</td>
-                </tr>
-                <tr>
-                  <td><b>Пульт организатора, телеметрия и методика пилота</b></td>
-                  <td><span class="fund-badge-real">Живая сессия + 0-backend импорт</span></td>
-                  <td>По умолчанию открыт «Оперативный пульт фонда» на реальных счётчиках браузера (<code>GET /x5/admin/analytics</code> + <code>BroadcastChannel</code>), а «Сводка координаторов» локально объединяет и дедуплицирует 0-PII JSON-отчёты. Вкладка «Отчёт и аналитика» открывает понятную сводку для совета директоров (накопительный рост, столбцы, 1 млн ₽ по регионам Росстата и эффект вовлечения) и сворачиваемый блок методики X5 Tech (<code>Boxplot IQR</code>, <code>SPC I-MR</code>, <code>Wilson CI</code>, <code>CUPED / MDE</code>).</td>
-                </tr>
-                <tr>
-                  <td><b>Обезличенный реестр и экспорт JSON / CSV</b></td>
-                  <td><span class="fund-badge-real">Локальный реестр</span></td>
-                  <td>Хранится в <code>localStorage</code> с 67.2-битными кодами <code>X5D-XXXXXXXX-XXXXX</code> (SHA-256, 0 коллизий на 50k тестах) без ПДн, выгружается в JSON и CSV; в продакшне (Этап 2) сервер дополнительно подписывает код через HMAC.</td>
-                </tr>
-                <tr>
-                  <td><b>Трек помощи семье (<code>X5F-*</code>)</b></td>
-                  <td><span class="fund-badge-real">Детерминированный маршрут + 0-PII</span></td>
-                  <td>Для каждой записи <code>X5D-*</code> <code>src/core/impactTrail.ts</code> детерминированно собирает 0-PII профиль получателя (k-анонимизация малых НП до уровня района/области), продуктовую раскладку по Росстату (окт. 2026) и проверяет запрет алкоголя/табака. Статус жизненного цикла («В пуле» → «Выдан семье» → «Погашен ✓») в прототипе симулируется локально, в продакшне обновляется webhook-событиями касс (<code>docs/openapi.yaml</code>).</td>
-                </tr>
-                <tr>
-                  <td><b>Автоподтягивание чеков и 1% в демо-виджете</b></td>
-                  <td><span class="fund-badge-sim">Симуляция</span></td>
-                  <td>Публичного API у X5 нет; демо-чек генерируется локально, 1% — условный параметр демо-режима (реальные условия определяются соглашением с сетью).</td>
-                </tr>
-                <tr>
-                  <td><b>Округление на КСО, эквайринг, логистика и лиги</b></td>
-                  <td><span class="fund-badge-sim">Симуляция</span></td>
-                  <td>Формула округления реальная, но реальных списаний нет (для реального пожертвования — прямая ссылка на <code>праздникнастол.рф</code>); лиги городов, баланс баллов и 3D-выезды работают на демо-состоянии.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- 5. Условия акции, официальные цены Росстата (октябрь 2026, 85 субъектов РФ) и планировщик бюджета фонда -->
+        <!-- 1. Карта 85 регионов и калькулятор доплаты до равного стола (Первый экран для руководителя фонда) -->
         <section class="card-panel" id="fund-rosstat">
-          <h2>5. Официальные цены Росстата (октябрь 2026, 85 субъектов РФ) и отдача бюджета фонда</h2>
-          <ul class="fund-list">
-            <li><b>Акция «Праздник на стол» (из <code>src/data/campaigns.ts</code>):</b> проводится БФ X5 «Выручаем» в рамках всероссийской акции <b>«Ёлка желаний»</b> («Движение Первых»). Семьи подают заявку на <b>елкажеланий.рф</b> и получают продуктовый сертификат <b>5 000 ₽</b> для покупок в <b>«Пятёрочке»</b> и <b>«Перекрёстке»</b>; доноры участвуют на <b>праздникнастол.рф</b>. Тумблер скидки −5% в конструкторе — настраиваемая демо-опция расчёта, не является публичной офертой.</li>
-            <li><b>Реальный источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены по субъектам РФ (октябрь 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>). Из официального файла <code>sred_potreb_cen_10-2026.xlsx</code> загружены цены по всем <b>85 субъектам РФ</b> (<b>23 прямые позиции</b> и <b>2 индексные</b>: мандарины→«Апельсины», зефир без сахара→«Зефир, пастила»); индекс <code>priceIndex</code> рассчитан по фактической корзине субъекта к РФ=1,00.</li>
-            <li><b>Ориентир формата дискаунтера «Чижик» (оценочно):</b> рассчитывается в <code>src/core/pricing.ts</code> коэффициентом <code>EDLP_FACTOR = 0.86</code> (условный оценочный ориентир −14% для сравнения; сертификаты акции действуют в «Пятёрочке» и «Перекрёстке»).</li>
-          </ul>
-          <div class="fund-compare-grid" id="fund-rosstat-compare">
-            <div class="fund-compare-card">
-              <b>Краснодарский край · с. Моревка (5 000 ₽)</b>
-              <div class="fund-compare-val" id="fund-cmp-south">—</div>
-              <div class="fund-compare-sub" id="fund-cmp-south-edlp">—</div>
-            </div>
-            <div class="fund-compare-card">
-              <b>Якутия · г. Якутск · «Пятёрочка» (5 000 ₽)</b>
-              <div class="fund-compare-val" id="fund-cmp-north" style="color:#b91c1c;">—</div>
-              <div class="fund-compare-sub" id="fund-cmp-north-edlp">—</div>
-            </div>
-            <div class="fund-compare-card">
-              <b>Москва · мегаполис (5 000 ₽)</b>
-              <div class="fund-compare-val" id="fund-cmp-mow">—</div>
-              <div class="fund-compare-sub" id="fund-cmp-mow-edlp">—</div>
-            </div>
-          </div>
-
-          <div id="fund-impact-section" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--x5-rule);">
+          <div id="fund-impact-section">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
               <div>
-                <h3 style="margin:0;font-size:15.5px;font-weight:900;">Доплата фонда до равного стола по региону (Росстат, октябрь 2026)</h3>
-                <div class="x5-sub" id="fund-impact-median-note">Медианная стоимость полной корзины (25 поз., чистый Росстат без демо-скидок) по 85 субъектам РФ без локальных правок CSV</div>
+                <h2 style="margin:0 0 4px;">1. Карта 85 регионов и доплата фонда до равного стола</h2>
+                <div class="x5-sub" id="fund-impact-median-note">Медианная стоимость полной корзины (25 поз., официальные цены Росстата без демо-скидок) по 85 субъектам РФ без локальных правок CSV</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                 <button type="button" class="btn-secondary" data-fund-budget="500000" style="padding:5px 10px;font-size:12px;">500 тыс. ₽</button>
@@ -1539,56 +1157,41 @@
               </div>
             </div>
           </div>
-        </section>
 
-        <!-- 6. Источники норм -->
-        <section class="card-panel" id="fund-sources">
-          <h2>6. Источники норм (расчёты корзины и модуль обучения)</h2>
-          <div class="fund-sources-grid">
-            <div class="fund-source-item">
-              <a href="https://docs.cntd.ru/document/727392660" target="_blank" rel="noopener noreferrer">МР 2.3.1.0253-21 (Роспотребнадзор, 22.07.2021)</a>
-              <div>Нормы физиологических потребностей в энергии и пищевых веществах. Использованы <b>Таблицы 9, 14, 21</b> (взрослые 30–44 КФА 1,4; 65–74 КФА 1,7; дети 7–10 лет), <b>Приложение № 3</b> (Б/У 4 ккал/г, Ж 9 ккал/г) и раздел 4.2 (витамины и минералы в модуле обучения).</div>
+          <div class="fund-compare-grid" id="fund-rosstat-compare" style="margin-top:14px;">
+            <div class="fund-compare-card">
+              <b>Краснодарский край · с. Моревка (5 000 ₽)</b>
+              <div class="fund-compare-val" id="fund-cmp-south">—</div>
+              <div class="fund-compare-sub" id="fund-cmp-south-edlp">—</div>
             </div>
-            <div class="fund-source-item">
-              <b>И.М. Скурихин, В.А. Тутельян (2008)</b>
-              <div>«Таблицы химического состава и калорийности российских продуктов питания». База КБЖУ на 100 г съедобной части для 25 продуктов в <code>src/core/nutrition.ts</code> и <code>src/data/regions.json</code>. Позиции без отдельной строки в таблицах 2008 г. помечены флагом <code>estimated: true</code>.</div>
+            <div class="fund-compare-card">
+              <b>Якутия · г. Якутск · «Пятёрочка» (5 000 ₽)</b>
+              <div class="fund-compare-val" id="fund-cmp-north" style="color:#b91c1c;">—</div>
+              <div class="fund-compare-sub" id="fund-cmp-north-edlp">—</div>
             </div>
-            <div class="fund-source-item">
-              <a href="https://docs.cntd.ru/document/902320347" target="_blank" rel="noopener noreferrer">ТР ТС 022/2011</a> ·
-              <a href="https://docs.cntd.ru/document/499050562" target="_blank" rel="noopener noreferrer">ТР ТС 033/2013</a> ·
-              <a href="https://docs.cntd.ru/document/499050560" target="_blank" rel="noopener noreferrer">ТР ТС 034/2013</a>
-              <div>Технические регламенты по маркировке (порядок состава по убыванию массы, ст. 4 ч. 4.4 п. 1), молочной продукции и ЗМЖ (разд. II п. 5, разд. XII пп. 69, 81, 82, 86), мясным и мясосодержащим продуктам (&gt;60% / 5–60%, разд. II, XI).</div>
-            </div>
-            <div class="fund-source-item">
-              <a href="https://docs.cntd.ru/document/1200114227" target="_blank" rel="noopener noreferrer">ГОСТ 32951-2014</a> ·
-              <a href="https://docs.cntd.ru/document/1200135848" target="_blank" rel="noopener noreferrer">ГОСТ 33673-2015</a>
-              <div>Межгосударственные стандарты категорий мышечной ткани для мясных полуфабрикатов (А–Д, пп. 3.2–3.6) и варёных колбасных изделий (А–Г, пп. 3.8–3.11) — база уроков чтения этикеток в <code>learn.html</code> (см. <code>docs/learn-sources.md</code>).</div>
+            <div class="fund-compare-card">
+              <b>Москва · мегаполис (5 000 ₽)</b>
+              <div class="fund-compare-val" id="fund-cmp-mow">—</div>
+              <div class="fund-compare-sub" id="fund-cmp-mow-edlp">—</div>
             </div>
           </div>
-        </section>
 
-        <!-- 6b. Как это проверить · Методика Росстата и анкета пилота -->
-        <section class="card-panel" id="fund-verify-pilot">
-          <h2>6б. Как это проверить · Методика Росстата и анкета пилота</h2>
-          <ul class="fund-list">
-            <li><b>Воспроизводимая проверка цен:</b> запустите <code>python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx</code> (stdlib Python, 0 внешних пакетов) — парсер заново соберёт <code>src/data/regions.json</code> из официального файла Росстата (85 субъектов РФ, 23 прямые позиции + 2 индексные: мандарины→«Апельсины», зефир б/с→«Зефир, пастила»). Все ключевые цифры в документации автоматически сверяются тестом <code>tests/docParity.test.ts</code> в пределах <code>0.1</code>.</li>
-            <li><b>Независимая сборка без 3D:</b> выполните <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>) — в <code>dist-fundcore/</code> соберутся только <code>index.html</code>, <code>holiday.html</code> и <code>fund.html</code> (0 чанков <code>three.js</code>, 0 <code>.glb</code>).</li>
+          <ul class="fund-list" style="margin-top:14px;">
+            <li><b>Акция «Праздник на стол» (<code>src/data/campaigns.ts</code>):</b> проводится БФ X5 «Выручаем» в рамках всероссийской акции <b>«Ёлка желаний»</b> («Движение Первых»). Семьи подают заявку на <b>елкажеланий.рф</b> и получают продуктовый сертификат <b>5 000 ₽</b> для покупок в <b>«Пятёрочке»</b> и <b>«Перекрёстке»</b>; доноры участвуют на <b>праздникнастол.рф</b>. Тумблер скидки −5% в конструкторе — настраиваемая демо-опция расчёта, не является публичной офертой.</li>
+            <li><b>Официальный источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены по субъектам РФ (октябрь 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>). Из официального файла <code>sred_potreb_cen_10-2026.xlsx</code> загружены цены по всем <b>85 субъектам РФ</b> (<b>23 прямые позиции</b> и <b>2 индексные</b>: мандарины→«Апельсины», зефир без сахара→«Зефир, пастила»); индекс <code>priceIndex</code> рассчитан по фактической корзине субъекта к РФ=1,00.</li>
+            <li><b><abbr title="EDLP (Every Day Low Price), коэффициент 0.86 в src/core/pricing.ts">Ориентир дискаунтера «Чижик» (оценочно −14%)</abbr>:</b> условное сравнение для оценки экономии; сертификаты акции действуют в «Пятёрочке» и «Перекрёстке».</li>
           </ul>
-          <div id="fund-pilot-honest-notice" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-size:13px;font-weight:700;"></div>
-          <div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#f7faf7;border:1px solid #d5e6d3;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-              <b style="font-size:13.5px;">Шаблон анкеты полевого пилота для координаторов и семей (5 вопросов, 0-PII)</b>
-              <button type="button" class="btn-primary" id="btn-fund-copy-pilot-survey" style="padding:6px 12px;font-size:12px;">Скопировать анкету (5 вопросов)</button>
-            </div>
-            <ol id="fund-pilot-survey-list" class="fund-list" style="margin-top:4px;font-size:12.5px;"></ol>
-          </div>
+        </section>
 
-          <div id="fund-receipt-reconcile" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#f7faf7;border:1px solid #cde4cb;overflow-wrap:anywhere;">
+        <!-- 2. Как это проверить · Сверка реальных чеков, методика Росстата и анкета пилота -->
+        <section class="card-panel" id="fund-verify-pilot">
+          <h2>2. Сверка реальных чеков (CSV), методика Росстата и анкета пилота</h2>
+          <div id="fund-receipt-reconcile" style="padding:12px 14px;border-radius:12px;background:#f7faf7;border:1px solid #cde4cb;overflow-wrap:anywhere;">
             <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
               <div style="min-width:0;flex:1 1 240px;">
-                <b style="font-size:14px;">Сверка реальных чеков с расчётом конструктора (CSV, 0-PII, локально)</b>
+                <b style="font-size:14px;">Сверка реальных чеков с расчётом конструктора (CSV, <abbr title="0-PII, 152-ФЗ: без ФИО, телефонов и номеров карт">без персональных данных</abbr>, локально)</b>
                 <div class="x5-sub" style="margin-top:3px;line-height:1.45;">
-                  Реальных чеков в репозитории пока нет — инструмент готов для полевой проверки Gate 0 (<code>≤ 10%</code> расхождения). 1) Скачайте пустой шаблон <code>docs/pilot-receipts-template.csv</code>; 2) Заполните <code>receipt_id, region_id, product_id, actual_price_rub, qty</code> без ФИО/телефонов; 3) Загрузите CSV — файл разбирается только в вашем браузере.
+                  Реальных чеков в репозитории пока нет — инструмент готов для полевой проверки <abbr title="Gate 0 — контрольный порог допуска пилота">контрольного порога пилота</abbr> (<code>≤ 10%</code> расхождения). 1) Скачайте пустой шаблон <code>docs/pilot-receipts-template.csv</code>; 2) Заполните <code>receipt_id, region_id, product_id, actual_price_rub, qty</code> без ФИО и телефонов; 3) Загрузите CSV — файл разбирается только в вашем браузере.
                 </div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -1605,15 +1208,28 @@
               <span class="x5-sub">Загрузите CSV реальных чеков координатора или нажмите «Пример ДЕМО (5555)», чтобы посмотреть формат отчёта по регионам и позициям.</span>
             </div>
           </div>
+
+          <div id="fund-pilot-honest-notice" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-size:13px;font-weight:700;"></div>
+          <div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#f7faf7;border:1px solid #d5e6d3;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <b style="font-size:13.5px;">Шаблон анкеты полевого пилота для координаторов и семей (5 вопросов, <abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>)</b>
+              <button type="button" class="btn-primary" id="btn-fund-copy-pilot-survey" style="padding:6px 12px;font-size:12px;">Скопировать анкету (5 вопросов)</button>
+            </div>
+            <ol id="fund-pilot-survey-list" class="fund-list" style="margin-top:4px;font-size:12.5px;"></ol>
+          </div>
+          <ul class="fund-list" style="margin-top:10px;">
+            <li><b>Воспроизводимая проверка цен:</b> запустите <code>python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx</code> (stdlib Python, 0 внешних пакетов) — парсер заново соберёт <code>src/data/regions.json</code> из официального файла Росстата (85 субъектов РФ, 23 прямые позиции + 2 индексные: мандарины→«Апельсины», зефир б/с→«Зефир, пастила»). Все ключевые цифры в документации автоматически сверяются тестом <code>tests/docParity.test.ts</code> в пределах <code>0.1</code>.</li>
+            <li><b>Независимая сборка без 3D:</b> выполните <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>) — в <code>dist-fundcore/</code> соберутся только <code>index.html</code>, <code>holiday.html</code> и <code>fund.html</code> (0 чанков <code>three.js</code>, 0 <code>.glb</code>).</li>
+          </ul>
         </section>
 
-        <!-- 6в. Тестовый стенд интеграции ОФД / X5 API (FundCore OpenAPI) -->
+        <!-- 3. Тестовый стенд интеграции ОФД / X5 API (FundCore OpenAPI) -->
         <section class="card-panel" id="fund-integration-stand">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <div style="min-width:0;flex:1 1 240px;">
-              <h2 style="margin-bottom:4px;">6в. Проверка интеграции ОФД / X5 API (тестовый стенд)</h2>
+              <h2 style="margin-bottom:4px;">3. Проверка интеграции с кассами и ОФД (тестовый стенд)</h2>
               <p class="x5-sub" style="margin:0;line-height:1.45;">
-                Сквозной цикл по выделенному контракту ядра <code>docs/openapi-core.yaml</code> (11 маршрутов FundCore без игр; Этап 2 вынесен в <code>docs/openapi.yaml</code>): <code>holiday-basket</code> → <code>qr-token</code> → <code>qr-redeem</code> (касса + антифрод <code>403</code>/<code>410</code>) → 0-PII чек <code>X5D-*</code> → «Трек помощи» <code>X5F-*</code>.
+                Сквозной цикл по выделенному контракту ядра <code>docs/openapi-core.yaml</code> (11 маршрутов FundCore без игр; Этап 2 вынесен в <code>docs/openapi.yaml</code>): расчёт корзины → выпуск одноразового QR → погашение на кассе с проверкой запрета алкоголя/табака и повторного списания (<code>403</code>/<code>410</code>) → обезличенный чек <code>X5D-*</code> (<abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>) → «Трек помощи» <code>X5F-*</code>.
               </p>
             </div>
             <button type="button" class="btn-primary" id="btn-run-ofd-stand" style="padding:8px 14px;font-size:13px;white-space:nowrap;">Проверить интеграцию</button>
@@ -1627,9 +1243,9 @@
           </div>
         </section>
 
-        <!-- 7. План внедрения на 180 дней + пилот 4 недели и метрики -->
+        <!-- 4. План внедрения на 180 дней + пилот 4 недели и метрики -->
         <section class="card-panel" id="fund-roadmap-section">
-          <h2>7. План внедрения на 180 дней, пилот 4 недели и метрики для фонда</h2>
+          <h2>4. План внедрения на 180 дней, пилот 4 недели и метрики для фонда</h2>
           <p class="x5-sub" style="margin:0 0 12px;line-height:1.45;">
             Целевые цифры пилота и схема реальной интеграции ниже — <b>рабочие гипотезы для проверки и согласования с фондом, ИБ и юристами</b>, а не зафиксированные факты. Подробная разбивка трудозатрат по ролям в человеко-неделях (<b>11.5 ч/н</b> на автономный <code>FundCore</code>, <b>31–39.5 ч/н</b> на полный боевой контур + <b>9 ч/н</b> опционально) и изолированная сборка <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>, без 3D и игр) приведены в <code>docs/ROLLOUT_180_DAYS.md</code>.
           </p>
@@ -1656,7 +1272,7 @@
             <div class="fund-pilot-card">
               <div class="fund-pilot-week">Неделя 4 · Итоги и решение</div>
               <h3>Отчёт и ТЗ на API</h3>
-              <p>Свести обезличенную аналитику (популярные фильтры, остаток номинала, отказы), уточнить <code>docs/openapi.yaml</code> для подключения реального прайса.</p>
+              <p>Свести обезличенную аналитику (популярные фильтры, остаток номинала, отказы), уточнить <code>docs/openapi-core.yaml</code> для подключения реального прайса.</p>
               <div class="fund-pilot-kpi">Гипотеза метрики: решение о масштабировании на все 85 субъектов РФ.</div>
             </div>
           </div>
@@ -1667,21 +1283,21 @@
               <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
                 <li>Сборка <code>npm run build:fundcore</code> (без 3D/игр) + встраивание <code>holiday.html?embed=1</code>.</li>
                 <li>Сверка прайса 25–35 SKU в 2–3 пилотных регионах через локальный CSV без ПДн.</li>
-                <li>Опрос 20–30 семей и 3–5 координаторов по 5-вопросной 0-PII анкете.</li>
+                <li>Опрос 20–30 семей и 3–5 координаторов по 5-вопросной анкете (<abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>).</li>
               </ul>
             </div>
             <div class="card-panel" style="padding:12px;">
               <b>Этап 1 (дни 31–60) · Регламентный <code>FundCore</code> на 85 регионов (7.0 ч/н)</b>
               <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
                 <li>Регламентное обновление <code>regions.json</code> из Росстата (<code>update_rosstat_prices.py</code>) и средних цен сетей X5.</li>
-                <li>Согласование сетки региональных доплат фонда к 5 000 ₽ на базе калькулятора раздела 5б.</li>
+                <li>Согласование сетки региональных доплат фонда к 5 000 ₽ на базе калькулятора раздела 1.</li>
                 <li>Доработки по итогам пилота и юр. согласование дисклеймеров.</li>
               </ul>
             </div>
             <div class="card-panel" style="padding:12px;">
               <b>Этап 2 (дни 61–120) · Backend API, X5 ID и POS/ОФД (19.5–28 ч/н*)</b>
               <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
-                <li>Переключение <code>src/core/transport.ts</code> на REST API (<code>docs/openapi.yaml</code>) с <code>operationId</code> и ≥64-битными кодами <code>X5D-*</code>.</li>
+                <li>Переключение <code>src/core/transport.ts</code> на REST API (<code>docs/openapi-core.yaml</code>) с <abbr title="Идемпотентный ключ operationId">защитой от повторного списания</abbr> и ≥64-битными кодами <code>X5D-*</code>.</li>
                 <li>X5 ID OAuth и согласие 152-ФЗ; одноразовый QR списания на кассе 54-ФЗ со стоп-листом (алкоголь/табак).</li>
                 <li>*Сроки зависят от очередей платформ X5 ID, кассового ПО и ИБ (подробнее — <code>docs/ROLLOUT_180_DAYS.md</code>).</li>
               </ul>
@@ -1719,7 +1335,7 @@
                 <div class="fund-arch-num">3</div>
                 <div>
                   <b>ОФД (фискальные данные чека)</b>
-                  <p>После пробития чека фискальный документ (ФД/ФП, сумма, сеть, без лишних ПДн) поступает через webhook ОФД для идемпотентного расчёта по <code>operationId</code>.</p>
+                  <p>После пробития чека фискальный документ (ФД/ФП, сумма, сеть, без лишних ПДн) поступает через webhook ОФД с <abbr title="Идемпотентный ключ operationId">защитой от повторного списания</abbr>.</p>
                 </div>
               </div>
               <div class="fund-arch-step">
@@ -1733,21 +1349,405 @@
           </div>
         </section>
 
-        <!-- 8. Служебное для внедрения: демо-виджет карты, iframe и JSON-конфиг -->
-        <section class="card-panel" id="fund-card-link-section">
-          <div class="fund-section-head">
-            <h2>8. Демо-виджет привязки карты и авточека</h2>
-            <span class="x5-sub">Конфиг: <code>src/data/partners.ts</code></span>
-          </div>
-          <div id="fund-card-link-mount"></div>
+        <!-- 5. О продукте, польза для фонда, механики и честные границы прототипа -->
+        <section class="card-panel" id="fund-about">
+          <h2>5. Что это за продукт</h2>
+          <p class="x5-sub" style="margin:0;font-size:13.5px;line-height:1.55;color:var(--x5-ink);">
+            Автономное статическое веб-приложение без бэкенда в поддержку акции «Праздник на стол» БФ «Выручаем» и торговых сетей X5.
+            Ядро решает две практические задачи: помогает <b>семье</b> собрать сбалансированную корзину на сертификат 5 000 ₽ с печатью и офлайн-чеклистом в магазине, а <b>фонду</b> — наглядно рассчитать региональную доплату до равного стола по всем 85 субъектам РФ и сверить расчёт с реальными чеками.
+            Все расчёты работают локально в браузере без передачи персональных данных.
+          </p>
         </section>
 
-        <section class="card-panel">
+        <section class="card-panel" id="fund-value">
+          <h2>Польза для фонда «Выручаем»</h2>
+          <ul class="fund-list">
+            <li><b>Помощь благополучателям уложиться в сертификат:</b> конструктор заранее пересчитывает корзину под региональные цены, диету и аллергии, исключает ненужные товары и раскладывает список по отделам магазина.</li>
+            <li><b>Наглядный запас питания:</b> семья и донор сразу видят, на сколько дней хватит набора по калорийности и белку для конкретного состава семьи (дети, пожилые, взрослые).</li>
+            <li><b>3 равноправных канала выдачи и несгораемый остаток:</b> смартфон (<b>X5 Клуб / «Апельсин»</b> с динамическим QR 8/24 ч), <b>кнопочный телефон</b> (обычная SMS с кодом для кассира и остатком без интернета, через защищённый контур ПДн X5 ID / НКО) и <b>бумажная памятка A4</b> с крупным шрифтом до 145%. Остаток сертификата <b>не сгорает</b> (пример: чек 4 990 ₽ → 10 ₽ переносятся на следующий визит или складываются с новым сертификатом).</li>
+            <li><b>Механики микропожертвований:</b> наглядное округление чека (шаг 1 / 10 / 50 / 100 ₽), распределение остатка сертификата между выбранными акциями фонда и «Полка добра».</li>
+            <li><b>Прозрачный обезличенный реестр:</b> формат <code>X5D-*</code> без ФИО, телефонов и карт с выгрузкой JSON и CSV, готовый к запуску в 4-недельный пилот без изменений бэкенда X5.</li>
+          </ul>
+        </section>
+
+        <section class="card-panel" id="fund-mechanics">
+          <h2>Как это работает</h2>
+          <div class="contrast-grid">
+            <div class="card-panel" style="padding:12px;">
+              <b>Сети на старте</b>
+              <p class="x5-sub" style="margin:6px 0 0;line-height:1.45;">
+                В контуре прототипа участвуют только три сети X5: <b>Пятёрочка</b>, <b>Перекрёсток</b> и <b>Чижик</b>. Конфиг <code>src/data/partners.ts</code> расширяем по типу и массиву, без выдуманных внешних брендов.
+              </p>
+            </div>
+            <div class="card-panel" style="padding:12px;">
+              <b>Сертификат и скидка −5%</b>
+              <p class="x5-sub" style="margin:6px 0 0;line-height:1.45;">
+                В <code>src/core/pricing.ts</code> базовая цена SKU умножается на региональный индекс и коэффициент населённого пункта; тумблер скидки −5% (настраиваемая демо-опция расчёта, не является публичной офертой) пересчитывает итог корзины. Если номинал превышает 1 корзину, рассчитывается несколько полных наборов и точный остаток.
+              </p>
+            </div>
+            <div class="card-panel" style="padding:12px;">
+              <b>Округление, баллы и демо-авточек</b>
+              <p class="x5-sub" style="margin:6px 0 0;line-height:1.45;">
+                Округление чека (<code>src/core/rounding.ts</code>) и конвертация баллов (100 ★ → 25 ₽ на «Полку добра») фиксируются в локальном реестре. В демо-привязке карты используются синтетические пресеты (тестовые телефоны с маской <code>+7 *** ***-**-12</code> и <code>+7 *** ***-**-48</code>, ручной ввод отключён), хранится только SHA-256 хеш с солью; условный 1% в демо зачисляется в счётчик «В фонд».
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="card-panel" id="fund-matrix-section">
+          <h2>Что симулировано, а что реально</h2>
+          <p class="x5-sub" style="margin:0 0 12px;line-height:1.45;">
+            Таблица отражает фактическое состояние кода. Публичного API у X5 нет, реальных списаний, эквайринга и передачи данных во внешние системы нет.
+          </p>
+          <div style="overflow-x:auto;">
+            <table class="fund-matrix-table">
+              <thead>
+                <tr>
+                  <th>Контур</th>
+                  <th>Статус</th>
+                  <th>Как устроено сейчас в коде</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>Региональные цены (85 субъектов, 25 товаров)</b></td>
+                  <td><span class="fund-badge-real">Официальные данные</span></td>
+                  <td>Прямые потребительские цены Росстата (<code>sred_potreb_cen_10-2026.xlsx</code>, октябрь 2026, 85 субъектов РФ: 23 прямые позиции + 2 индексные: мандарины→апельсины, зефир б/с→зефир/пастила) в <code>src/data/regions.json</code> с оценкой присутствия сетей X5 по открытым данным и скриптом <code>scripts/update_rosstat_prices.py</code>. Свой прайс магазина CSV изолирован от межрегиональной статистики.</td>
+                </tr>
+                <tr>
+                  <td><b>Скидка −5%, остаток и расчёт КБЖУ / дней</b></td>
+                  <td><span class="fund-badge-real">Реальный расчёт</span></td>
+                  <td>Детерминированные функции <code>src/core/pricing.ts</code> и <code>src/core/nutrition.ts</code> (МР 2.3.1.0253-21 и справочник Скурихина/Тутельяна), покрыты автотестами Vitest.</td>
+                </tr>
+                <tr>
+                  <td><b>Памятка A4, Смартфон / «Апельсин», Кнопочный тел. (SMS) и остаток</b></td>
+                  <td><span class="fund-badge-real">3 канала · без ПДн</span></td>
+                  <td>QR-список (<code>#checklist</code>) открывает только офлайн-чек-лист. В переключателе выдачи показаны все 3 маршрута: (1) смартфон <b>X5 Клуб / «Апельсин»</b> (динамический одноразовый QR с TTL 8 ч / 24 ч и HTTP <code>410 Gone</code> при повторе), (2) <b>кнопочный телефон (SMS-демо)</b> строго без ввода реального телефона (синтетическая маска <code>+7 555 ***-**-55</code>, код кассиру <code>5555-5555</code> и симулятор несгораемого остатка <code>4 990 ₽ → 10 ₽ → 5 010 ₽</code>), (3) печатная <b>памятка A4 (A+)</b>. В продакшне боевые SMS и QR подписывает/отправляет только контур X5 ID / НКО по 152-ФЗ (<code>docs/openapi-core.yaml</code>).</td>
+                </tr>
+                <tr>
+                  <td><b>Привязка карты и 152-ФЗ (антифишинг)</b></td>
+                  <td><span class="fund-badge-sim">Синтетический демо-стенд</span></td>
+                  <td>Ввод реальных телефонов и номеров карт намеренно отключён на статическом домене; демо использует синтетические тест-карты и случайную соль устройства в <code>src/core/cardLink.ts</code>. В продакшене привязка выполняется строго через официальный <b>X5 ID OAuth</b> и серверную HMAC-токенизацию с согласием по 152-ФЗ.</td>
+                </tr>
+                <tr>
+                  <td><b>Пульт организатора, телеметрия и методика пилота</b></td>
+                  <td><span class="fund-badge-real">Живая сессия + импорт JSON</span></td>
+                  <td>В разделе 7 открыт «Пульт фонда» на реальных счётчиках браузера (<code>GET /x5/admin/analytics</code> + <code>BroadcastChannel</code>), а импорт JSON локально объединяет и дедуплицирует обезличенные отчёты координаторов. Вкладка «Отчёт и аналитика» открывает сводку для правления (накопительный рост, столбцы, 1 млн ₽ по регионам Росстата) и сворачиваемый блок методики X5 Tech (<code>Boxplot IQR</code>, <code>SPC I-MR</code>, <code>Wilson CI</code>, <code>CUPED / MDE</code>).</td>
+                </tr>
+                <tr>
+                  <td><b>Обезличенный реестр и экспорт JSON / CSV</b></td>
+                  <td><span class="fund-badge-real">Локальный реестр</span></td>
+                  <td>Хранится в <code>localStorage</code> с 67.2-битными кодами <code>X5D-XXXXXXXX-XXXXX</code> (SHA-256, 0 коллизий на 50k тестах) без ПДн, выгружается в JSON и CSV; в продакшне (Этап 2) сервер дополнительно подписывает код через HMAC.</td>
+                </tr>
+                <tr>
+                  <td><b>Трек помощи семье (<code>X5F-*</code>)</b></td>
+                  <td><span class="fund-badge-real">Детерминированный маршрут</span></td>
+                  <td>Для каждой записи <code>X5D-*</code> <code>src/core/impactTrail.ts</code> детерминированно собирает обезличенный профиль получателя (k-анонимизация малых НП до уровня района/области), продуктовую раскладку по Росстату (окт. 2026) и проверяет запрет алкоголя/табака. Статус жизненного цикла («В пуле» → «Выдан семье» → «Погашен ✓») в прототипе симулируется локально, в продакшне обновляется webhook-событиями касс (<code>docs/openapi-core.yaml</code>).</td>
+                </tr>
+                <tr>
+                  <td><b>Автоподтягивание чеков и 1% в демо-виджете</b></td>
+                  <td><span class="fund-badge-sim">Симуляция</span></td>
+                  <td>Публичного API у X5 нет; демо-чек генерируется локально, 1% — условный параметр демо-режима (реальные условия определяются соглашением с сетью).</td>
+                </tr>
+                <tr>
+                  <td><b>Округление на КСО, эквайринг, логистика и лиги</b></td>
+                  <td><span class="fund-badge-sim">Симуляция</span></td>
+                  <td>Формула округления реальная, но реальных списаний нет (для реального пожертвования — прямая ссылка на <code>праздникнастол.рф</code>); лиги городов, баланс баллов и 3D-выезды работают на демо-состоянии.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card-panel" id="fund-quick-check">
+          <h2>Быстрая проверка основных сценариев</h2>
+          <ol class="fund-list">
+            <li><b><a href="#fund-rosstat">Карта 85 регионов и калькулятор доплаты (раздел 1)</a>:</b> кликните по Якутии, Приморью или Мордовии на офлайн-картограмме, чтобы пересчитать доплату до равного стола на <code>N</code> семей и бюджет 1 млн ₽.</li>
+            <li><b>Конструктор корзины семьи + печать/QR (<a href="./index.html">index.html</a>):</b> сравните стол на 5 000 ₽ в Мордовии и Якутии, проверьте замены «Нет на полке», крупный шрифт (<code>A+</code>), офлайн чек-лист (<code>#checklist</code>) и печать A4/A5.</li>
+            <li><b>Сверка чеков, стенд интеграции и встраивание (<a href="./holiday.html?embed=1">holiday.html?embed=1</a>):</b> проверьте загрузку CSV реальных чеков (раздел 2), 5-шаговый тестовый стенд касс/ОФД (раздел 3) и встраиваемый блок на сайт фонда (раздел 8).</li>
+          </ol>
+        </section>
+
+        <!-- 6. Источники норм -->
+        <section class="card-panel" id="fund-sources">
+          <h2>6. Источники норм и справочников</h2>
+          <div class="fund-sources-grid">
+            <div class="fund-source-item">
+              <a href="https://docs.cntd.ru/document/727392660" target="_blank" rel="noopener noreferrer">МР 2.3.1.0253-21 (Роспотребнадзор, 22.07.2021)</a>
+              <div>Нормы физиологических потребностей в энергии и пищевых веществах. Использованы <b>Таблицы 9, 14, 21</b> (взрослые 30–44 КФА 1,4; 65–74 КФА 1,7; дети 7–10 лет), <b>Приложение № 3</b> (Б/У 4 ккал/г, Ж 9 ккал/г) и раздел 4.2 (витамины и минералы).</div>
+            </div>
+            <div class="fund-source-item">
+              <b>И.М. Скурихин, В.А. Тутельян (2008)</b>
+              <div>«Таблицы химического состава и калорийности российских продуктов питания». База КБЖУ на 100 г съедобной части для 25 продуктов в <code>src/core/nutrition.ts</code> и <code>src/data/regions.json</code>. Позиции без отдельной строки в таблицах 2008 г. помечены флагом <code>estimated: true</code>.</div>
+            </div>
+            <div class="fund-source-item">
+              <a href="https://docs.cntd.ru/document/902320347" target="_blank" rel="noopener noreferrer">ТР ТС 022/2011</a> ·
+              <a href="https://docs.cntd.ru/document/499050562" target="_blank" rel="noopener noreferrer">ТР ТС 033/2013</a> ·
+              <a href="https://docs.cntd.ru/document/499050560" target="_blank" rel="noopener noreferrer">ТР ТС 034/2013</a>
+              <div>Технические регламенты по маркировке (порядок состава по убыванию массы, ст. 4 ч. 4.4 п. 1), молочной продукции и ЗМЖ (разд. II п. 5, разд. XII пп. 69, 81, 82, 86), мясным и мясосодержащим продуктам (&gt;60% / 5–60%, разд. II, XI).</div>
+            </div>
+            <div class="fund-source-item">
+              <a href="https://docs.cntd.ru/document/1200114227" target="_blank" rel="noopener noreferrer">ГОСТ 32951-2014</a> ·
+              <a href="https://docs.cntd.ru/document/1200135848" target="_blank" rel="noopener noreferrer">ГОСТ 33673-2015</a>
+              <div>Межгосударственные стандарты категорий мышечной ткани для мясных полуфабрикатов (А–Д, пп. 3.2–3.6) и варёных колбасных изделий (А–Г, пп. 3.8–3.11) — база справочника чтения этикеток (см. <code>docs/learn-sources.md</code>).</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. Живой пульт мониторинга (перенесён ниже основных инструментов фонда) -->
+        <section class="card-panel" id="fund-admin-monitor">
           <div class="fund-section-head">
-            <h2>Код вставки (iframe) на праздникнастол.рф</h2>
+            <div>
+              <span class="fund-kicker">Живая сессия браузера и моделирование · <abbr title="0-PII, 152-ФЗ">без персональных данных</abbr></span>
+              <h2 style="margin:0;">7. Пульт мониторинга БФ «Выручаем» × X5 Tech</h2>
+            </div>
+            <div class="admin-toolbar" style="margin-bottom:0;">
+              <button type="button" class="btn-secondary" id="btn-admin-export-csv" style="padding:5px 10px;font-size:12px;">Отчёт CSV</button>
+              <button type="button" class="btn-secondary" id="btn-admin-export-json" style="padding:5px 10px;font-size:12px;">Отчёт JSON</button>
+            </div>
+          </div>
+
+          <div class="admin-controls-stack">
+            <div class="seg-switch x5-pill-group admin-view-tabs" role="tablist" aria-label="Режим отображения пульта">
+              <button type="button" class="seg-btn active" data-admin-view="fund" role="tab" aria-selected="true">Пульт фонда</button>
+              <button type="button" class="seg-btn" data-admin-view="analyst" role="tab" aria-selected="false">Отчёт и аналитика</button>
+            </div>
+
+            <div class="seg-switch x5-pill-group admin-mode-bar" role="tablist" aria-label="Источник данных мониторинга">
+              <button type="button" class="seg-btn admin-mode-btn active" data-admin-mode="live" role="tab" aria-selected="true">Живая сессия</button>
+              <button type="button" class="seg-btn admin-mode-btn" data-admin-mode="pilot_sim" role="tab" aria-selected="false">Модель пилота (симуляция)</button>
+              <button type="button" class="seg-btn admin-mode-btn" data-admin-mode="imported" role="tab" aria-selected="false">Импорт JSON</button>
+            </div>
+          </div>
+
+          <div class="admin-period-bar" role="region" aria-label="Временной диапазон и гранулярность">
+            <div class="admin-period-presets" id="admin-period-presets" role="group" aria-label="Быстрый выбор периода">
+              <button type="button" class="admin-period-btn" data-admin-preset="1h" aria-pressed="false">1 ч</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="24h" aria-pressed="false">24 ч</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="3d" aria-pressed="false">3 д</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="7d" aria-pressed="false">7 д</button>
+              <button type="button" class="admin-period-btn active" data-admin-preset="1m" aria-pressed="true">1 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="3m" aria-pressed="false">3 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="6m" aria-pressed="false">6 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="9m" aria-pressed="false">9 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="1y" aria-pressed="false">1 год</button>
+            </div>
+            <div class="admin-date-range">
+              <label><span>с</span><input type="date" id="admin-date-from" aria-label="Дата начала периода (МСК)" /></label>
+              <label><span>по</span><input type="date" id="admin-date-to" aria-label="Дата окончания периода (МСК)" /></label>
+            </div>
+          </div>
+
+          <div id="admin-source-banner" class="admin-banner">Загрузка телеметрии…</div>
+
+          <div id="admin-import-panel" class="admin-import-panel" style="display:none;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <b style="font-size:13px;">Сводная агрегация отчётов координаторов без сервера (дедупликация по <code>X5D-*</code>)</b>
+                <div class="x5-sub" id="admin-import-status">Загрузите один или несколько JSON-отчётов из браузера — данные объединяются локально без сервера.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button type="button" class="btn-primary" id="btn-admin-load-demo-pack" style="padding:5px 11px;font-size:12px;">Демо-пакет 3 регионов (1 клик)</button>
+                <label class="btn-secondary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить JSON
+                  <input type="file" id="admin-json-files" accept=".json,application/json" multiple style="display:none;" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-toolbar" id="admin-live-actions">
+            <span class="x5-sub" style="font-weight:700;">Проверить живую связность «Покупатель → Пульт фонда»:</span>
+            <button type="button" class="btn-primary" id="btn-admin-sim-rounding" style="padding:5px 10px;font-size:12px;">+1 округление чека (Пятёрочка)</button>
+            <button type="button" class="btn-secondary" id="btn-admin-refresh" style="padding:5px 10px;font-size:12px;">Обновить срез</button>
+          </div>
+
+          <!-- Вкладка 1: Оперативный пульт фонда (понятный язык без DS/ML-жаргона) -->
+          <div id="admin-view-fund">
+            <div class="admin-kpi-grid" id="admin-kpi-grid"></div>
+
+            <details id="admin-tamagotchi-details" class="admin-details-panel" data-stage2-only="1">
+              <summary class="admin-details-summary">
+                <span id="admin-tamagotchi-summary-title">Вовлечение (Этап 2, опционально): 3D-стол, мини-игры и Школа питания</span>
+                <span class="x5-sub" id="admin-tamagotchi-summary-metrics">Раскрыть детальную сводку ▾</span>
+              </summary>
+              <div class="admin-details-body" id="admin-tamagotchi-details-mount"></div>
+            </details>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3 id="admin-fund-primary-title">Маршрут текущей сессии</h3>
+                <div class="x5-sub" id="admin-fund-primary-sub" style="margin-bottom:8px;"></div>
+                <div id="admin-fund-primary-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Структура взносов: число операций vs вклад (₽)</h3>
+                <div class="x5-sub" style="margin-bottom:8px;">4 понятных ступени: как массовые округления и крупные сертификаты дополняют друг друга.</div>
+                <div id="admin-tiers-mount"></div>
+              </div>
+            </div>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3>Разрез по сетям X5, каналам и городам</h3>
+                <div class="x5-sub" style="margin-bottom:8px;">Клик по любой полосе фильтрует реестр операций ниже.</div>
+                <div id="admin-funnel-mount" style="margin-bottom:10px;"></div>
+                <div id="admin-breakdown-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Защита от повторов QR и 152-ФЗ</h3>
+                <div class="x5-sub" style="margin-bottom:8px;">Одноразовое гашение (TTL + HTTP 410 Gone), квоты операций и проверка отсутствия ПДн.</div>
+                <div id="admin-antifraud-mount"></div>
+              </div>
+            </div>
+
+            <div class="admin-viz-box" style="margin-bottom:0;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <h3 style="margin:0;">Обезличенный реестр операций (<abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>)</h3>
+                <button type="button" id="admin-active-filter-chip" class="admin-filter-chip" hidden></button>
+              </div>
+              <div class="admin-filter-row">
+                <select id="admin-filter-chain" aria-label="Фильтр по сети X5">
+                  <option value="all">Все сети X5</option>
+                  <option value="5ka">Пятёрочка</option>
+                  <option value="perekrestok">Перекрёсток</option>
+                  <option value="chizhik">Чижик</option>
+                </select>
+                <select id="admin-filter-channel" aria-label="Фильтр по каналу">
+                  <option value="all">Все каналы</option>
+                  <option value="rounding">Округление чеков</option>
+                  <option value="shelf">Полка добра</option>
+                  <option value="brand">Челленджи СТМ</option>
+                  <option value="direct">Прямой взнос / сертификат</option>
+                  <option value="auto_receipt">Авточек (демо)</option>
+                </select>
+                <select id="admin-filter-impact-status" aria-label="Фильтр по статусу помощи">
+                  <option value="all">Все статусы помощи</option>
+                  <option value="pooled">В пуле сбора</option>
+                  <option value="issued">Сертификат выдан семье</option>
+                  <option value="redeemed">Погашен на кассе ✓</option>
+                </select>
+                <input type="search" id="admin-filter-query" placeholder="Код X5D-* или город" aria-label="Поиск по коду X5D или городу" />
+                <label style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px;color:var(--x5-secondary);cursor:pointer;">
+                  <input type="checkbox" id="admin-filter-show-demo" />
+                  Демо-сиды
+                </label>
+              </div>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Код операции</th>
+                      <th>Дата</th>
+                      <th>Сеть</th>
+                      <th>Источник</th>
+                      <th>Город</th>
+                      <th>Сумма</th>
+                      <th>Получатель (без ПДн)</th>
+                      <th>Статус / Трек</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-ledger-tbody"></tbody>
+                </table>
+              </div>
+              <div id="admin-trace-panel" class="impact-trace-panel" hidden></div>
+            </div>
+          </div>
+
+          <!-- Вкладка 2: Понятный отчёт для руководства и совета директоров + сворачиваемая методика X5 Tech -->
+          <div id="admin-view-analyst" hidden>
+            <div class="admin-kpi-grid" id="admin-exec-kpi-grid" style="margin-bottom:12px;"></div>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3>Рост помощи нарастающим итогом</h3>
+                <div class="x5-sub" id="admin-exec-cum-sub" style="margin-bottom:6px;">Линейный график накопленной суммы и закрытых семей за выбранный период.</div>
+                <div id="admin-exec-cumulative-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Сборы по периодам</h3>
+                <div class="x5-sub" id="admin-exec-bars-sub" style="margin-bottom:6px;">Столбчатая диаграмма динамики поступлений и средней линии периода.</div>
+                <div id="admin-exec-bars-mount"></div>
+              </div>
+            </div>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3>Сколько семей закроет 1 млн ₽ по регионам РФ</h3>
+                <div class="x5-sub" style="margin-bottom:6px;">Реальные цены Росстата (октябрь 2026, 85 субъектов, без демо-скидок): сравнение регионов с сетями X5 и без них.</div>
+                <div id="admin-exec-rosstat-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Эффект вовлечения: Этап 2 (удержание) vs базовый сценарий</h3>
+                <div class="x5-sub" id="admin-exec-impact-sub" style="margin-bottom:6px;">Во сколько раз доноры чаще возвращаются и помогают повторно (гипотеза 4-недельного пилота).</div>
+                <div id="admin-exec-impact-mount"></div>
+              </div>
+            </div>
+
+            <details id="admin-tech-methodology" class="admin-details-panel" style="margin-top:4px;margin-bottom:0;">
+              <summary class="admin-details-summary">
+                <span>Для аналитиков X5 Tech: детальная методика и статтесты</span>
+                <span class="x5-sub">Boxplot 85 регионов · SPC Шухарта I-MR · Wilson 95% CI · Forest Plot · CUPED ▾</span>
+              </summary>
+              <div class="admin-details-body" style="padding-top:12px;">
+                <div class="admin-viz-grid">
+                  <div class="admin-viz-box">
+                    <h3>Стоимость стола в 85 регионах Росстата: сети X5 (72) vs без X5 (13)</h3>
+                    <div class="x5-sub" style="margin-bottom:6px;">Реальные данные Росстата (окт. 2026, без демо-скидок): на 1 млн ₽ фонда в 72 регионах присутствия X5 закрывается больше семей из-за более низких региональных цен, чем в 13 отдалённых субъектах без X5.</div>
+                    <div id="admin-rosstat-comp-mount"></div>
+                  </div>
+                  <div class="admin-viz-box">
+                    <h3>Контрольная карта Шухарта (SPC · I-MR μ ± 2σ / 3σ)</h3>
+                    <div class="x5-sub" style="margin-bottom:6px;">Оценка разброса по скользящим размахам I-MR (d₂ = 1.128) и скользящее среднее MA под шаг периода (|z| ≥ 3σ — аномалия, |z| ≥ 2σ — сигнал; неполные краевые интервалы не считаются аномалией).</div>
+                    <div id="admin-spc-mount"></div>
+                  </div>
+                </div>
+
+                <div id="admin-cohort-box" class="admin-viz-box" style="margin-bottom:0;">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                    <h3 style="margin:0;">A/B-эксперимент (Этап 2 удержание vs контроль): Wilson 95% CI, z-тест и калькулятор CUPED / MDE</h3>
+                    <span class="admin-pill-tag warn" id="admin-ab-badge">Гипотеза пилота + калькулятор мощности</span>
+                  </div>
+                  <div id="admin-cohort-mount"></div>
+                  <div class="admin-cuped-grid" id="admin-cuped-calc">
+                    <label>
+                      Ожидаемый MDE (отн.): <span id="cuped-mde-val">20%</span>
+                      <input type="range" id="cuped-mde-slider" min="5" max="50" step="1" value="20" />
+                    </label>
+                    <label>
+                      Ковариата CUPED ρ: <span id="cuped-rho-val">0.60</span>
+                      <input type="range" id="cuped-rho-slider" min="0" max="0.85" step="0.05" value="0.60" />
+                    </label>
+                    <label>
+                      Мощность (1 − β):
+                      <select id="cuped-power-select" style="padding:4px 8px;border-radius:8px;border:1px solid var(--x5-rule);">
+                        <option value="0.8" selected>80% (α = 0.05)</option>
+                        <option value="0.9">90% (α = 0.05)</option>
+                      </select>
+                    </label>
+                    <div class="admin-cuped-result" id="admin-cuped-result"></div>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 8. Подключение на сайт фонда (iframe), демо-виджет карты и JSON-конфиг -->
+        <section class="card-panel" id="fund-iframe-section">
+          <div class="fund-section-head">
+            <h2>8. Код вставки (iframe) на праздникнастол.рф</h2>
             <button type="button" class="btn-secondary" id="btn-copy-iframe">Скопировать iframe</button>
           </div>
           <pre class="code-pre" id="fund-iframe-code"></pre>
+        </section>
+
+        <section class="card-panel" id="fund-card-link-section">
+          <div class="fund-section-head">
+            <h2>Демо-виджет привязки карты и авточека</h2>
+            <span class="x5-sub">Конфиг: <code>src/data/partners.ts</code></span>
+          </div>
+          <div id="fund-card-link-mount"></div>
         </section>
 
         <section class="card-panel">

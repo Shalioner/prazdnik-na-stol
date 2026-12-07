@@ -1797,10 +1797,10 @@ function renderHubState() {
   const shownCount = visibleSlice.length;
   const shownNoteEl = byId("ledger-shown-note");
   if (shownNoteEl) {
-    shownNoteEl.textContent =
+    shownNoteEl.innerHTML =
       filtered.length > shownCount
-        ? `0-PII (152-ФЗ) · показаны последние ${shownCount} из ${filtered.length} записей`
-        : `0-PII (152-ФЗ) · показаны ${shownCount} записей`;
+        ? `<abbr title="0-PII, 152-ФЗ">Без персональных данных</abbr> · показаны последние ${shownCount} из ${filtered.length} записей`
+        : `<abbr title="0-PII, 152-ФЗ">Без персональных данных</abbr> · показаны ${shownCount} записей`;
   }
 
   let activeEntry = selectedDonorImpactHash

@@ -1063,6 +1063,11 @@
       #c-how-to-verify > summary::-webkit-details-marker {
         display: none;
       }
+      abbr[title] {
+        text-decoration: underline dotted var(--x5-secondary);
+        text-underline-offset: 2px;
+        cursor: help;
+      }
     </style>
   </head>
   <body>
@@ -1317,7 +1322,7 @@
                       <button type="button" class="c-chip-btn" id="btn-sms-print-paper" style="padding:4px 8px;font-size:11px;">Бумажная памятка A4 (A+)</button>
                     </div>
                     <div class="x5-sub" style="font-size:10.5px;line-height:1.35;">
-                      Без смартфона и без ввода телефона (0-PII, 152-ФЗ). В продакшне SMS шлёт шлюз X5 ID / НКО по согласию семьи; остаток <b>10 ₽ не сгорает</b>.
+                      Без смартфона и без ввода телефона (<abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>). В продакшне SMS шлёт шлюз X5 ID / НКО по согласию семьи; остаток <b>10 ₽ не сгорает</b>.
                     </div>
                   </div>
                 </div>
@@ -1410,7 +1415,7 @@
               </div>
               <div id="c-pilot-honest-notice" style="padding:8px 10px;border-radius:10px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-weight:700;"></div>
               <div>
-                <b>Анкета полевого пилота для координаторов БФ «Выручаем» и семей (5 вопросов, 0-PII):</b>
+                <b>Анкета полевого пилота для координаторов БФ «Выручаем» и семей (5 вопросов, <abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>):</b>
                 <ol id="c-pilot-survey-list" style="margin:6px 0 8px 18px;padding:0;display:flex;flex-direction:column;gap:4px;"></ol>
                 <button type="button" class="btn-secondary" id="btn-copy-pilot-survey" style="padding:6px 12px;font-size:12px;">Скопировать анкету пилота (5 вопросов)</button>
               </div>
@@ -1496,8 +1501,8 @@
 
           <div class="card-panel">
             <div class="ach-section-head" style="margin-bottom:6px;">
-              <h2>Открытый демо-реестр и 0-PII «Трек помощи»</h2>
-              <span class="x5-sub" id="ledger-shown-note">0-PII (152-ФЗ) · показаны последние 14 записей</span>
+              <h2>Открытый демо-реестр и «Трек помощи»</h2>
+              <span class="x5-sub" id="ledger-shown-note"><abbr title="0-PII, 152-ФЗ">Без персональных данных</abbr> · показаны последние 14 записей</span>
             </div>
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
               <div class="x5-sub" id="ledger-impact-summary">Выберите строку ниже, чтобы увидеть обезличенный путь помощи семье.</div>

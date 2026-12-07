@@ -347,7 +347,7 @@ function refreshCustomCsvStatus() {
   const resetBtn = document.getElementById("btn-reset-custom-csv") as HTMLButtonElement | null;
   if (active) {
     if (statusEl) {
-      statusEl.textContent = `Активен локальный прайс «${active.fileName}» (${active.matchedCount} товаров, ${active.uploadedAt}) для конструктора корзины. Расчёт 85 субъектов Росстата (разделы 0 и 5b) изолирован и не искажается.`;
+      statusEl.textContent = `Активен локальный прайс «${active.fileName}» (${active.matchedCount} товаров, ${active.uploadedAt}) для конструктора корзины. Расчёт 85 субъектов Росстата (разделы 1 и 7) изолирован и не искажается.`;
     }
     if (resetBtn) resetBtn.style.display = "inline-flex";
   } else {
@@ -538,7 +538,7 @@ function mergeLearnIntoLiveSnapshot(snap: AdminAnalyticsSnapshot): AdminAnalytic
     next.funnel = [
       {
         id: "session_active",
-        label: "1. Сессия открыта (0-PII)",
+        label: "1. Сессия открыта (без ПДн)",
         count: 1,
         pctOfTop: 100,
         sublabel: "Активный браузер в локальном контуре",
@@ -1238,7 +1238,7 @@ async function renderAdminMonitor() {
     syncPeriodControls(resolveAdminDateRange(activeRange, Date.now(), "now"));
     if (bannerEl) {
       bannerEl.className = "admin-banner";
-      bannerEl.innerHTML = `<b>Режим сводного импорта (0-backend):</b> загрузите 1 или несколько 0-PII JSON-отчётов координаторов выше или нажмите «Демо-пакет 3 регионов (1 клик)».`;
+      bannerEl.innerHTML = `<b>Режим сводного импорта (без сервера):</b> загрузите 1 или несколько обезличенных JSON-отчётов координаторов выше или нажмите «Демо-пакет 3 регионов (1 клик)».`;
     }
     if (kpiEl) kpiEl.innerHTML = "";
     const tamSummaryEl = document.getElementById("admin-tamagotchi-summary-metrics");
@@ -1318,7 +1318,7 @@ async function renderAdminMonitor() {
         <div class="admin-kpi-label">Доноры и операции</div>
         <div class="admin-kpi-val">${snap.donorsCount.toLocaleString("ru-RU")} / ${snap.userOperationsCount.toLocaleString("ru-RU")}</div>
         <div class="admin-kpi-sub">
-          Уникальных доноров (0-PII) / операций<br/>
+          Уникальных доноров (<abbr title="0-PII, 152-ФЗ">без ПДн</abbr>) / операций<br/>
           Сессий: <b>${snap.participantsCount.toLocaleString("ru-RU")}</b> · Ср. на донора: <b>${snap.donorsCount > 0 ? (snap.userOperationsCount / snap.donorsCount).toFixed(1) : "0"} опер.</b>
         </div>
       </div>
@@ -1327,7 +1327,7 @@ async function renderAdminMonitor() {
         <div class="admin-kpi-val">${snap.antifraud.qrRedeemed.toLocaleString("ru-RU")} / ${snap.antifraud.qrIssued.toLocaleString("ru-RU")} QR</div>
         <div class="admin-kpi-sub">
           Блок 410 Gone: <b>${snap.antifraud.qrBlocked410}</b> · Отозвано: <b>${snap.antifraud.qrRevoked}</b><br/>
-          Уникальных оп.: <b>${snap.antifraud.idempotentOpsProcessed.toLocaleString("ru-RU")}</b> · ПДн: <b>${snap.antifraud.piiViolationsCount}</b> (0-PII)
+          Уникальных оп.: <b>${snap.antifraud.idempotentOpsProcessed.toLocaleString("ru-RU")}</b> · ПДн: <b>${snap.antifraud.piiViolationsCount}</b> (<abbr title="0-PII, 152-ФЗ">без ПДн</abbr>)
         </div>
       </div>
     `;
@@ -1636,7 +1636,7 @@ document.getElementById("btn-admin-export-csv")?.addEventListener("click", () =>
   const csv = buildOrganizerReportCsv(currentAdminSnapshot);
   downloadTextFile(csv, `x5-organizer-report-${currentAdminSnapshot.mode}.csv`, "text/csv;charset=utf-8;");
   playSfx("click");
-  showToast("Управленческий отчёт организатора (0-PII CSV) скачан");
+  showToast("Управленческий отчёт организатора (обезличенный CSV) скачан");
 });
 
 document.getElementById("btn-admin-export-json")?.addEventListener("click", () => {
@@ -1647,7 +1647,7 @@ document.getElementById("btn-admin-export-json")?.addEventListener("click", () =
   const json = buildOrganizerReportJson(currentAdminSnapshot);
   downloadTextFile(json, `x5-organizer-report-${currentAdminSnapshot.mode}.json`, "application/json;charset=utf-8;");
   playSfx("click");
-  showToast("Управленческий отчёт организатора (0-PII JSON) скачан");
+  showToast("Управленческий отчёт организатора (обезличенный JSON) скачан");
 });
 
 try {
@@ -1676,7 +1676,7 @@ document.getElementById("btn-fund-copy-pilot-survey")?.addEventListener("click",
   const text = formatPilotSurveyClipboardText();
   try {
     await navigator.clipboard.writeText(text);
-    showToast("Анкета пилота (5 вопросов, 0-PII) скопирована в буфер");
+    showToast("Анкета пилота (5 вопросов, без ПДн) скопирована в буфер");
   } catch {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -1692,7 +1692,7 @@ document.getElementById("btn-fund-copy-pilot-survey")?.addEventListener("click",
     }
     showToast(
       copied
-        ? "Анкета пилота (5 вопросов, 0-PII) скопирована"
+        ? "Анкета пилота (5 вопросов, без ПДн) скопирована"
         : "Не удалось скопировать автоматически — выделите вопросы выше вручную",
     );
   }
@@ -1716,10 +1716,10 @@ function renderReconcileReportHtml(rep: ReceiptReconcileReport): string {
     return `${demoBanner}${errBanner}<div class="x5-sub">В файле <b>${escapeHtml(rep.fileName)}</b> нет совпавших строк (всего строк данных: ${rep.totalDataLines}, пропущено: ${rep.unmatchedRows + rep.invalidRows}).</div>`;
   }
   const gateBadge = rep.hasDemoRows
-    ? `<span style="color:#784a0c;font-weight:900;">Демо-расчёт (ср. |Δ| ${rep.meanAbsPctError}%; Gate 0 проверяется только по реальным чекам)</span>`
+    ? `<span style="color:#784a0c;font-weight:900;">Демо-расчёт (ср. |Δ| ${rep.meanAbsPctError}%; <abbr title="Gate 0 — контрольный порог допуска пилота">порог пилота</abbr> проверяется только по реальным чекам)</span>`
     : rep.within10PctGate
-      ? `<span style="color:#15803d;font-weight:900;">Gate 0 пройден (ср. |Δ| ${rep.meanAbsPctError}% ≤ 10%)</span>`
-      : `<span style="color:#b45309;font-weight:900;">Выше порога Gate 0 (ср. |Δ| ${rep.meanAbsPctError}% &gt; 10%)</span>`;
+      ? `<span style="color:#15803d;font-weight:900;"><abbr title="Gate 0">Порог пилота пройден</abbr> (ср. |Δ| ${rep.meanAbsPctError}% ≤ 10%)</span>`
+      : `<span style="color:#b45309;font-weight:900;">Выше <abbr title="Gate 0">порога пилота</abbr> (ср. |Δ| ${rep.meanAbsPctError}% &gt; 10%)</span>`;
 
   const regRows = rep.byRegion
     .map(
@@ -1779,7 +1779,7 @@ document.getElementById("btn-dl-reconcile-template")?.addEventListener("click", 
   a.download = "pilot-receipts-template.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast("Пустой шаблон CSV (0 строк, 0-PII) скачан");
+  showToast("Пустой шаблон CSV (0 строк, без ПДн) скачан");
   playSfx("click");
 });
 
@@ -1826,7 +1826,7 @@ document.getElementById("btn-export-reconcile-csv")?.addEventListener("click", (
   a.download = "x5-receipt-reconcile-report-0pii.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast("Отчёт сверки (0-PII CSV) скачан");
+  showToast("Отчёт сверки (обезличенный CSV) скачан");
   playSfx("click");
 });
 
@@ -1856,7 +1856,7 @@ function renderOfdStandReport(report: OfdStandRunReport): string {
     </div>
     <div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>
     <div class="x5-sub" style="margin-top:8px;font-size:11.5px;">
-      Контракт: <code>${escapeHtml(report.contractFile)}</code> · QR: <code>${escapeHtml(report.qrJti)}</code> · Чек: <code>${escapeHtml(report.receiptHash)}</code> · Кейс: <code>${escapeHtml(report.caseCode)}</code> (<code>${escapeHtml(report.finalImpactStatus)}</code>) · 0-PII: <b>${report.piiFreeVerified ? "подтверждено" : "ошибка"}</b>
+      Контракт: <code>${escapeHtml(report.contractFile)}</code> · QR: <code>${escapeHtml(report.qrJti)}</code> · Чек: <code>${escapeHtml(report.receiptHash)}</code> · Кейс: <code>${escapeHtml(report.caseCode)}</code> (<code>${escapeHtml(report.finalImpactStatus)}</code>) · <abbr title="0-PII, 152-ФЗ">Без ПДн</abbr>: <b>${report.piiFreeVerified ? "подтверждено" : "ошибка"}</b>
     </div>
   `;
 }
@@ -1948,7 +1948,7 @@ mountCardLinkWidget({
       },
       {
         title: "3. Калькулятор доплаты фонду на N семей + сверка чеков",
-        body: "Сравнение «Без доплаты (5 000 ₽)» vs «С региональной доплатой до равного стола» на N семей и бюджет 1 млн ₽. Ниже в разделе 6б — CSV-сверка реальных чеков без выдуманных данных.",
+        body: "Сравнение «Без доплаты (5 000 ₽)» vs «С региональной доплатой до равного стола» на N семей и бюджет 1 млн ₽. Ниже в разделе 2 — CSV-сверка реальных чеков без выдуманных данных.",
         selector: "#fund-topup-calculator",
         stepNumber: 3,
         totalSteps: 5,
@@ -1959,7 +1959,7 @@ mountCardLinkWidget({
       },
       {
         title: "5. Проверка интеграции ОФД / X5 API (тестовый стенд)",
-        body: "Сквозной цикл по выделенному контракту ядра docs/openapi-core.yaml (11 маршрутов FundCore без игр): qr-token → qr-redeem (403/410) → 0-PII чек X5D-* → «Трек помощи». 3D/игры Этапа 2 — строго добровольны, без авто-увода.",
+        body: "Сквозной цикл по контракту ядра docs/openapi-core.yaml (11 маршрутов FundCore без игр): выпуск QR → погашение на кассе (403/410) → обезличенный чек X5D-* → «Трек помощи». Этап 2 (удержание) — строго добровольно, без авто-увода.",
         selector: "#fund-integration-stand",
         stepNumber: 5,
         totalSteps: 5,
