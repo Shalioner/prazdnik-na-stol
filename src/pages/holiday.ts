@@ -294,7 +294,7 @@ function buildChecklistShareUrl(): string {
   const baseShareOrigin =
     window.location.origin && !window.location.origin.startsWith("file")
       ? `${window.location.origin}${window.location.pathname}`
-      : "https://shalioner.github.io/x5/";
+      : "https://shalioner.github.io/prazdnik-na-stol/";
   const effectiveDiscount =
     x5CharityDiscount && (REGIONS_DATASET.regions.find((r) => r.id === regionId)?.chains.length ?? 0) > 0;
   const params = encodeChecklistUrlParams({

@@ -4,7 +4,7 @@
 
 ![Демо маршрута Праздник на стол](docs/demo.gif)
 
-- **Живое демо (GitHub Pages):** https://shalioner.github.io/x5/ (автодеплой через [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) из `main`).
+- **Живое демо (GitHub Pages):** https://shalioner.github.io/prazdnik-na-stol/ (автодеплой через [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) из `main`).
 - **Воспроизводимый аудит виджета «Гречка»:** [`x5-grechka-submission/`](x5-grechka-submission/receipt.txt) — снят открытым адаптером [`Shalioner/x5-grechka-t3`](https://github.com/Shalioner/x5-grechka-t3) (сопровождающий инструмент верификации токенов к этой заявке по п. 4.1б/4.6 Правил, не отдельная заявка).
 - **Права и передача при победе:** открытый исходный код под лицензией [MIT](LICENSE); сторонние зависимости и права на прототипные компоненты UI зафиксированы в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (при победе передача исключительных прав по отдельному договору согласно п. 8.3 Правил).
 - **Локальная проверка одной командой (аналог GitHub Pages `/x5/` для жюри):**
@@ -13,11 +13,11 @@
   ```
   Команда собирает `dist/`, поднимает `vite preview --base /x5/` и в реальном Chromium проверяет `HTTP 200`, `0` консольных/сетевых/внешних ошибок и адаптив `390px` на `/x5/`, `/x5/?tour=1`, `/x5/#checklist`, `/x5/fund.html` (включая картограмму 85 регионов и 5-шаговый тестовый стенд ОФД), `/x5/room.html` и `/x5/holiday.html?embed=1`.
 - **Быстрые ссылки для проверки (открываются прямо на GitHub Pages):**
-  - **Тур для жюри за 60 секунд (5 шагов: тезис 5 000 ₽ → карта 85 рег. → доплата → чек-лист семьи → тест интеграции ОФД; 3D строго добровольно):** https://shalioner.github.io/x5/?tour=1 ([локально `index.html?tour=1`](index.html?tour=1))
-  - **Контраст 5 000 ₽ Якутия vs Краснодар:** https://shalioner.github.io/x5/?r=sa&s=city&b=5000&h=family_kids ([`index.html?r=sa&s=city&b=5000&h=family_kids`](index.html?r=sa&s=city&b=5000&h=family_kids))
-  - **Офлайн QR-чек-лист в магазине + памятка на кассе:** https://shalioner.github.io/x5/?r=sa&b=5000#checklist ([`index.html?r=sa&b=5000#checklist`](index.html?r=sa&b=5000#checklist))
-  - **Кабинет БФ «Выручаем» (расчёт 1 млн ₽ по 85 регионам, локальная 0-PII телеметрия демо-сессии и симуляция пилота, план 180 дней, `?embed=1`):** https://shalioner.github.io/x5/fund.html ([`fund.html`](fund.html))
-  - **3D-стол вклада и дом Пятёрика (опциональный слой удержания):** https://shalioner.github.io/x5/room.html ([`room.html`](room.html))
+  - **Тур для жюри за 60 секунд (5 шагов: тезис 5 000 ₽ → карта 85 рег. → доплата → чек-лист семьи → тест интеграции ОФД; 3D строго добровольно):** https://shalioner.github.io/prazdnik-na-stol/?tour=1 ([локально `index.html?tour=1`](index.html?tour=1))
+  - **Контраст 5 000 ₽ Якутия vs Краснодар:** https://shalioner.github.io/prazdnik-na-stol/?r=sa&s=city&b=5000&h=family_kids ([`index.html?r=sa&s=city&b=5000&h=family_kids`](index.html?r=sa&s=city&b=5000&h=family_kids))
+  - **Офлайн QR-чек-лист в магазине + памятка на кассе:** https://shalioner.github.io/prazdnik-na-stol/?r=sa&b=5000#checklist ([`index.html?r=sa&b=5000#checklist`](index.html?r=sa&b=5000#checklist))
+  - **Кабинет БФ «Выручаем» (расчёт 1 млн ₽ по 85 регионам, локальная 0-PII телеметрия демо-сессии и симуляция пилота, план 180 дней, `?embed=1`):** https://shalioner.github.io/prazdnik-na-stol/fund.html ([`fund.html`](fund.html))
+  - **3D-стол вклада и дом Пятёрика (опциональный слой удержания):** https://shalioner.github.io/prazdnik-na-stol/room.html ([`room.html`](room.html))
 - **Соответствие требованиям статики и 152-ФЗ:** работает полностью автономно в браузере (zero-backend на `LocalStorage`), без внешних сетевых запросов в рантайме и без сбора ПДн в реестре (`0-PII`, только обезличенные 67.2-битные SHA-256 коды `X5D-*`; демо-привязка карты в браузере использует локальную псевдонимизацию SHA-256 без отправки на сервер).
 
 ## Проверка за 60 секунд (основной маршрут FundCore)
@@ -36,6 +36,14 @@
   - [`games.html`](games.html): 5 мини-игр + Лиги городов (пропорциональное распределение долей гранта + демонстрационная взвешенная рулетка).
   - [`learn.html`](learn.html), [`deeds.html`](deeds.html), [`bathroom.html`](bathroom.html): «Школа осознанных покупок» (4 модуля: КБЖУ и нормы РФ, чтение состава, «скрытый голод» и микронутриенты, шринкфляция/скрытый сахар/хранение + прикладная игра **«Спаси корзину семьи»** по ценам 85 регионов + печатная памятка A4 + «Ревизор полки»), 3D-выезды волонтёров и уход за маскотом.
   - *Важно:* достижения и игровые задания начисляют только внутренние баллы `★` и **не создают фиктивных рублей** в реестре пожертвований `X5D-*`.
+
+## Доказательная база и кейсы: зачем нужен опциональный игровой слой
+
+Разделение на чистое ядро (`FundCore`) и опциональный Этап 2 (Тамагочи Пятёрик, мини-игры и Лиги городов) опирается на отраслевые данные и рецензируемые исследования благотворительности:
+
+1. **Проблема оттока новых доноров — Fundraising Effectiveness Project (AFP & GivingTuesday):** по сводным данным [FEP](https://fepreports.org/) ([библиотека отчётов](https://publications.fepreports.org/)), удержание первичных (новых) доноров держится на уровне **~18,9%** — около **81%** людей, пожертвовавших впервые, не возвращаются к повторной помощи (тогда как среди повторных доноров удержание достигает **~59,3%**). Главная точка роста фонда — мост между первым и вторым вкладом.
+2. **Игровые механики увеличивают реальные пожертвования — *Acta Psychologica* (2025):** исследование X. Gong и S. Ye *«Not just the game: The impact of structural gamification on charitable donations»* (*Acta Psychologica*, Vol. 260, 105521, [DOI: 10.1016/j.actpsy.2025.105521](https://doi.org/10.1016/j.actpsy.2025.105521)) показывает, что встроенные механики прогресса и цели статистически значимо увеличивают **фактические денежные пожертвования** именно среди новых / малововлечённых пользователей, тогда как для «ядерных» постоянных доноров избыточная игра может снижать мотивацию. Именно поэтому в проекте помощь семьям (`index.html`, `fund.html`) работает без игр, а Тамагочи вынесен в опциональный Этап 2.
+3. **Индустриальный кейс «виртуальная забота → реальный вклад» — Alipay Ant Forest:** программа вовлекла **500+ млн пользователей** (лауреат премии ООН UNEP [*Champions of the Earth*, 2019](https://www.unep.org/championsofearth/laureates/2019/ant-forest)), связав ежедневный уход за виртуальным объектом в смартфоне с реальным социальным/экологическим результатом. Эмпирическое исследование кейса в *Journal of Cleaner Production* (*«User continuance of a green behavior mobile application in China: An empirical study of Ant Forest»*, [DOI: 10.1016/j.jclepro.2019.118497](https://doi.org/10.1016/j.jclepro.2019.118497)) подтверждает, что игровая интерактивность и видимый прогресс формируют устойчивое намерение возвращаться (`continuance intention`).
 
 <details>
 <summary>Техническая начинка пульта X5 Tech и структура доменного ядра</summary>

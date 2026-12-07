@@ -1,6 +1,6 @@
 # Заявка на Хабр — Конкурс X5 «Вайбкодинг добрых дел»
 
-> Материал подготовлен для публикации комментария-заявки на Хабр и сопровождения репозитория на GitHub Pages (`https://shalioner.github.io/x5/`).
+> Материал подготовлен для публикации комментария-заявки на Хабр и сопровождения репозитория на GitHub Pages (`https://shalioner.github.io/prazdnik-na-stol/`).
 
 ---
 
@@ -14,10 +14,10 @@
 
 - **Демо-маршрут за 40 секунд:** [`docs/demo.gif`](demo.gif)
 - **Локальная проверка одной командой (аналог GitHub Pages `/x5/`):** `npm run verify:pages`
-- **Тур для жюри за 60 секунд (5 шагов: тезис 5 000 ₽ → карта 85 рег. → доплата → чек-лист семьи → тест стенда ОФД):** `https://shalioner.github.io/x5/?tour=1`
-- **Контраст 5 000 ₽ (Якутия vs Краснодар):** `https://shalioner.github.io/x5/?r=sa&s=city&b=5000&h=family_kids`
-- **Офлайн чек-лист в магазине:** `https://shalioner.github.io/x5/?r=sa&b=5000#checklist`
-- **Кабинет БФ «Выручаем» (карта 85 регионов, калькулятор доплаты, CSV-сверка реальных чеков, тест интеграции ОФД, план 180 дней):** `https://shalioner.github.io/x5/fund.html`
+- **Тур для жюри за 60 секунд (5 шагов: тезис 5 000 ₽ → карта 85 рег. → доплата → чек-лист семьи → тест стенда ОФД):** `https://shalioner.github.io/prazdnik-na-stol/?tour=1`
+- **Контраст 5 000 ₽ (Якутия vs Краснодар):** `https://shalioner.github.io/prazdnik-na-stol/?r=sa&s=city&b=5000&h=family_kids`
+- **Офлайн чек-лист в магазине:** `https://shalioner.github.io/prazdnik-na-stol/?r=sa&b=5000#checklist`
+- **Кабинет БФ «Выручаем» (карта 85 регионов, калькулятор доплаты, CSV-сверка реальных чеков, тест интеграции ОФД, план 180 дней):** `https://shalioner.github.io/prazdnik-na-stol/fund.html`
 
 ---
 
@@ -84,9 +84,9 @@
 Заявка на задачу «Праздник на стол» (X5 Tech × БФ «Выручаем») — **«Праздник на стол × Пятёрик Добра»**.
 
 **Ссылки:**
-- Живое демо (работает сразу в браузере, 0-backend): https://shalioner.github.io/x5/
-- Короткий тур для жюри за 60 секунд (5 шагов): https://shalioner.github.io/x5/?tour=1
-- Репозиторий (MIT): https://github.com/Shalioner/x5
+- Живое демо (работает сразу в браузере, 0-backend): https://shalioner.github.io/prazdnik-na-stol/
+- Короткий тур для жюри за 60 секунд (5 шагов): https://shalioner.github.io/prazdnik-na-stol/?tour=1
+- Репозиторий (MIT): https://github.com/Shalioner/prazdnik-na-stol
 - Скринкаст / трейлер: [ссылка на трейлер]
 - Регион участника: [ваш регион РФ]
 

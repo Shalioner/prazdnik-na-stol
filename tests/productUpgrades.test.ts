@@ -150,13 +150,13 @@ describe("Product upgrades: recipes, replacements, custom CSV prices, and family
       basket,
       "г. Анадырь",
       basket.matchedRecipes,
-      "https://shalioner.github.io/x5/?r=chu&b=5000#checklist",
+      "https://shalioner.github.io/prazdnik-na-stol/?r=chu&b=5000#checklist",
     );
     expect(basket.x5CharityDiscount).toBe(false);
     expect(basket.savedByDiscount).toBe(0);
     expect(text).toContain("г. Анадырь");
     expect(text).toContain("нет магазинов X5");
-    expect(text).toContain("https://shalioner.github.io/x5/?r=chu&b=5000#checklist");
+    expect(text).toContain("https://shalioner.github.io/prazdnik-na-stol/?r=chu&b=5000#checklist");
     // Ensure zero PII patterns
     expect(text).not.toMatch(/@|\+7\d{9}/);
 
@@ -174,7 +174,7 @@ describe("Product upgrades: recipes, replacements, custom CSV prices, and family
       multi,
       "Краснодарский край",
       multi.matchedRecipes,
-      "https://shalioner.github.io/x5/?r=kda&b=15000#checklist",
+      "https://shalioner.github.io/prazdnik-na-stol/?r=kda&b=15000#checklist",
     );
     expect(multiText).toContain(`Наборов: ${multi.basketCount}`);
     expect(multiText).toContain(multi.totalFinal.toLocaleString("ru-RU"));

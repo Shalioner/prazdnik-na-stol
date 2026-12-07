@@ -23,7 +23,7 @@
 
 ```html
 <iframe
-  src="https://shalioner.github.io/x5/holiday.html?embed=1&r=sa&b=5000&mode=beneficiary"
+  src="https://shalioner.github.io/prazdnik-na-stol/holiday.html?embed=1&r=sa&b=5000&mode=beneficiary"
   title="X5 Выручаем — Праздник на стол"
   width="100%"
   height="760"

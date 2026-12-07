@@ -499,15 +499,15 @@ function sanitizeIframeBaseUrl(raw: string): string {
     const parsed = new URL(trimmed);
     const isLocalHost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
     if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocalHost)) {
-      return "https://shalioner.github.io/x5";
+      return "https://shalioner.github.io/prazdnik-na-stol";
     }
     if (!parsed.hostname || parsed.hostname.startsWith(".") || parsed.hostname.includes("..")) {
-      return "https://shalioner.github.io/x5";
+      return "https://shalioner.github.io/prazdnik-na-stol";
     }
     const cleanPath = parsed.pathname.replace(/\/(holiday|index)\.html$/i, "").replace(/\/+$/, "");
     return `${parsed.origin}${cleanPath}`;
   } catch {
-    return "https://shalioner.github.io/x5";
+    return "https://shalioner.github.io/prazdnik-na-stol";
   }
 }
 
@@ -526,7 +526,7 @@ function buildIframeSnippet(): string {
   }
   const mVal = modeEl?.value === "donor" ? "donor" : "beneficiary";
   params.set("mode", mVal);
-  const baseUrl = sanitizeIframeBaseUrl(baseEl?.value || "https://shalioner.github.io/x5");
+  const baseUrl = sanitizeIframeBaseUrl(baseEl?.value || "https://shalioner.github.io/prazdnik-na-stol");
   return `<iframe\n  src="${baseUrl}/holiday.html?${params.toString()}"\n  title="X5 Выручаем — Праздник на стол"\n  width="100%"\n  height="760"\n  style="border:0;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,0.08)"\n  loading="lazy"\n></iframe>`;
 }
 
