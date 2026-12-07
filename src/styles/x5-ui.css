@@ -801,7 +801,7 @@ html, body {
   transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.24s ease, padding 0.24s ease;
 }
 .holiday-hero-card.collapsed {
-  width: min(306px, calc(100vw - 24px));
+  width: min(352px, calc(100vw - 24px));
   border-radius: 999px;
   padding: 6px 10px 6px 8px;
 }
@@ -917,8 +917,8 @@ html, body {
   body:has(#holiday-hero-card:not(.collapsed)) .speech-bubble button {
     pointer-events: none;
   }
-  .ach-tabs { width: 100%; border-radius: 18px; }
-  .ach-tab-btn { font-size: 12px; padding: 7px 12px; }
+  .ach-tabs { width: 100%; border-radius: 18px; flex-wrap: wrap; justify-content: center; gap: 4px; }
+  .ach-tab-btn { flex: 1 1 auto; min-width: 0; font-size: 11px; padding: 6px 9px; text-align: center; white-space: nowrap; }
   .holiday-hero-card {
     top: calc(env(safe-area-inset-top, 0px) + 96px);
     left: 10px;
