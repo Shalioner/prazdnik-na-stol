@@ -417,10 +417,36 @@ document.getElementById("btn-reset-custom-csv")?.addEventListener("click", () =>
   showToast("Возвращены официальные цены Росстата (октябрь 2026)");
 });
 
+const isFundCoreOnly = import.meta.env.VITE_FUNDCORE_ONLY === "1";
+
+function initIframeRegionOptions() {
+  const sel = document.getElementById("fund-iframe-region") as HTMLSelectElement | null;
+  if (!sel || sel.options.length > 0) return;
+  const sorted = [...REGIONS_DATASET.regions].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  sel.innerHTML =
+    `<option value="">По умолчанию (Москва)</option>` +
+    sorted
+      .map(
+        (r) =>
+          `<option value="${escapeHtml(r.id)}"${r.id === "sa" ? " selected" : ""}>${escapeHtml(r.name)} (${escapeHtml(r.id)})</option>`,
+      )
+      .join("");
+}
+
+function sanitizeIframeBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (/^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~/-]*)?$/.test(trimmed)) {
+    return trimmed;
+  }
+  return "https://shalioner.github.io/x5";
+}
+
 function buildIframeSnippet(): string {
+  initIframeRegionOptions();
   const regEl = document.getElementById("fund-iframe-region") as HTMLSelectElement | null;
   const budEl = document.getElementById("fund-iframe-budget") as HTMLInputElement | null;
   const modeEl = document.getElementById("fund-iframe-mode") as HTMLSelectElement | null;
+  const baseEl = document.getElementById("fund-iframe-base-url") as HTMLInputElement | null;
   const params = new URLSearchParams({ embed: "1" });
   const rVal = (regEl?.value || "").trim();
   if (rVal) params.set("r", rVal);
@@ -430,7 +456,8 @@ function buildIframeSnippet(): string {
   }
   const mVal = modeEl?.value === "donor" ? "donor" : "beneficiary";
   params.set("mode", mVal);
-  return `<iframe\n  src="https://shalioner.github.io/x5/holiday.html?${params.toString()}"\n  title="X5 Выручаем — Праздник на стол"\n  width="100%"\n  height="760"\n  style="border:0;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,0.08)"\n  loading="lazy"\n></iframe>`;
+  const baseUrl = sanitizeIframeBaseUrl(baseEl?.value || "https://shalioner.github.io/x5");
+  return `<iframe\n  src="${baseUrl}/holiday.html?${params.toString()}"\n  title="X5 Выручаем — Праздник на стол"\n  width="100%"\n  height="760"\n  style="border:0;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,0.08)"\n  loading="lazy"\n></iframe>`;
 }
 
 let currentIframeCode = buildIframeSnippet();
@@ -464,7 +491,7 @@ const campaignJson = JSON.stringify(
 refreshIframeSnippet();
 byId("fund-campaign-json").textContent = campaignJson;
 
-["fund-iframe-region", "fund-iframe-budget", "fund-iframe-mode"].forEach((id) => {
+["fund-iframe-region", "fund-iframe-budget", "fund-iframe-mode", "fund-iframe-base-url"].forEach((id) => {
   const ctrl = document.getElementById(id);
   ctrl?.addEventListener("change", refreshIframeSnippet);
   ctrl?.addEventListener("input", refreshIframeSnippet);
@@ -583,13 +610,17 @@ function mergeLearnIntoLiveSnapshot(snap: AdminAnalyticsSnapshot): AdminAnalytic
         pctOfTop: stageConstructor * 100,
         sublabel: `Корзин: ${next.gamesAndLearn.basketsBuilt} · Чек-лист: ${next.gamesAndLearn.checklistToggles} · Памяток: ${next.gamesAndLearn.memosPrinted}`,
       },
-      {
-        id: "stage_engagement",
-        label: "3. Вовлечение: тамагочи / игры / Школа",
-        count: stageEngagement,
-        pctOfTop: stageEngagement * 100,
-        sublabel: `Тамагочи: ${tamTouches} · Игры: ${next.gamesAndLearn.miniGamesPlayed} · Уроки: ${learnStepsCompleted}`,
-      },
+      ...(isFundCoreOnly
+        ? []
+        : [
+            {
+              id: "stage_engagement",
+              label: "3. Вовлечение: тамагочи / игры / Школа",
+              count: stageEngagement,
+              pctOfTop: stageEngagement * 100,
+              sublabel: `Тамагочи: ${tamTouches} · Игры: ${next.gamesAndLearn.miniGamesPlayed} · Уроки: ${learnStepsCompleted}`,
+            },
+          ]),
       {
         id: "stage_donation",
         label: "4. Пожертвование семьям (X5D-*)",
@@ -920,11 +951,19 @@ function renderExecutiveSummaryTab(snap: AdminAnalyticsSnapshot) {
         <div class="admin-kpi-val">+${famAdv} семей</div>
         <div class="admin-kpi-sub">Медиана Росстата: 72 рег. с X5 vs 13 отдалённых (география и логистика)</div>
       </div>
-      <div class="admin-kpi-card">
+      ${
+        isFundCoreOnly
+          ? `<div class="admin-kpi-card">
+        <div class="admin-kpi-label">Охват 1 млн ₽ (медиана)</div>
+        <div class="admin-kpi-val">${Math.floor(1_000_000 / Math.max(1, snap.medianTableCostRub))} семей</div>
+        <div class="admin-kpi-sub">Расчёт по чистым ценам Росстата (85 субъектов, без Этапа 2)</div>
+      </div>`
+          : `<div class="admin-kpi-card">
         <div class="admin-kpi-label">Эффект маскота и игр</div>
         <div class="admin-kpi-val">×${convLift}</div>
         <div class="admin-kpi-sub">${cc ? "Чаще помогают (модель 4-нед. пилота)" : "Ориентир гипотезы пилота"}</div>
-      </div>
+      </div>`
+      }
     `;
   }
 

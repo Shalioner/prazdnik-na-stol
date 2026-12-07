@@ -53,7 +53,7 @@ npm install
 npm run dev          # локальный сервер разработки Vite
 npm run check:ip     # проверка отсутствия стороннего IP, секретов и личных путей
 npx tsc --noEmit     # строгая проверка типов TypeScript
-npm test             # 187 unit-тестов ядра, Росстата, картограммы, сверки чеков, OpenAPI-стенда, нутрициологии, меню дня, QR/HTTP, аналитики, паритета и безопасности (Vitest)
+npm test             # 191 unit-тест ядра, Росстата, картограммы, сверки чеков, OpenAPI-стенда, нутрициологии, меню дня, QR/HTTP, аналитики, паритета и безопасности (Vitest)
 npm run build        # production-сборка 8 страниц в dist/ (base: './')
 npm run build:fundcore # изолированная сборка ядра FundCore (index/holiday/fund в dist-fundcore/, 0 чанков three.js и 0 GLB)
 npm run verify:pages # локальная проверка GitHub Pages под префиксом /x5/ одной командой (/, ?tour=1, #checklist, fund.html, room.html, ?embed=1)
@@ -67,7 +67,7 @@ npm run verify:e2e   # живой Playwright E2E прогон всех стра�
 | :--- | :--- | :--- |
 | Чистота IP (`check:ip`) | `npm run check:ip` | `IP_GATE_OK`, 0 нарушений (включая `x5-grechka-submission/`) |
 | Типы TypeScript | `npx tsc --noEmit` | 0 ошибок |
-| Unit-тесты (Vitest) | `npm test` | 187 / 187 пройдено (20 файлов тестов) |
+| Unit-тесты (Vitest) | `npm test` | 191 / 191 пройдено (20 файлов тестов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.5 с (8 HTML-точек входа; `holiday.html` — тонкий редирект 0.98 кБ на `index.html`) |
 | Изолированное ядро (`FundCore`) | `npm run build:fundcore` | `dist-fundcore/` (`~1.0 МБ`, только `index.html`, `holiday.html`, `fund.html`; `0` чанков `three.js` и `0` `.glb`) |
 | Проверка Pages (`/x5/`) | `npm run verify:pages` | `PAGES_VERIFY_OK`: HTTP 200 на `/x5/`, `?tour=1`, `#checklist`, `fund.html`, `room.html`, `holiday.html?embed=1`; `0` ошибок, `0` утечек за `/x5/`, `0` перелива на `390px` |

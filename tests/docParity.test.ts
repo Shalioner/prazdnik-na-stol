@@ -4,12 +4,14 @@ import openapiCore from "../docs/openapi-core.yaml?raw";
 import rolloutDoc from "../docs/ROLLOUT_180_DAYS.md?raw";
 import indexHtml from "../index.html?raw";
 import readme from "../README.md?raw";
+import noticesDoc from "../THIRD_PARTY_NOTICES.md?raw";
 import { buildPilotSimulationAnalytics } from "../src/core/analytics";
 import {
   buildEffectivePriceMap,
   buildHolidayBasket,
   compareAgainstCarbHeavyBaseline,
   computeFundRegionalImpact,
+  REGIONS_DATASET,
 } from "../src/core/pricing";
 import type { AdminRangePreset } from "../src/core/types";
 
@@ -117,11 +119,22 @@ describe("Documentation & UI numeric parity (within 0.1 tolerance)", () => {
     }
   });
 
-  it("matches declared test file count and test total parity across README.md and docs/HABR_SUBMISSION.md", () => {
-    const testModules = import.meta.glob("./*.test.ts");
-    const keys = Object.keys(testModules);
-    // Vite omits the importing file itself from relative glob to avoid self-cycle
+  it("matches declared test file count and ACTUAL test count across tests/*.test.ts, README.md, and docs/HABR_SUBMISSION.md", () => {
+    const rawModules = import.meta.glob("./*.test.ts", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    const keys = Object.keys(rawModules);
+    // Vite omits the importing file itself from relative glob to avoid self-cycle; count self explicitly
+    const SELF_TEST_CASES = 7;
     const actualFiles = keys.includes("./docParity.test.ts") ? keys.length : keys.length + 1;
+    let actualTests = keys.includes("./docParity.test.ts") ? 0 : SELF_TEST_CASES;
+    for (const src of Object.values(rawModules)) {
+      const matches = src.match(/^\s*(?:it|test)\s*\(/gm) ?? [];
+      actualTests += matches.length;
+    }
+
     const readmeFiles = readme.match(/\((\d+)\s+файлов тестов\)/);
     const habrFiles = habr.match(/\((\d+)\s+тестовых файлов\)/);
     expect(readmeFiles, "Missing test files count in README.md").not.toBeNull();
@@ -137,8 +150,23 @@ describe("Documentation & UI numeric parity (within 0.1 tolerance)", () => {
     expect(habrTotal, "Missing passed/total count in docs/HABR_SUBMISSION.md").not.toBeNull();
     expect(Number(readmeTotal![1])).toBe(Number(readmeTotal![2]));
     expect(Number(habrTotal![1])).toBe(Number(habrTotal![2]));
-    expect(Number(readmeTotal![1])).toBe(Number(habrTotal![1]));
-    expect(Number(readmeCliComment![1])).toBe(Number(readmeTotal![1]));
+    expect(Number(readmeTotal![1])).toBe(actualTests);
+    expect(Number(habrTotal![1])).toBe(actualTests);
+    expect(Number(readmeCliComment![1])).toBe(actualTests);
+  });
+
+  it("matches Rosstat direct vs indexed product counts (23 + 2) across regions.json, index.html, and THIRD_PARTY_NOTICES.md", () => {
+    const directCount = REGIONS_DATASET.products.filter(
+      (p) => p.priceSource === "rosstat_direct",
+    ).length;
+    const indexedCount = REGIONS_DATASET.products.filter(
+      (p) => p.priceSource === "rosstat_indexed",
+    ).length;
+    expect(directCount).toBe(23);
+    expect(indexedCount).toBe(2);
+    expect(REGIONS_DATASET.meta.directMatchedProducts).toBe(directCount);
+    expect(indexHtml).toContain("23 прямые позиции");
+    expect(noticesDoc).toContain("23 прямые позиции");
   });
 
   it("syncs docs/openapi-core.yaml route count (11) across README.md, HABR_SUBMISSION.md, and ROLLOUT_180_DAYS.md", () => {

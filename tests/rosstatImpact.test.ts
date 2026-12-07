@@ -15,9 +15,9 @@ import { calculateRounding, ledgerToCsvExport, ledgerToJsonExport } from "../src
 import { createInitialRootState } from "../src/core/engine";
 
 describe("Real Rosstat 10-2026 Dataset, Before/After Nutrition & 1M RUB Fund Impact", () => {
-  it("contains real direct Rosstat prices for all 85 regions and 24/25 direct products", () => {
+  it("contains real direct Rosstat prices for all 85 regions and 23/25 direct products (+ 2 indexed)", () => {
     expect(REGIONS_DATASET.meta.regionsWithDirectData).toBe(85);
-    expect(REGIONS_DATASET.meta.directMatchedProducts).toBe(24);
+    expect(REGIONS_DATASET.meta.directMatchedProducts).toBe(23);
     expect(REGIONS_DATASET.meta.dataPeriod).toContain("2026");
 
     const productIds = new Set(REGIONS_DATASET.products.map((p) => p.id));
