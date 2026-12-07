@@ -1596,6 +1596,17 @@ window.addEventListener("storage", () => scheduleLiveRefresh());
 await renderAdminMonitor();
 adminMonitorReady = true;
 
+if (import.meta.env.VITE_FUNDCORE_ONLY === "1") {
+  document.documentElement.classList.add("x5-fundcore-only");
+  document
+    .querySelectorAll<HTMLElement>(
+      '[data-stage2-only], #x5-btn-goto-wardrobe, a[href*="room.html"], a[href*="learn.html"], a[href*="games.html"], a[href*="deeds.html"], a[href*="bathroom.html"]',
+    )
+    .forEach((el) => {
+      el.style.display = "none";
+    });
+}
+
 mountCardLinkWidget({
   container: byId("fund-card-link-mount"),
   compact: false,

@@ -1,5 +1,13 @@
 /// <reference types="vite/client" />
 
+interface ImportMetaEnv {
+  readonly VITE_FUNDCORE_ONLY?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+
 interface Window {
   MatteNavigation?: {
     mount(el: HTMLElement): { destroy?(): void; reset?(): void };

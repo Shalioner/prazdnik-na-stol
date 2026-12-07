@@ -1,5 +1,6 @@
 node_modules
 dist/
+dist-fundcore/
 .DS_Store
 *.log
 .playwright-verify/

@@ -1159,8 +1159,9 @@ function renderConstructor() {
     const rawTotalC = Math.round(nut.totalCarbsG * packCount);
     const rawBagsLine = `Справочно — сумма всех сырых упаковок корзины (${packCount > 1 ? `${packCount} наб.` : "1 наб."}): <b>${totalRawKcalAllPacks.toLocaleString("ru-RU")} ккал</b> (~${totalRawKgAllPacks.toLocaleString("ru-RU")} кг съедобной части; Б ${rawTotalP.toLocaleString("ru-RU")} г · Ж ${rawTotalF.toLocaleString("ru-RU")} г · У ${rawTotalC.toLocaleString("ru-RU")} г).`;
     const oilLine = nut.pantryReserveNote ? `<div style="margin-top:4px;">${escapeHtml(nut.pantryReserveNote)}</div>` : "";
+    const learnLink = import.meta.env.VITE_FUNDCORE_ONLY === "1" ? "" : `<a href="./learn.html">Школа покупок →</a> · `;
     nutSourceEl.innerHTML =
-      `<div>${rawBagsLine}</div><div style="margin-top:4px;"><b>Оценка рациона:</b> ${escapeHtml(nut.balanceLabel)}. Цены: <b>${escapeHtml(REGIONS_DATASET.meta.dataPeriod || "октябрь 2026")}</b> (Росстат, 85 субъектов). <a href="./learn.html">Школа покупок →</a> · <a href="./fund.html#fund-sources">${escapeHtml(nut.source.code)}</a>.</div>${oilLine}`;
+      `<div>${rawBagsLine}</div><div style="margin-top:4px;"><b>Оценка рациона:</b> ${escapeHtml(nut.balanceLabel)}. Цены: <b>${escapeHtml(REGIONS_DATASET.meta.dataPeriod || "октябрь 2026")}</b> (Росстат, 85 субъектов). ${learnLink}<a href="./fund.html#fund-sources">${escapeHtml(nut.source.code)}</a>.</div>${oilLine}`;
   }
 
   // Before / After comparison vs carb-heavy baseline on the same budget & identical effective prices
@@ -2565,14 +2566,17 @@ function launchJuryTour() {
       },
       {
         title: "4. Связка донора и 0-PII реестра (152-ФЗ)",
-        body: "Округление чека X5 Клуба попадает в обезличенный реестр (SHA-256 код X5D-*, без сумм чеков и без игровых рублей из воздуха) и наполняет 3D-стол Пятёрика.",
+        body:
+          import.meta.env.VITE_FUNDCORE_ONLY === "1"
+            ? "Округление чека X5 Клуба попадает в обезличенный реестр (SHA-256 код X5D-*, без сумм чеков и без игровых рублей из воздуха) с 0-PII «Треком помощи»."
+            : "Округление чека X5 Клуба попадает в обезличенный реестр (SHA-256 код X5D-*, без сумм чеков и без игровых рублей из воздуха) и наполняет 3D-стол Пятёрика.",
         selector: "#tab-ledger",
         onEnter: () => {
           storeModeOpen = false;
           setActiveTab("ledger");
         },
-        actionLabel: "Открыть 3D-стол →",
-        actionHref: "./room.html",
+        actionLabel: import.meta.env.VITE_FUNDCORE_ONLY === "1" ? "Калькулятор доплат фонда →" : "Открыть 3D-стол →",
+        actionHref: import.meta.env.VITE_FUNDCORE_ONLY === "1" ? "./fund.html#fund-rosstat" : "./room.html",
       },
       {
         title: "5. Пульт организатора и внедрение за 180 дней",
@@ -2637,8 +2641,21 @@ function initRegionalFairnessHero() {
 initRegionalFairnessHero();
 
 // --- Bootstrap ---
+const isFundCoreOnly = import.meta.env.VITE_FUNDCORE_ONLY === "1";
+function hideStage2NodesInFundCore() {
+  if (!isFundCoreOnly) return;
+  document.documentElement.classList.add("x5-fundcore-only");
+  document
+    .querySelectorAll<HTMLElement>(
+      '#c-secondary-3d-proof, .bridge-banner, #events-bridge-grid, #x5-btn-goto-wardrobe, [data-tab="achievements"], #tab-achievements, a[href*="room.html"], a[href*="learn.html"], a[href*="games.html"], a[href*="deeds.html"], a[href*="bathroom.html"]',
+    )
+    .forEach((el) => {
+      el.style.display = "none";
+    });
+}
+hideStage2NodesInFundCore();
 const requestedTab = urlParams.get("tab") as HolidayTab | null;
-if (!isEmbedMode && requestedTab && TAB_IDS.includes(requestedTab)) {
+if (!isEmbedMode && requestedTab && TAB_IDS.includes(requestedTab) && !(isFundCoreOnly && requestedTab === "achievements")) {
   activeTab = requestedTab;
 }
 initMascotGuideToggle();
@@ -2655,6 +2672,7 @@ shell = await initX5Shell({
   },
 });
 appState = shell.getState();
+hideStage2NodesInFundCore();
 syncHeaderAndCommunityForLocation(selectedLocation);
 renderHubState();
 recordAdminTelemetry("basket_built");
