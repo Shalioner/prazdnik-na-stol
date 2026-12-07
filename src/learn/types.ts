@@ -1,7 +1,7 @@
 export type MascotId = "squirrel" | "hedgehog";
 export type MascotPose = "neutral-front" | "neutral-34" | "jump-wave" | "hand-heart";
 
-export type ModuleId = "nutrition" | "labels";
+export type ModuleId = "nutrition" | "labels" | "hidden_hunger" | "smart_shelf";
 
 export interface SourceRef {
   code: string;
@@ -131,6 +131,9 @@ export interface LearnProgress {
   currentStepIndex: number;
   shelfGameBestScore: number;
   shelfGamePlays: number;
+  rescueGameBestStars: number;
+  rescueGameBestScore: number;
+  rescueGamePlays: number;
   updatedAt: number;
 }
 

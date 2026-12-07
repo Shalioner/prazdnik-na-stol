@@ -333,6 +333,60 @@
       .ba-bar-fill.good {
         background: linear-gradient(90deg, #2e8b22, #52b748);
       }
+      .ba-micro-box {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed rgba(31, 102, 21, 0.22);
+      }
+      .ba-micro-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .ba-micro-card {
+        background: #fff;
+        border: 1px solid #dfeae0;
+        border-radius: 9px;
+        padding: 6px 8px;
+        min-width: 0;
+      }
+      .ba-micro-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 4px;
+        font-size: calc(11.5px * var(--x5-scale, 1));
+      }
+      .ba-micro-nums {
+        font-size: calc(11px * var(--x5-scale, 1));
+        color: var(--x5-secondary);
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      .ba-micro-track {
+        height: 6px;
+        border-radius: 999px;
+        background: #e5ece5;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      .ba-micro-fill {
+        height: 100%;
+        border-radius: 999px;
+      }
+      .ba-micro-fill.ok { background: #2e8b22; }
+      .ba-micro-fill.mid { background: #d97706; }
+      .ba-micro-fill.low { background: #dc2626; }
+      .ba-micro-tip {
+        margin-top: 6px;
+        padding: 6px 9px;
+        border-radius: 8px;
+        background: #edf9ec;
+        border: 1px solid #c6e6c3;
+        font-size: calc(11.5px * var(--x5-scale, 1));
+        color: #1b6615;
+      }
       .chains-banner {
         margin-top: 8px;
         padding: 8px 11px;
@@ -1085,6 +1139,7 @@
             <div class="hero-quick-links no-print">
               <button type="button" class="btn-primary" id="btn-start-tour" style="padding:7px 13px;font-size:12.5px;">Тур за 60 секунд</button>
               <a href="./fund.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;border-color:#2e8b22;color:#1b6615;background:#eef9ec;">Для фонда и жюри (карта 85 рег.) →</a>
+              <a href="./room.html" class="btn-secondary" data-stage2-only="1" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">3D-тамагочи Пятёрик →</a>
             </div>
           </div>
           <div class="hero-gap-grid" id="hero-regional-gap" aria-label="Сравнение стоимости стола в регионах с сетями X5 (Росстат, октябрь 2026)">
@@ -1538,8 +1593,8 @@
         </section>
 
         <div class="secondary-proof-bar no-print" id="c-secondary-3d-proof" data-stage2-only="1">
-          <span class="x5-sub"><b>Этап 2: удержание доноров (опционально)</b> — подключается отдельно после запуска ядра фонда и не требуется для конструктора корзины.</span>
-          <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:5px 11px;font-size:12px;white-space:nowrap;">Этап 2: удержание (опционально) →</a>
+          <span class="x5-sub"><b>3D-тамагочи Пятёрик и Пятюша — удержание доноров X5 Клуба</b> — наглядный прогресс праздничного стола, гардероб, уход и добрые дела.</span>
+          <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:5px 11px;font-size:12px;white-space:nowrap;">Открыть 3D-тамагочи →</a>
         </div>
 
         <footer class="x5-site-footer no-print">

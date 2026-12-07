@@ -1,5 +1,5 @@
 import regionsData from "../data/regions.json";
-import { stripPiiFromText } from "./sanitize";
+import { escapeCsvCell, formatCsvNumber, stripPiiFromText } from "./sanitize";
 import type { RegionsDataset } from "./types";
 
 const DATASET = regionsData as RegionsDataset;
@@ -98,15 +98,37 @@ export function parseCustomPricesCsv(
 
   const headerLine = lines[0];
   const delim = headerLine.split(";").length > headerLine.split(",").length ? ";" : ",";
-  const headers = splitCsvLine(headerLine, delim).map((h) => h.toLowerCase().replace(/[\s_-]+/g, ""));
+  const headers = splitCsvLine(headerLine, delim).map((h) =>
+    h
+      .toLowerCase()
+      .replace(/₽|руб\.?/g, "rub")
+      .replace(/[^a-zа-яё0-9]+/gi, ""),
+  );
 
-  const idIdx = headers.findIndex((h) => h === "productid" || h === "id" || h === "sku");
-  const priceIdx = headers.findIndex((h) => h === "pricerub" || h === "price" || h === "цена");
+  const idIdx = headers.findIndex(
+    (h) =>
+      h === "productid" ||
+      h === "id" ||
+      h === "sku" ||
+      h === "кодтовара" ||
+      h === "код" ||
+      h === "артикул",
+  );
+  const priceIdx = headers.findIndex(
+    (h) =>
+      h === "pricerub" ||
+      h === "price" ||
+      h === "цена" ||
+      h === "ценаруб" ||
+      h === "ценаrub" ||
+      h.startsWith("цена"),
+  );
 
   if (idIdx === -1 || priceIdx === -1) {
     return {
       ok: false,
-      error: "Не найдены обязательные колонки productId и priceRub (скачайте шаблон CSV).",
+      error:
+        "Не найдены обязательные колонки «Код товара» (productId) и «Цена на полке (₽)» (priceRub) — скачайте шаблон CSV.",
     };
   }
 
@@ -206,19 +228,25 @@ export function saveCustomPriceOverride(override: CustomPriceOverride | null): v
   }
 }
 
+const STORE_PRICE_CSV_HEADER = "Код товара;Наименование товара;Фасовка;Цена на полке (₽)";
+
 /**
- * Формирует готовый шаблон CSV с ценами Росстата для выбранного региона,
- * чтобы сотрудник фонда или жюри мог отредактировать его в Excel и загрузить обратно.
+ * Формирует готовый шаблон CSV с ценами Росстата для выбранного региона (разделитель ';', UTF-8 BOM),
+ * чтобы файл сразу открывался ровными колонками в русском Excel, Numbers и LibreOffice.
  */
 export function buildCustomPriceTemplateCsv(regionId = "mow", discountFactor = 1.0): string {
   const region = DATASET.regions.find((r) => r.id === regionId) ?? DATASET.regions[0];
-  const header = "productId,name,unit,priceRub";
   const rows = DATASET.products.map((p) => {
     const base = region.prices?.[p.id] ?? Math.round(p.basePrice * region.priceIndex);
     const val = Math.max(MIN_PRICE_RUB, Math.round(base * discountFactor));
-    return `${p.id},"${p.name.replace(/"/g, '""')}","${p.unit}",${val}`;
+    return [
+      escapeCsvCell(p.id),
+      escapeCsvCell(p.name),
+      escapeCsvCell(p.unit),
+      formatCsvNumber(val),
+    ].join(";");
   });
-  return `\uFEFF# Шаблон прайса для «Праздник на стол» (база: ${region.name}, Росстат ${DATASET.meta.dataPeriod || "2026"})\r\n${header}\r\n${rows.join("\r\n")}`;
+  return `\uFEFF${[STORE_PRICE_CSV_HEADER, ...rows].join("\r\n")}\r\n`;
 }
 
 /**
@@ -226,16 +254,10 @@ export function buildCustomPriceTemplateCsv(regionId = "mow", discountFactor = 1
  * чтобы незаполненные строки сохраняли базовый расчёт выбранного региона).
  */
 export function buildEmptyStorePriceTemplateCsv(): string {
-  const header = "productId,name,unit,priceRub";
-  const rows = DATASET.products.map(
-    (p) => `${p.id},"${p.name.replace(/"/g, '""')}","${p.unit}",`,
+  const rows = DATASET.products.map((p) =>
+    [escapeCsvCell(p.id), escapeCsvCell(p.name), escapeCsvCell(p.unit), ""].join(";"),
   );
-  return [
-    "\uFEFF# Шаблон прайса полки 1 магазина для конструктора «Праздник на стол» (без персональных данных, 152-ФЗ)",
-    "# Впишите актуальные цены с ценников в колонку priceRub (руб.). Пустые строки сохраняют базовый расчёт Росстата для вашего региона.",
-    header,
-    ...rows,
-  ].join("\r\n");
+  return `\uFEFF${[STORE_PRICE_CSV_HEADER, ...rows].join("\r\n")}\r\n`;
 }
 
 /**

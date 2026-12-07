@@ -6,3 +6,4 @@ export declare function sanitizeRegionId(raw: unknown): string;
 export declare function escapeHtml(raw: unknown): string;
 export declare function stripPiiFromText(raw: unknown): string;
 export declare function escapeCsvCell(value: string | number): string;
+export declare function formatCsvNumber(value: number, decimals?: number): string;

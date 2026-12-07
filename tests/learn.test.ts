@@ -8,6 +8,7 @@ import {
   checkFindExtraAnswer,
   createInitialProgress,
   evaluateShelfInspectorAnswer,
+  isAcademyCompleted,
   isGameUnlocked,
   isModuleCompleted,
   LEARN_STORAGE_KEY,
@@ -17,6 +18,14 @@ import {
   saveLearnProgress,
   type StorageLike,
 } from "../src/learn/engine";
+import {
+  RESCUE_SCENARIOS,
+  applyRescueSwap,
+  createRescueGameState,
+  evaluateRescueReceipt,
+  getRescueSwapOptions,
+  runGreedySmartRescuePolicy,
+} from "../src/learn/rescueBasketEngine";
 import type {
   BuildPlateStep,
   CompareLabelsStep,
@@ -39,8 +48,8 @@ function createMockStorage(): StorageLike & { dump: () => Record<string, string>
 }
 
 describe("learn curriculum integrity", () => {
-  it("contains 2 modules with 4–6 steps each and valid official source links", () => {
-    expect(LEARN_MODULES).toHaveLength(2);
+  it("contains 4 modules with 4–6 steps each and valid official source links", () => {
+    expect(LEARN_MODULES).toHaveLength(4);
     for (const mod of LEARN_MODULES) {
       expect(mod.steps.length).toBeGreaterThanOrEqual(4);
       expect(mod.steps.length).toBeLessThanOrEqual(6);
@@ -159,6 +168,15 @@ describe("progress persistence and game unlock", () => {
     expect(unlockedTriggered).toBe(true);
     expect(isModuleCompleted(progress, "labels")).toBe(true);
     expect(isGameUnlocked(progress)).toBe(true);
+    expect(isAcademyCompleted(progress)).toBe(false);
+
+    // Complete remaining 2 modules (hidden_hunger + smart_shelf)
+    for (const mod of LEARN_MODULES.slice(2)) {
+      for (const step of mod.steps) {
+        progress = markStepCompleted(progress, step, storage).progress;
+      }
+    }
+    expect(isAcademyCompleted(progress)).toBe(true);
 
     // Reset clears progress and locks game again
     const afterReset = resetLearnProgress(storage);
@@ -193,5 +211,43 @@ describe("shelf inspector scoring", () => {
     expect(r3.correct).toBe(false);
     expect(r3.nextStreak).toBe(0);
     expect(r3.pointsDelta).toBe(0);
+  });
+});
+
+describe("rescue basket regional game engine", () => {
+  it("starts with low stars on trap cart and lets greedy smart swaps hit >= 4 stars across 5 contrast regions", () => {
+    for (const regionId of ["mo", "mow", "kda", "pri", "sa"] as const) {
+      for (const sc of RESCUE_SCENARIOS) {
+        const init = createRescueGameState(sc.id, regionId);
+        const initRec = evaluateRescueReceipt(init);
+        expect(initRec.stars, `initial trap stars ${sc.id}/${regionId}`).toBeLessThanOrEqual(2);
+        expect(init.currentMetrics.totalRub).toBeLessThanOrEqual(sc.budgetRub);
+
+        const opts0 = getRescueSwapOptions(init, 0);
+        expect(opts0).toHaveLength(3);
+
+        const after = runGreedySmartRescuePolicy(init);
+        expect(after.swapsUsed).toBe(5);
+        expect(after.finished).toBe(true);
+        const finalRec = evaluateRescueReceipt(after);
+        expect(
+          finalRec.stars,
+          `smart swap stars ${sc.id}/${regionId}: ${JSON.stringify(finalRec.criteria)}`,
+        ).toBeGreaterThanOrEqual(4);
+        expect(finalRec.after.animalProteinSharePct).toBeGreaterThan(
+          finalRec.before.animalProteinSharePct,
+        );
+      }
+    }
+  });
+
+  it("flags marketing trap swap (juice) when replacing sweets", () => {
+    const init = createRescueGameState("yakutia_5k", "sa");
+    const opts = getRescueSwapOptions(init, 0);
+    const trapOpt = opts.find((o) => o.isMarketingTrap);
+    expect(trapOpt).toBeDefined();
+    const afterTrap = applyRescueSwap(init, 0, trapOpt!.productId);
+    expect(afterTrap.lastFeedback).toContain("Осторожно");
+    expect(afterTrap.slots[0].isTrapItem).toBe(true);
   });
 });

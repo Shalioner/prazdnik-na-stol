@@ -110,15 +110,26 @@ export function stripPiiFromText(raw) {
 
 /**
  * Neutralizes spreadsheet formula injection (CWE-1236) in CSV cells
- * while preserving RFC-4180 quoting.
+ * while preserving RFC-4180 quoting for both ';' (RU Excel) and ',' delimiters.
  */
 export function escapeCsvCell(value) {
   let str = String(value ?? "");
   if (/^[\s]*[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
-  if (/[",\r\n]/.test(str)) {
+  if (/[";,\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+/**
+ * Formats a finite numeric value for Russian Excel semicolon-delimited CSV
+ * (decimal comma so fractional values like 1,05 are never misparsed as dates).
+ */
+export function formatCsvNumber(value, decimals) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "";
+  const raw = typeof decimals === "number" ? num.toFixed(decimals) : String(num);
+  return raw.replace(".", ",");
 }

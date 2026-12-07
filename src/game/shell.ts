@@ -185,11 +185,9 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     ? `<span class="hud-ghost" id="x5-hud-context-region" title="Активный регион расчёта">${activePage === "fund" ? "БФ «Выручаем»" : "г. Москва"}</span>`
     : "";
   const utilityRightNavHtml =
-    activePage === "holiday"
-      ? `<a class="hud-ghost x5-hud-fund-pill" id="x5-hud-fund-link" href="./fund.html" title="Кабинет БФ «Выручаем» и жюри: карта 85 регионов, доплата, сверка чеков и план 180 дней">Фонду и жюри →</a>`
-      : activePage === "fund"
-        ? `<a class="hud-ghost x5-hud-fund-pill" id="x5-hud-fund-link" href="./index.html" title="Конструктор продуктовой корзины семьи">← Конструктор</a>`
-        : "";
+    activePage === "holiday" || activePage === "fund"
+      ? `<a class="hud-ghost x5-hud-role-pill ${activePage === "holiday" ? "is-active" : ""}" id="x5-hud-family-link" href="./index.html" title="Семье: конструктор корзины 5 000 ₽, меню и офлайн чек-лист">Семье</a><a class="hud-ghost x5-hud-fund-pill ${activePage === "fund" ? "is-active" : ""}" id="x5-hud-fund-link" href="./fund.html" title="Фонду и жюри: карта 85 регионов, доплата, сверка чеков и план 180 дней">Фонду</a>`
+      : "";
   headerEl.innerHTML = `
     <div class="game-top-group">
       <a class="hud-ghost" href="./index.html" title="X5 · Выручаем — Праздник на стол">
@@ -252,11 +250,11 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       : `
             <button type="button" data-dock="0" id="x5-dock-holiday" ${activeIdx === 0 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="gift"><svg viewBox="0 0 28 28"><path d="M5 12h18v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 5 22V12Zm-1-3h20v3H4V9Zm10 0v14.5M14 9c-1.5-3-5.5-3.5-5.5-1S11.5 9 14 9Zm0 0c1.5-3 5.5-3.5 5.5-1S16.5 9 14 9Z"/></svg></i>
-              <span>Праздник</span>
+              <span>Семье</span>
             </button>
             <button type="button" data-dock="1" id="x5-dock-home" ${activeIdx === 1 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="home"><svg viewBox="0 0 28 28"><path d="M4.5 12.5 14 4.5l9.5 8V22a1.5 1.5 0 0 1-1.5 1.5h-5.5V17h-5v6.5H6A1.5 1.5 0 0 1 4.5 22Z"/></svg></i>
-              <span>3D-стол</span>
+              <span>Тамагочи</span>
             </button>
             <button type="button" data-dock="2" id="x5-dock-games" ${activeIdx === 2 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="games"><svg viewBox="0 0 28 28"><rect x="3.5" y="7.5" width="21" height="13" rx="4.5"/><path d="M7.5 14h4.5M9.75 11.75v4.5M17.5 13h.01M20 15.2h.01"/></svg></i>
@@ -276,7 +274,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
           <div class="dock-content" data-dock-content aria-live="polite">
             <i class="menu-glyph" data-icon="gift" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M5 12h18v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 5 22V12Zm-1-3h20v3H4V9Zm10 0v14.5M14 9c-1.5-3-5.5-3.5-5.5-1S11.5 9 14 9Zm0 0c1.5-3 5.5-3.5 5.5-1S16.5 9 14 9Z"/></svg></i>
             <h3>X5 Выручаем</h3>
-            <p>${useCoreDock ? "Конструктор корзины семьи и расчёт региональных доплат БФ «Выручаем»." : "Праздник на стол, 3D-стол, обучение и кабинет фонда."}</p>
+            <p>${useCoreDock ? "Конструктор корзины семьи и расчёт региональных доплат БФ «Выручаем»." : "Семье (корзина 5 000 ₽), 3D-тамагочи, игры, обучение и кабинет фонда."}</p>
           </div>
           <nav class="bottom-dock" aria-label="Разделы приложения">
             <span class="dock-indicator" aria-hidden="true"></span>

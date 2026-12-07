@@ -1,4 +1,4 @@
-import { escapeCsvCell, stripPiiFromText } from "./sanitize";
+import { escapeCsvCell, formatCsvNumber, stripPiiFromText } from "./sanitize";
 import type {
   CampaignId,
   CharityLedgerEntry,
@@ -272,6 +272,13 @@ export function ledgerToJsonExport(
   );
 }
 
+const CHAIN_DISPLAY_RU: Record<string, string> = {
+  "5ka": "Пятёрочка",
+  perekrestok: "Перекрёсток",
+  chizhik: "Чижик",
+  mnogo_lososya: "Много лосося",
+};
+
 export function ledgerToCsvExport(
   entries: CharityLedgerEntry[],
   donationsRubTotal?: number,
@@ -283,22 +290,29 @@ export function ledgerToCsvExport(
     typeof donationsRubTotal === "number" && Number.isFinite(donationsRubTotal)
       ? Number(Math.max(0, donationsRubTotal).toFixed(2))
       : ledgerSumRub;
-  const comment = `# последние ${safe.length} записей (без демо-сидов); общий итог: ${totalRub} ₽`;
-  const header = SAFE_LEDGER_EXPORT_KEYS.join(",");
+  const totalBaskets = safe.reduce((sum, r) => sum + r.basketsEq, 0);
+  const header = "Код квитанции (0-PII);Дата (МСК);Сеть;Источник;Сумма (₽);Наборов (300 ₽);Город";
   const rows = safe.map((clean) =>
     [
-      clean.receiptHash,
-      clean.date,
-      clean.chain,
-      clean.source,
-      clean.amountRub,
-      clean.basketsEq,
-      clean.cityName,
-    ]
-      .map(escapeCsvCell)
-      .join(","),
+      escapeCsvCell(clean.receiptHash),
+      escapeCsvCell(clean.date),
+      escapeCsvCell(CHAIN_DISPLAY_RU[clean.chain] || clean.chain),
+      escapeCsvCell(clean.source),
+      formatCsvNumber(clean.amountRub),
+      formatCsvNumber(clean.basketsEq),
+      escapeCsvCell(clean.cityName),
+    ].join(";"),
   );
-  return "\uFEFF" + [comment, header, ...rows].join("\r\n");
+  const totalRow = [
+    "ИТОГО",
+    escapeCsvCell(`Записей (без демо): ${safe.length}`),
+    "—",
+    "Общий итог с учётом баланса",
+    formatCsvNumber(totalRub),
+    formatCsvNumber(totalBaskets),
+    "—",
+  ].join(";");
+  return `\uFEFF${[header, ...rows, totalRow].join("\r\n")}\r\n`;
 }
 
 export function receiptsToJsonExport(

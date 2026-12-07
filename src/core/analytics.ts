@@ -3,7 +3,7 @@ import { computeDistributionStats, computeSpcSeries, computeTwoProportionTest, c
 import { REGIONS_DATASET, computeFundRegionalImpact } from "./pricing";
 import { RUSSIAN_SETTLEMENTS } from "../data/settlements";
 import { FOOD_SET_UNIT_RUB, sanitizeLedgerEntryForExport } from "./rounding";
-import { escapeCsvCell, stripPiiFromText } from "./sanitize";
+import { escapeCsvCell, formatCsvNumber, stripPiiFromText } from "./sanitize";
 import {
   formatBucketLabel,
   formatMskDateInput,
@@ -57,6 +57,7 @@ export const GAME_LABELS: Record<string, string> = {
   memories: "Пары добра",
   flappy: "Полёт Пятёрика",
   shelf_inspector: "Ревизор полки",
+  rescue_basket: "Спаси корзину семьи",
 };
 
 const VALID_CHAINS: X5Chain[] = ["5ka", "perekrestok", "chizhik"];
@@ -2231,36 +2232,122 @@ export function buildOrganizerReportJson(snapshot: AdminAnalyticsSnapshot): stri
 export function buildOrganizerReportCsv(snapshot: AdminAnalyticsSnapshot): string {
   const dist = snapshot.donationDistribution;
   const periodInfo = snapshot.dateRange?.label || "весь период";
+  const modeLabel =
+    snapshot.mode === "pilot_sim"
+      ? "Модель пилота (симуляция)"
+      : snapshot.mode === "imported"
+        ? "Импорт JSON"
+        : "Живая сессия";
+  const scopeNote = `${modeLabel} · ${periodInfo}`;
+
+  const row = (section: string, metric: string, value: string | number, note: string): string => {
+    const valCell = typeof value === "number" ? formatCsvNumber(value) : escapeCsvCell(value);
+    return [
+      escapeCsvCell(section),
+      escapeCsvCell(metric),
+      valCell,
+      escapeCsvCell(note),
+      escapeCsvCell(scopeNote),
+    ].join(";");
+  };
+
   const lines: string[] = [
-    `# X5 x БФ Выручаем · Отчёт организатора (0-PII, 152-ФЗ) · режим: ${snapshot.mode} · симуляция: ${snapshot.isSimulation ? "ДА" : "НЕТ"} · период: ${periodInfo}`,
-    "section,metric,value,unit_or_note",
-    ["summary", "Участники", snapshot.participantsCount, "0-PII сессии"].map(escapeCsvCell).join(","),
-    ["summary", "Активны в тамагочи / 3D", snapshot.tamagotchiActiveCount, "участников"].map(escapeCsvCell).join(","),
-    ["summary", "Доноры (≥1 пожертвование)", snapshot.donorsCount, "участников"].map(escapeCsvCell).join(","),
-    ["summary", "Пользовательские пожертвования", snapshot.userDonatedRub, "RUB"].map(escapeCsvCell).join(","),
-    ["summary", "Закрыто полных семейных столов", snapshot.familiesClosedReal, `медиана Росстата ${snapshot.medianTableCostRub} RUB`].map(escapeCsvCell).join(","),
-    ["summary", "Базовых продуктовых наборов (300 RUB)", snapshot.foodSetsEq, "наборов"].map(escapeCsvCell).join(","),
-    ["distribution", "Медиана / Среднее взноса", `${dist.median} / ${dist.mean}`, `IQR: ${dist.iqr}; P90: ${dist.p90}`].map(escapeCsvCell).join(","),
-    ["spc", "Среднее периода / σ̂ I-MR (Шухарт)", `${snapshot.spcSeries.mean} / ${snapshot.spcSeries.stdDev}`, `UCL(+3σ): ${snapshot.spcSeries.ucl3}; аномалий: ${snapshot.spcSeries.anomalyCount}`].map(escapeCsvCell).join(","),
-    ["tamagotchi", "Касания 3D-тамагочи (всего)", snapshot.tamagotchi.totalTouches, `визиты: ${snapshot.tamagotchi.visits}; уход: ${snapshot.tamagotchi.washCount}; готовка: ${snapshot.tamagotchi.cookCount}; добрые дела: ${snapshot.tamagotchi.deedsCompleted}`].map(escapeCsvCell).join(","),
-    ["games_learn", "Сыграно партий в мини-игры", snapshot.gamesAndLearn.miniGamesPlayed, `побед: ${snapshot.gamesAndLearn.miniGamesWon}; Ревизор полки: ${snapshot.gamesAndLearn.shelfInspectorPlays}`].map(escapeCsvCell).join(","),
-    ["games_learn", "Пройдено шагов Школы покупок", snapshot.gamesAndLearn.learnStepsCompleted, `модулей: ${snapshot.gamesAndLearn.learnModulesCompleted}`].map(escapeCsvCell).join(","),
-    ["antifraud", "Динамических QR выпущено / погашено", `${snapshot.antifraud.qrIssued} / ${snapshot.antifraud.qrRedeemed}`, `410 Gone заблокировано: ${snapshot.antifraud.qrBlocked410}`].map(escapeCsvCell).join(","),
-    ["antifraud", "Идемпотентных operationId / утечек ПДн", `${snapshot.antifraud.idempotentOpsProcessed} / ${snapshot.antifraud.piiViolationsCount}`, "0-PII"].map(escapeCsvCell).join(","),
+    "Раздел;Показатель;Значение;Единица / пояснение;Режим и период",
+    row("Сводка", "Участники", snapshot.participantsCount, "0-PII сессии"),
+    row("Сводка", "Активны в тамагочи / 3D", snapshot.tamagotchiActiveCount, "участников"),
+    row("Сводка", "Доноры (≥1 пожертвование)", snapshot.donorsCount, "участников"),
+    row("Сводка", "Пользовательские пожертвования", snapshot.userDonatedRub, "₽"),
+    row(
+      "Сводка",
+      "Закрыто полных семейных столов",
+      snapshot.familiesClosedReal,
+      `медиана Росстата ${snapshot.medianTableCostRub} ₽`,
+    ),
+    row("Сводка", "Базовых продуктовых наборов (300 ₽)", snapshot.foodSetsEq, "наборов"),
+    row(
+      "Распределение взносов",
+      "Медиана / Среднее взноса (₽)",
+      `${formatCsvNumber(dist.median)} / ${formatCsvNumber(dist.mean)}`,
+      `IQR: ${formatCsvNumber(dist.iqr)} · P90: ${formatCsvNumber(dist.p90)}`,
+    ),
+    row(
+      "Контроль стабильности (SPC)",
+      "Среднее периода / σ̂ I-MR (Шухарт)",
+      `${formatCsvNumber(snapshot.spcSeries.mean)} / ${formatCsvNumber(snapshot.spcSeries.stdDev)}`,
+      `UCL(+3σ): ${formatCsvNumber(snapshot.spcSeries.ucl3)} · аномалий: ${snapshot.spcSeries.anomalyCount}`,
+    ),
+    row(
+      "3D-тамагочи",
+      "Касания 3D-тамагочи (всего)",
+      snapshot.tamagotchi.totalTouches,
+      `визиты: ${snapshot.tamagotchi.visits} · уход: ${snapshot.tamagotchi.washCount} · готовка: ${snapshot.tamagotchi.cookCount} · добрые дела: ${snapshot.tamagotchi.deedsCompleted}`,
+    ),
+    row(
+      "Игры и Школа покупок",
+      "Сыграно партий в мини-игры",
+      snapshot.gamesAndLearn.miniGamesPlayed,
+      `побед: ${snapshot.gamesAndLearn.miniGamesWon} · Ревизор полки: ${snapshot.gamesAndLearn.shelfInspectorPlays}`,
+    ),
+    row(
+      "Игры и Школа покупок",
+      "Пройдено шагов Школы покупок",
+      snapshot.gamesAndLearn.learnStepsCompleted,
+      `модулей: ${snapshot.gamesAndLearn.learnModulesCompleted}`,
+    ),
+    row(
+      "Антифрод и 152-ФЗ",
+      "Динамических QR выпущено / погашено",
+      `${snapshot.antifraud.qrIssued} / ${snapshot.antifraud.qrRedeemed}`,
+      `410 Gone заблокировано: ${snapshot.antifraud.qrBlocked410}`,
+    ),
+    row(
+      "Антифрод и 152-ФЗ",
+      "Идемпотентных operationId / утечек ПДн",
+      `${snapshot.antifraud.idempotentOpsProcessed} / ${snapshot.antifraud.piiViolationsCount}`,
+      "0-PII (152-ФЗ)",
+    ),
   ];
 
   for (const t of snapshot.donationTiers) {
-    lines.push(["tier", `${t.label} (${t.sublabel})`, t.amountRub, `операций: ${t.opsCount} (${t.opsSharePct}%); доля сборов: ${t.rubSharePct}%`].map(escapeCsvCell).join(","));
+    lines.push(
+      row(
+        "Уровень взноса",
+        `${t.label} (${t.sublabel})`,
+        t.amountRub,
+        `операций: ${t.opsCount} (${formatCsvNumber(t.opsSharePct)}%) · доля сборов: ${formatCsvNumber(t.rubSharePct)}%`,
+      ),
+    );
   }
   for (const c of snapshot.chains) {
-    lines.push(["chain", c.label, c.amountRub, `операций: ${c.opsCount}; доля: ${c.sharePct}%`].map(escapeCsvCell).join(","));
+    lines.push(
+      row(
+        "Торговая сеть",
+        c.label,
+        c.amountRub,
+        `операций: ${c.opsCount} · доля: ${formatCsvNumber(c.sharePct)}%`,
+      ),
+    );
   }
   for (const ch of snapshot.channels) {
-    lines.push(["channel", ch.label, ch.amountRub, `операций: ${ch.opsCount}; доля: ${ch.sharePct}%`].map(escapeCsvCell).join(","));
+    lines.push(
+      row(
+        "Канал пожертвования",
+        ch.label,
+        ch.amountRub,
+        `операций: ${ch.opsCount} · доля: ${formatCsvNumber(ch.sharePct)}%`,
+      ),
+    );
   }
   for (const city of snapshot.topCities) {
-    lines.push(["city", city.cityName, city.amountRub, `семей: ${city.familiesEq}; операций: ${city.opsCount}`].map(escapeCsvCell).join(","));
+    lines.push(
+      row(
+        "Город",
+        city.cityName,
+        city.amountRub,
+        `семей: ${formatCsvNumber(city.familiesEq)} · операций: ${city.opsCount}`,
+      ),
+    );
   }
 
-  return "\uFEFF" + lines.join("\r\n");
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }

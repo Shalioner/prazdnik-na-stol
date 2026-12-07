@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   escapeCsvCell,
+  formatCsvNumber,
   isValidOperationId,
   isValidReceiptHash,
   sanitizeRegionId,
@@ -162,6 +163,18 @@ function computeSimpleBasket(
         edlpPrice,
         discountedPrice,
       });
+    }
+  }
+  if (budget >= 4000 && household === "family_kids") {
+    const boostIds = ["buckwheat", "potato", "bread", "milk", "apples", "tangerines", "cottage_cheese"];
+    for (const id of boostIds) {
+      const target = items.find((it) => it.id === id);
+      if (target && totalFinal + target.discountedPrice <= budget) {
+        target.qty += 1;
+        totalFinal += target.discountedPrice;
+        totalReg += target.regPrice;
+        totalEdlp += target.edlpPrice;
+      }
     }
   }
   const basketCount = totalFinal > 0 ? Math.max(1, Math.floor(budget / totalFinal)) : 0;
@@ -316,7 +329,17 @@ export function createMockOfdHandler() {
     if (req.method === "POST" && pathname === "/x5/charity/holiday-basket") {
       const regionId = sanitizeRegionId(body.regionId) || "mow";
       const settlementKey = typeof body.settlement === "string" ? body.settlement : "city";
-      const budget = Math.max(100, Math.min(500_000, Math.round(Number(body.budget) || 5000)));
+      const rawBudget =
+        body.budget === undefined || body.budget === null ? 5000 : Number(body.budget);
+      if (!Number.isFinite(rawBudget)) {
+        sendJson(res, 400, {
+          success: false,
+          error: "Invalid budget: must be a finite number",
+          data: { status: 400 },
+        });
+        return;
+      }
+      const budget = Math.max(100, Math.min(500_000, Math.round(rawBudget)));
       const profileKey = typeof body.familyProfile === "string" ? body.familyProfile : "all";
       const rawDiet = body.diet && typeof body.diet === "object" && !Array.isArray(body.diet) ? body.diet : {};
       const derivedDiet = {
@@ -578,19 +601,30 @@ export function createMockOfdHandler() {
     }
 
     if (req.method === "GET" && pathname === "/x5/charity/ledger") {
-      const header = "receiptHash,date,chain,source,amountRub,basketsEq,cityName";
+      const chainRu = { "5ka": "Пятёрочка", perekrestok: "Перекрёсток", chizhik: "Чижик" };
+      const header = "Код квитанции (0-PII);Дата (МСК);Сеть;Источник;Сумма (₽);Наборов (300 ₽);Город";
       const rows = ledger.map((e) =>
         [
-          e.receiptHash,
-          e.date,
-          e.chain,
+          escapeCsvCell(e.receiptHash),
+          escapeCsvCell(e.date),
+          escapeCsvCell(chainRu[e.chain] || e.chain),
           escapeCsvCell(e.source),
-          e.amountRub,
-          e.basketsEq,
+          formatCsvNumber(e.amountRub),
+          formatCsvNumber(e.basketsEq),
           escapeCsvCell(e.cityName),
-        ].join(","),
+        ].join(";"),
       );
-      const csv = `\uFEFF# тестовый стенд ОФД (5555), 0-PII; итого: ${totalDonatedRub} ₽\n${header}\n${rows.join("\n")}`;
+      const totalBaskets = ledger.reduce((s, e) => s + e.basketsEq, 0);
+      const totalRow = [
+        "ИТОГО",
+        escapeCsvCell(`Записей (стенд ОФД 5555): ${ledger.length}`),
+        "—",
+        "Общий итог стенда (0-PII)",
+        formatCsvNumber(totalDonatedRub),
+        formatCsvNumber(totalBaskets),
+        "—",
+      ].join(";");
+      const csv = `\uFEFF${[header, ...rows, totalRow].join("\r\n")}\r\n`;
       sendJson(res, 200, {
         success: true,
         data: {

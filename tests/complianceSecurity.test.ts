@@ -57,6 +57,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(escapeCsvCell("+1+1")).toBe("'+1+1");
     expect(escapeCsvCell("-2+3")).toBe("'-2+3");
     expect(escapeCsvCell("@SUM(A1:A2)")).toBe("'@SUM(A1:A2)");
+    expect(escapeCsvCell("a;b")).toBe('"a;b"');
 
     const csv = ledgerToCsvExport([
       {
@@ -408,11 +409,14 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
 
     const csvLines = String((ledgerRes.payload.data as any).csv)
       .replace(/^\uFEFF/, "")
+      .trimEnd()
       .split("\r\n");
     expect(csvLines[0]).toBe(
-      `# последние ${exported.entries.length} записей (без демо-сидов); общий итог: ${spin.state.x5.donationsRub} ₽`,
+      "Код квитанции (0-PII);Дата (МСК);Сеть;Источник;Сумма (₽);Наборов (300 ₽);Город",
     );
-    expect(csvLines[1]).toBe("receiptHash,date,chain,source,amountRub,basketsEq,cityName");
+    expect(csvLines[csvLines.length - 1]).toContain(
+      `ИТОГО;Записей (без демо): ${exported.entries.length};—;Общий итог с учётом баланса;${String(spin.state.x5.donationsRub).replace(".", ",")};`,
+    );
     expect(csvLines.length).toBe(2 + exported.entries.length);
   });
 

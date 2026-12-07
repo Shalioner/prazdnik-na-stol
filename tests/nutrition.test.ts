@@ -9,6 +9,7 @@ import {
   buildHolidayBasket,
   calculateBasketNutrition,
   compareAgainstCarbHeavyBaseline,
+  computeRegionalNutrientCostRankings,
 } from "../src/core/pricing";
 
 describe("Расчёт дней и КБЖУ по МР 2.3.1.0253-21", () => {
@@ -222,5 +223,55 @@ describe("Расчёт дней и КБЖУ по МР 2.3.1.0253-21", () => {
     expect(ba.baselineProteinSharePct).toBe(13);
     expect(ba.balancedProduceAndDairyCount).toBe(9);
     expect(ba.baselineProduceAndDairyCount).toBe(1);
+  });
+
+  it("считает 5 микронутриентов «скрытого голода» и рейтинг доступных источников по ценам региона", () => {
+    for (const product of REGIONS_DATASET.products) {
+      const ref = PRODUCT_NUTRITION_BY_ID[product.id];
+      expect(ref.calciumMgPer100g, `${product.id}.Ca`).toBeGreaterThanOrEqual(0);
+      expect(ref.ironMgPer100g, `${product.id}.Fe`).toBeGreaterThanOrEqual(0);
+      expect(ref.vitaminCMgPer100g, `${product.id}.VitC`).toBeGreaterThanOrEqual(0);
+      expect(ref.vitaminAMcgPer100g, `${product.id}.VitA`).toBeGreaterThanOrEqual(0);
+      expect(ref.fiberGPer100g, `${product.id}.Fiber`).toBeGreaterThanOrEqual(0);
+    }
+
+    const saBasket = buildHolidayBasket({
+      regionId: "sa",
+      settlement: "city",
+      budget: 5000,
+      x5CharityDiscount: false,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+      customPrices: null,
+    });
+    const nut = calculateBasketNutrition(saBasket.items, "family_kids", 1);
+    expect(nut.micronutrients.perDayCoveragePct.calcium).toBeGreaterThan(20);
+    expect(nut.micronutrients.perDayCoveragePct.iron).toBeGreaterThan(20);
+    expect(nut.micronutrients.perDayCoveragePct.vitaminC).toBeGreaterThan(20);
+    expect(nut.micronutrients.perDayCoveragePct.vitaminA).toBeGreaterThan(20);
+    expect(nut.micronutrients.perDayCoveragePct.fiber).toBeGreaterThan(20);
+    expect(PRODUCT_NUTRITION_BY_ID[nut.micronutrients.recommendedBoostProductId]).toBeDefined();
+
+    const effPrices = buildEffectivePriceMap(saBasket.region, "city", false, null);
+    const cmp = compareAgainstCarbHeavyBaseline(
+      saBasket.items,
+      "family_kids",
+      saBasket.singleBasketFinal || 5000,
+      effPrices,
+    );
+    expect(cmp.micronutrientCompare).toHaveLength(5);
+    const caRow = cmp.micronutrientCompare.find((r) => r.key === "calcium")!;
+    const vitARow = cmp.micronutrientCompare.find((r) => r.key === "vitaminA")!;
+    const vitCRow = cmp.micronutrientCompare.find((r) => r.key === "vitaminC")!;
+    expect(caRow.balancedDayPct).toBeGreaterThan(caRow.baselineDayPct);
+    expect(vitARow.balancedDayPct).toBeGreaterThan(vitARow.baselineDayPct);
+    expect(vitCRow.balancedDayPct).toBeGreaterThan(vitCRow.baselineDayPct);
+
+    const rankings = computeRegionalNutrientCostRankings(effPrices);
+    expect(rankings.cheapestProtein100g).toHaveLength(3);
+    expect(rankings.cheapestCalcium1000mg).toHaveLength(3);
+    expect(rankings.cheapestVitaminC100mg).toHaveLength(3);
+    expect(rankings.cheapestProtein100g[0].costPerTargetUnitRub).toBeLessThanOrEqual(
+      rankings.cheapestProtein100g[1].costPerTargetUnitRub,
+    );
   });
 });

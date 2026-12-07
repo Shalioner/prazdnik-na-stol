@@ -53,6 +53,7 @@ import {
   buildEmptyStorePriceTemplateCsv,
   buildHolidayBasket,
   computeFundRegionalImpact,
+  computeRegionalStressTest,
   computeRegionalTopUpPlan,
   fundImpactToCsv,
   loadCustomPriceOverride,
@@ -133,6 +134,7 @@ renderFundRegionComparisons();
 let activeFundBudget = 1_000_000;
 let activeTopUpRegionId = "sa";
 let activeTopUpFamilies = 100;
+let activeStressPreset: "base" | "shock10" | "shock20" | "no_chicken" = "base";
 let activeCartogramDistrict = "all";
 let activeCartogramSort: "geo" | "topup" = "geo";
 let latestRegionalImpactRows = computeFundRegionalImpact(1_000_000).allRegions;
@@ -203,6 +205,55 @@ function renderRegionalTopUpCalculator() {
     const val = Number(btn.dataset.topupFamilies || 0);
     btn.className = val === activeTopUpFamilies ? "btn-primary" : "btn-secondary";
   });
+
+  renderRegionalStressTest();
+}
+
+function renderRegionalStressTest() {
+  const resultEl = document.getElementById("fund-stress-result");
+  if (!resultEl) return;
+  const presetParams =
+    activeStressPreset === "shock10"
+      ? { priceShockPct: 10, unavailableIds: [] }
+      : activeStressPreset === "shock20"
+        ? { priceShockPct: 20, unavailableIds: [] }
+        : activeStressPreset === "no_chicken"
+          ? { priceShockPct: 0, unavailableIds: ["chicken"] }
+          : { priceShockPct: 0, unavailableIds: [] };
+
+  const st = computeRegionalStressTest({
+    regionId: activeTopUpRegionId,
+    familiesCount: activeTopUpFamilies,
+    fundBudgetRub: activeFundBudget,
+    certNominalRub: 5000,
+    ...presetParams,
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-stress-preset]").forEach((btn) => {
+    const key = btn.dataset.stressPreset;
+    btn.className = key === activeStressPreset ? "btn-primary" : "btn-secondary";
+  });
+
+  const fmt = (n: number) => n.toLocaleString("ru-RU");
+  const deltaBadge =
+    st.deltaPerFamilyRub > 0
+      ? `<span style="color:#b45309;font-weight:800;">+${fmt(st.deltaPerFamilyRub)} ₽/семья</span>`
+      : `<span style="color:#15803d;font-weight:800;">базовый уровень</span>`;
+  const extraLine =
+    st.extraFundNeededForNFamiliesRub > 0
+      ? `Чтобы удержать <b>100% стола на ${fmt(st.familiesCount)} семей</b> в этом сценарии, фонду понадобится дополнительно <b>+${fmt(st.extraFundNeededForNFamiliesRub)} ₽</b> (доплата на 1 семью: <b>${fmt(st.stressedTopUpPerFamilyRub)} ₽</b> вместо ${fmt(st.baseTopUpPerFamilyRub)} ₽).`
+      : `При этом сценарии в регионе <b>${escapeHtml(st.regionName)}</b> номинал 5&nbsp;000&nbsp;₽ сохраняет полный стол без дополнительной доплаты.`;
+  const lostLine =
+    st.familiesLostWithoutExtraBudget > 0
+      ? `Без индексации бюджета ${fmt(st.fundBudgetRub)} ₽ закроет на <b>${fmt(st.familiesLostWithoutExtraBudget)} полн. столов меньше</b> (${fmt(st.baseEqualTablesOnBudget)} → ${fmt(st.stressedEqualTablesOnBudget)}).`
+      : `Охват фиксированного бюджета ${fmt(st.fundBudgetRub)} ₽ сохраняется (${fmt(st.stressedEqualTablesOnBudget)} полн. столов).`;
+
+  resultEl.innerHTML = `
+    <div><b>${escapeHtml(st.regionName)}</b> · Стол 25 поз.: <b>${fmt(st.stressedFullTableCostRub)} ₽</b> (база ${fmt(st.baseFullTableCostRub)} ₽ · ${deltaBadge})</div>
+    <div>${extraLine}</div>
+    <div>${lostLine} По РФ доплата к 5&nbsp;000&nbsp;₽ нужна в <b>${st.regionsNeedingTopUpStressed} из 85</b> субъектов (в базе: ${st.regionsNeedingTopUpBase}).</div>
+    ${st.substitutionNote ? `<div class="x5-sub" style="color:#8a4b08;">${escapeHtml(st.substitutionNote)}</div>` : ""}
+  `;
 }
 
 function renderFundImpact(budgetRub: number) {
@@ -212,10 +263,8 @@ function renderFundImpact(budgetRub: number) {
   const medianNote = document.getElementById("fund-impact-median-note");
   const fixedCertsCount = Math.floor(budgetRub / 5000);
   if (medianNote) {
-    const csvSuffix = activeCsv
-      ? ` · Прайс «${activeCsv.fileName}» применён только в конструкторе`
-      : "";
-    medianNote.textContent = `На ${budgetRub.toLocaleString("ru-RU")} ₽ при номинале 5 000 ₽ — ${fixedCertsCount.toLocaleString("ru-RU")} сертификатов. Медиана полного стола (25 поз., чистый Росстат без скидок) по 85 субъектам: ${summary.medianTableCostRub.toLocaleString("ru-RU")} ₽ (~${summary.familiesAtMedian} полных столов · ${summary.dataPeriod})${csvSuffix}`;
+    const csvSuffix = activeCsv ? ` · Прайс «${activeCsv.fileName}» (только конструктор)` : "";
+    medianNote.textContent = `Бюджет ${budgetRub.toLocaleString("ru-RU")} ₽ = ${fixedCertsCount.toLocaleString("ru-RU")} серт. по 5 000 ₽ · Медиана стола (Росстат, ${summary.dataPeriod}): ${summary.medianTableCostRub.toLocaleString("ru-RU")} ₽ (~${summary.familiesAtMedian} полн. столов)${csvSuffix}`;
   }
   const renderRows = (rows: typeof summary.mostAffordable) =>
     rows
@@ -323,6 +372,17 @@ document.querySelectorAll<HTMLButtonElement>("[data-topup-families]").forEach((b
   });
 });
 
+document.querySelectorAll<HTMLButtonElement>("[data-stress-preset]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.stressPreset;
+    if (key === "base" || key === "shock10" || key === "shock20" || key === "no_chicken") {
+      activeStressPreset = key;
+      renderRegionalStressTest();
+      playSfx("click");
+    }
+  });
+});
+
 document.querySelectorAll<HTMLButtonElement>("[data-fund-budget]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const val = Number(btn.dataset.fundBudget || 1_000_000);
@@ -351,12 +411,12 @@ function refreshCustomCsvStatus() {
   const resetBtn = document.getElementById("btn-reset-custom-csv") as HTMLButtonElement | null;
   if (active) {
     if (statusEl) {
-      statusEl.textContent = `Активен локальный прайс «${active.fileName}» (${active.matchedCount} товаров, ${active.uploadedAt}) для конструктора корзины. Расчёт 85 субъектов Росстата (разделы 1 и 7) изолирован и не искажается.`;
+      statusEl.textContent = `Активен локальный прайс «${active.fileName}» (${active.matchedCount} поз., ${active.uploadedAt}) для конструктора; карта 85 регионов не меняется.`;
     }
     if (resetBtn) resetBtn.style.display = "inline-flex";
   } else {
     if (statusEl) {
-      statusEl.textContent = "Сейчас активны официальные цены Росстата (октябрь 2026). Файл не отправляется на сервер.";
+      statusEl.textContent = "Активны цены Росстата (окт. 2026). Свой CSV пересчитает конструктор, не меняя карту 85 регионов.";
     }
     if (resetBtn) resetBtn.style.display = "none";
   }
@@ -1722,6 +1782,34 @@ function scheduleLiveRefresh() {
   }, 120);
 }
 
+document.getElementById("btn-fund-print-pdf")?.addEventListener("click", () => {
+  playSfx("click");
+  try {
+    window.print();
+  } catch {
+    // ignore in headless mode
+  }
+});
+
+document.getElementById("btn-admin-print-pdf")?.addEventListener("click", () => {
+  playSfx("click");
+  try {
+    window.print();
+  } catch {
+    // ignore in headless mode
+  }
+});
+
+const skuRefEl = document.getElementById("fund-reconcile-sku-ref-list");
+if (skuRefEl) {
+  skuRefEl.innerHTML = REGIONS_DATASET.products
+    .map(
+      (p) =>
+        `<span style="display:inline-block;margin:2px 6px 2px 0;padding:1px 6px;border-radius:6px;background:#fff;border:1px solid #d5e6d3;"><code>${escapeHtml(p.id)}</code> — ${escapeHtml(p.name)} (${escapeHtml(p.unit)})</span>`,
+    )
+    .join(" ");
+}
+
 document.getElementById("btn-admin-export-csv")?.addEventListener("click", () => {
   if (!currentAdminSnapshot) {
     showToast("Сначала загрузите данные для выгрузки");
@@ -2000,6 +2088,10 @@ if (import.meta.env.VITE_FUNDCORE_ONLY === "1") {
     .forEach((el) => {
       el.style.display = "none";
     });
+  document.querySelectorAll<HTMLElement>("[data-fundcore-only]").forEach((el) => {
+    el.hidden = false;
+    el.style.display = "";
+  });
 }
 
 mountCardLinkWidget({
@@ -2011,6 +2103,31 @@ mountCardLinkWidget({
     showToast(`Демо-чек: +${receipt.charityRub} ₽ зачислено в фонд (${receiptHash})`);
   },
 });
+
+function openDetailsForHash() {
+  const rawHash = window.location.hash.replace(/^#/, "");
+  if (!rawHash) return;
+  let targetId = rawHash;
+  try {
+    targetId = decodeURIComponent(rawHash);
+  } catch {
+    // ignore malformed hash
+  }
+  const target = document.getElementById(targetId);
+  if (!target) return;
+  if (target instanceof HTMLDetailsElement) {
+    target.open = true;
+  }
+  const parentDetails = target.closest("details");
+  if (parentDetails) {
+    parentDetails.open = true;
+  }
+  requestAnimationFrame(() => {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+openDetailsForHash();
+window.addEventListener("hashchange", openDetailsForHash);
 
 // Start 60s jury tour AFTER full async layout & listener registration (prevents scroll drift & click races)
 {

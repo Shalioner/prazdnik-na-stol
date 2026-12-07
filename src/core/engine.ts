@@ -2943,6 +2943,7 @@ export function dispatchX5Action(
       memories: "Пары добра",
       flappy: "Полёт маскота",
       shelf_inspector: "Ревизор полки",
+      rescue_basket: "Спаси корзину семьи",
     };
     const rawGameId = String(body?.gameId || "basket");
     const gameId = Object.prototype.hasOwnProperty.call(ALLOWED_GAME_TITLES, rawGameId)

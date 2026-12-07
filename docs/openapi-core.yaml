@@ -101,6 +101,11 @@ components:
               type: boolean
             noOven:
               type: boolean
+            allergies:
+              type: array
+              items:
+                type: string
+                enum: [nuts, citrus, dairy, gluten, fish, eggs, pork]
     CharityLedgerEntry:
       type: object
       required: [receiptHash, date, chain, source, amountRub, basketsEq, cityName]

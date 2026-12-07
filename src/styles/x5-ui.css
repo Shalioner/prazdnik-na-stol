@@ -232,6 +232,9 @@ html, body {
   position: relative; padding: 8px 4px; gap: 3px; border: none; background: transparent;
   border-radius: 13px; font-family: var(--x5-font); font-size: 10.5px; font-weight: 600; cursor: pointer;
 }
+.x5-sl-dock .bottom-dock button[aria-current] {
+  color: #1f6618;
+}
 .x5-sl-dock .bottom-dock button:focus-visible { outline: 2px solid var(--x5-green); outline-offset: -2px; }
 .x5-sl-dock .bottom-dock .menu-glyph { width: 22px; height: 22px; }
 .x5-sl-dock .dock-indicator {
@@ -443,8 +446,8 @@ html, body {
 }
 .btn-primary:hover { background: var(--x5-green-hover); }
 .btn-primary:disabled,
-.btn-primary.is-limit-disabled { background: #d6dcd4; color: #859187; cursor: not-allowed; }
-.btn-primary.is-limit-disabled:hover { background: #d6dcd4; }
+.btn-primary.is-limit-disabled { background: #dce2da; color: #4b5c50; cursor: not-allowed; }
+.btn-primary.is-limit-disabled:hover { background: #dce2da; }
 .btn-secondary {
   height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--x5-rule);
   background: #fff; color: var(--x5-ink); font-family: var(--x5-font);
@@ -1969,7 +1972,7 @@ html, body {
   font-size: 11.5px;
 }
 .x5-site-footer a {
-  color: rgba(25, 48, 34, 0.56);
+  color: #3a5242;
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
@@ -2016,16 +2019,50 @@ html, body {
   text-decoration: underline;
 }
 
+.x5-hud-role-pill,
 .x5-hud-fund-pill {
-  background: #eaf7e8 !important;
-  border-color: rgba(46, 139, 34, 0.4) !important;
-  color: #1b6615 !important;
   font-weight: 800 !important;
   text-decoration: none;
   white-space: nowrap;
 }
+.x5-hud-role-pill {
+  background: rgba(254, 254, 254, 0.9) !important;
+  border-color: rgba(25, 48, 34, 0.18) !important;
+  color: var(--x5-ink) !important;
+}
+.x5-hud-role-pill:hover {
+  background: #ffffff !important;
+}
+.x5-hud-role-pill.is-active {
+  background: var(--x5-ink) !important;
+  border-color: var(--x5-ink) !important;
+  color: #ffffff !important;
+}
+.x5-hud-fund-pill {
+  background: #eaf7e8 !important;
+  border-color: rgba(46, 139, 34, 0.4) !important;
+  color: #1b6615 !important;
+}
 .x5-hud-fund-pill:hover {
   background: #dcf2d9 !important;
+}
+.x5-hud-fund-pill.is-active {
+  background: #1b6615 !important;
+  border-color: #1b6615 !important;
+  color: #ffffff !important;
+}
+@media (max-width: 480px) {
+  #x5-hud-context-region {
+    max-width: 132px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .x5-hud-role-pill,
+  .x5-hud-fund-pill {
+    padding: 0 8px !important;
+    font-size: 11.5px !important;
+  }
 }
 .bottom-dock #x5-dock-deeds {
   position: relative;

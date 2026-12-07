@@ -458,13 +458,16 @@ async function main() {
       return {
         hasCompactDays: (document.getElementById("c-nut-compact-headline")?.innerText || "").includes("дн."),
         hasBeforeAfter: (document.getElementById("c-nut-before-after")?.innerText || "").includes("До / После"),
+        hasMicronutrients:
+          /микронутриентов/i.test(document.getElementById("c-nut-before-after")?.innerText || "") &&
+          /Кальций/i.test(document.getElementById("c-nut-before-after")?.innerText || ""),
         mealSlotsCount: document.querySelectorAll("#c-meal-planner .meal-slot-row").length,
         storePanelOpen: Boolean(document.getElementById("c-store-checklist-panel")?.classList.contains("open")),
         tourVisible: Boolean(document.getElementById("x5-jury-tour-card")),
         gamingRegionHidden: regHidden,
         hudDonationsHidden: donHidden,
         noHeroGamingKpis: document.querySelectorAll(".ach-kpis, #mascot-guide-card").length === 0,
-        noRoomInHeroLinks: !heroLinksHasRoom,
+        hasRoomInHeroLinks: heroLinksHasRoom,
         heroGapHasThreeRegions:
           /3[\s\u00a0]864/.test(heroGapTxt) && /6[\s\u00a0]242/.test(heroGapTxt) && /7[\s\u00a0]357/.test(heroGapTxt),
         contextRegionMatchesYakutsk: /Якутск/i.test(ctxRegionTxt),
@@ -474,13 +477,14 @@ async function main() {
     if (
       !indexHubAudit.hasCompactDays ||
       !indexHubAudit.hasBeforeAfter ||
+      !indexHubAudit.hasMicronutrients ||
       indexHubAudit.mealSlotsCount !== 4 ||
       !indexHubAudit.storePanelOpen ||
       !indexHubAudit.tourVisible ||
       !indexHubAudit.gamingRegionHidden ||
       !indexHubAudit.hudDonationsHidden ||
       !indexHubAudit.noHeroGamingKpis ||
-      !indexHubAudit.noRoomInHeroLinks ||
+      !indexHubAudit.hasRoomInHeroLinks ||
       !indexHubAudit.heroGapHasThreeRegions ||
       !indexHubAudit.contextRegionMatchesYakutsk
     ) {
@@ -759,17 +763,24 @@ async function main() {
 
     const [dlCsv] = await Promise.all([page.waitForEvent("download"), page.click("#btn-dl-csv")]);
     const csvText = fs.readFileSync(await dlCsv.path(), "utf8");
-    if (!csvText.includes("receiptHash,date,chain,source,amountRub,basketsEq,cityName")) {
-      throw new Error("CSV export header mismatch");
+    if (!csvText.startsWith("\uFEFFКод квитанции (0-PII);Дата (МСК);Сеть;Источник;Сумма (₽);Наборов (300 ₽);Город")) {
+      throw new Error(`CSV export header mismatch: ${csvText.split(/\r?\n/)[0] || ""}`);
+    }
+    if (/^\uFEFF?#/m.test(csvText)) {
+      throw new Error("CSV export must not contain raw '#' comment lines");
     }
     if (/@|\+7\d{9}|8\d{10}|4\d{15}/.test(csvText)) {
       throw new Error("CSV export matched PII pattern");
     }
-    const csvTotalMatch = csvText.match(/общий итог:\s*([0-9]+(?:\.[0-9]+)?)\s*₽/i);
-    if (!csvTotalMatch) {
-      throw new Error(`CSV export missing total comment line: ${csvText.split(/\r?\n/)[0] || ""}`);
+    const totalRow = csvText
+      .replace(/^\uFEFF/, "")
+      .trimEnd()
+      .split(/\r?\n/)
+      .find((line) => line.startsWith("ИТОГО;"));
+    if (!totalRow) {
+      throw new Error("CSV export missing ИТОГО summary row");
     }
-    const csvTotalRub = Number(csvTotalMatch[1]);
+    const csvTotalRub = Number((totalRow.split(";")[4] || "").replace(",", "."));
     if (csvTotalRub !== parsedJson.donationsRubTotal) {
       throw new Error(
         `CSV total (${csvTotalRub}) does not match JSON donationsRubTotal (${parsedJson.donationsRubTotal})`,
@@ -792,6 +803,20 @@ async function main() {
     await page.waitForURL(/fund\.html/i, { timeout: 10000 });
     await page.waitForSelector("#fund-iframe-code");
     await page.waitForSelector("#fund-integration-schema");
+    await page.waitForSelector("#fund-region-cartogram [data-cartogram-region]");
+    const cartogramAboveFold = await page.evaluate(() => {
+      const shell = document.querySelector(".fund-scroll-shell");
+      const shellRect = shell ? shell.getBoundingClientRect() : null;
+      const tiles = Array.from(document.querySelectorAll("#fund-region-cartogram [data-cartogram-region]"));
+      const clipped = tiles.filter((t) => {
+        const r = t.getBoundingClientRect();
+        return !shellRect || r.top < shellRect.top - 1 || r.bottom > shellRect.bottom + 1;
+      }).length;
+      return { total: tiles.length, clipped };
+    });
+    if (cartogramAboveFold.total !== 85 || cartogramAboveFold.clipped !== 0) {
+      throw new Error(`85-region cartogram above-fold check failed at 1440x900: ${JSON.stringify(cartogramAboveFold)}`);
+    }
     await page.waitForSelector("#btn-load-demo-csv");
     await page.click("#btn-load-demo-csv");
     await page.waitForTimeout(150);
@@ -832,6 +857,20 @@ async function main() {
     }
     await page.selectOption("#fund-topup-region", "sa");
     await page.click('[data-topup-families="100"]');
+    // Verify offline price-shock & SKU-substitution stress-test in fund.html
+    await page.click('[data-stress-preset="shock20"]');
+    await page.waitForTimeout(80);
+    const stressShockTxt = await page.locator("#fund-stress-result").innerText();
+    if (!/дополнительно/i.test(stressShockTxt)) {
+      throw new Error(`Expected stress-test shock20 output, got: "${stressShockTxt}"`);
+    }
+    await page.click('[data-stress-preset="no_chicken"]');
+    await page.waitForTimeout(80);
+    const stressSubTxt = await page.locator("#fund-stress-result").innerText();
+    if (!/Курица недоступна/i.test(stressSubTxt)) {
+      throw new Error(`Expected stress-test no_chicken output, got: "${stressSubTxt}"`);
+    }
+    await page.click('[data-stress-preset="base"]');
     await page.click('#fund-card-link-mount [data-cl-preset="75555555555"]');
     await page.waitForSelector("#fund-card-link-mount [data-cl-state='linked']", { timeout: 5000 });
     const cardMaskAndStorage = await page.evaluate(() => ({
@@ -1378,6 +1417,10 @@ async function main() {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${BASE_URL}/learn.html`, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-open-module="nutrition"]', { timeout: 5000 });
+      const modulesCount = await page.locator("[data-open-module]").count();
+      if (modulesCount !== 4) {
+        throw new Error(`Expected 4 learn modules, got ${modulesCount}`);
+      }
       await page.click('[data-open-module="nutrition"]');
       await page.waitForSelector('[data-fact-opt="b"]', { timeout: 5000 });
       await page.click('[data-fact-opt="b"]');
@@ -1393,6 +1436,33 @@ async function main() {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(250);
       learnMobileOverflow = await checkMobileNoOverflow(page, "learn.html");
+
+      // Rescue basket regional game & A4 cheat-sheet checks
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.click("#lesson-back-home");
+      await page.waitForSelector("#learn-open-rescue-btn", { timeout: 5000 });
+      await page.click("#learn-open-rescue-btn");
+      await page.waitForSelector("[data-apply-rescue-opt]", { timeout: 5000 });
+      await page.locator("[data-apply-rescue-opt]").first().click();
+      await page.waitForTimeout(150);
+      const rescueHudTxt = await page.locator(".rescue-hud").innerText();
+      if (!/1\s*\/\s*5/.test(rescueHudTxt)) {
+        throw new Error(`Expected Rescue Basket HUD 1 / 5 after first swap, got: "${rescueHudTxt}"`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(200);
+      await checkMobileNoOverflow(page, "learn.html#rescue");
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.click("#learn-cheatsheet-btn");
+      await page.waitForSelector(".cheatsheet-a4", { timeout: 5000 });
+      const csText = await page.locator(".cheatsheet-a4").innerText();
+      if (!/Памятка осознанной покупки/i.test(csText)) {
+        throw new Error(`Expected A4 cheat-sheet heading, got: "${csText.slice(0, 120)}"`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(200);
+      await checkMobileNoOverflow(page, "learn.html#cheatsheet");
     }
 
     // 9. No-WebGL fallback verification (index.html, bathroom.html, deeds.html)

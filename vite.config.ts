@@ -29,6 +29,12 @@ function pruneStage2AssetsInFundCoreBuild(): Plugin {
     configResolved(config) {
       outDirAbs = resolve(config.root, config.build.outDir);
     },
+    transformIndexHtml(html) {
+      if (!isFundCoreOnly) return html;
+      return html
+        .replace(/<span\s+data-stage2-only="1">[\s\S]*?<\/span>/g, "")
+        .replace(/<span\s+data-fundcore-only="1"\s+hidden>/g, "<span data-fundcore-only=\"1\">");
+    },
     closeBundle() {
       if (!isFundCoreOnly) return;
       // Remove Stage-2 3D/game-only copied public assets from the FundCore build output only (never touches public/)

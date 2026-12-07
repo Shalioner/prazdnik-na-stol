@@ -1222,6 +1222,27 @@ function renderConstructor() {
     const baseAnimalPct = 4;
     const balAnimalPct = ba.balancedAnimalProteinG > 0 ? 100 : 4;
     const shareDelta = ba.balancedProteinSharePct - ba.baselineProteinSharePct;
+    const microCardsHtml = ba.micronutrientCompare
+      .map((m) => {
+        const tierCls = m.balancedDayPct >= 75 ? "ok" : m.balancedDayPct >= 45 ? "mid" : "low";
+        const barWidth = Math.min(100, Math.max(4, m.balancedDayPct));
+        const deltaBadge =
+          m.deltaPp > 0
+            ? `<span style="color:#15803d;font-weight:800;">+${m.deltaPp}%</span>`
+            : `<span style="color:#64748b;font-weight:700;">${m.balancedDayPct}%</span>`;
+        return `
+          <div class="ba-micro-card">
+            <div class="ba-micro-head"><b>${escapeHtml(m.label)}</b>${deltaBadge}</div>
+            <div class="ba-micro-nums">Углев.: ${m.baselineDayPct}% → Наш: <b>${m.balancedDayPct}%</b>/день</div>
+            <div class="ba-micro-track" aria-hidden="true"><div class="ba-micro-fill ${tierCls}" style="width:${barWidth}%"></div></div>
+          </div>
+        `;
+      })
+      .join("");
+    const microTipHtml =
+      nut.micronutrients.weakestPct < 85
+        ? `<div class="ba-micro-tip"><b>Слабое звено корзины:</b> ${escapeHtml(nut.micronutrients.weakestLabel)} (${nut.micronutrients.weakestPct}% сут. нормы/день) — быстрее всего докроет: <b>${escapeHtml(nut.micronutrients.recommendedBoostProductName)}</b>.</div>`
+        : `<div class="ba-micro-tip"><b>Микронутриенты закрыты ровно:</b> все 5 показателей «скрытого голода» ≥ 85% суточной нормы на день рациона.</div>`;
     baEl.innerHTML = `
       <div style="font-weight:900;color:#1b6615;">Сравнение «До / После» на те же ${ba.budgetRub.toLocaleString("ru-RU")} ₽ (защита от «скрытого голода»)</div>
       <div class="ba-compare-grid">
@@ -1239,6 +1260,11 @@ function renderConstructor() {
           <div class="ba-bar-track" aria-hidden="true"><div class="ba-bar-fill good" style="width:${balAnimalPct}%"></div></div>
           <div>Доля белка: <b>${ba.balancedProteinSharePct}% ккал</b>${shareDelta > 0 ? ` <span style="color:#15803d;">(+${shareDelta} п.п.)</span>` : ""} · Овощи / молочка: <b>${ba.balancedProduceAndDairyCount} поз.</b></div>
         </div>
+      </div>
+      <div class="ba-micro-box">
+        <div style="font-weight:800;color:#193022;">Покрытие 5 микронутриентов «скрытого голода» (на день рациона, МР 2.3.1.0253-21)</div>
+        <div class="ba-micro-grid">${microCardsHtml}</div>
+        ${microTipHtml}
       </div>
       <div class="x5-sub" style="margin-top:6px;">${ba.summaryText}</div>
     `;

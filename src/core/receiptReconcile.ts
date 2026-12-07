@@ -1,5 +1,5 @@
 import { calcItemPrice, REGIONS_DATASET } from "./pricing";
-import { escapeCsvCell, stripPiiFromText } from "./sanitize";
+import { escapeCsvCell, formatCsvNumber, stripPiiFromText } from "./sanitize";
 
 export interface ReconcileRowResult {
   lineNumber: number;
@@ -107,18 +107,14 @@ function parseNumberCell(raw: string): number {
   return Number(normalized);
 }
 
+const RECONCILE_TEMPLATE_HEADER =
+  "Код чека (без ФИО);Регион (код или название);Товар (код или название);Цена за фасовку (₽);Кол-во;Сеть;Дата (ГГГГ-ММ-ДД)";
+
 /**
- * Пустой шаблон CSV для полевой сверки реальных чеков (0 строк данных, 0 ПДн).
+ * Пустой шаблон CSV для полевой сверки реальных чеков (0 строк данных, 0 ПДн, разделитель ';', UTF-8 BOM).
  */
 export function buildEmptyReceiptReconcileTemplateCsv(): string {
-  const skuUnitsHint = REGIONS_DATASET.products.map((p) => `${p.id} (${p.unit})`).join(", ");
-  return [
-    "\uFEFF# Шаблон сверки реальных чеков БФ «Выручаем» (без персональных данных, 152-ФЗ: не указывайте ФИО, телефон, email или номер карты)",
-    "# Колонки: receipt_id (обезличенный код чека), region_id (например mow, ta, sa, mo, pri), product_id, actual_price_rub (цена за указанную ниже эталонную фасовку), qty (шт., от 0.05 до 100, по умолчанию 1), chain (5ka/perekrestok/chizhik/other), date (YYYY-MM-DD)",
-    `# Эталонные product_id и фасовки (unit): ${skuUnitsHint}`,
-    "receipt_id,region_id,product_id,actual_price_rub,qty,chain,date",
-    "",
-  ].join("\n");
+  return `\uFEFF${RECONCILE_TEMPLATE_HEADER}\r\n`;
 }
 
 /**
@@ -126,19 +122,18 @@ export function buildEmptyReceiptReconcileTemplateCsv(): string {
  * НЕ является реальными чеками магазинов.
  */
 export function buildDemoReceiptReconcileCsv(): string {
-  return [
-    "\uFEFF# ДЕМО-ПРИМЕР (5555) — синтетические строки для проверки инструмента сверки, НЕ реальные чеки",
-    "receipt_id,region_id,product_id,actual_price_rub,qty,chain,date",
-    "DEMO-5555-MOW-1,mow,chicken,455,1,5ka,2026-12-05",
-    "DEMO-5555-MOW-1,mow,potato,115,1,5ka,2026-12-05",
-    "DEMO-5555-MOW-1,mow,eggs,135,1,5ka,2026-12-05",
-    "DEMO-5555-MOW-1,mow,buckwheat,105,1,5ka,2026-12-05",
-    "DEMO-5555-SA-1,sa,chicken,655,1,other,2026-12-05",
-    "DEMO-5555-SA-1,sa,milk,155,1,other,2026-12-05",
-    "DEMO-5555-SA-1,sa,apples,355,1,other,2026-12-05",
-    "DEMO-5555-CHU-1,chu,chicken,955,1,other,2026-12-05",
-    "DEMO-5555-CHU-1,chu,eggs,255,1,other,2026-12-05",
-  ].join("\n");
+  const rows = [
+    ["ДЕМО-5555-MOW-1", "Москва", "Курица охлаждённая (тушка)", "455", "1", "Пятёрочка", "2026-12-05"],
+    ["ДЕМО-5555-MOW-1", "Москва", "Картофель", "115", "1", "Пятёрочка", "2026-12-05"],
+    ["ДЕМО-5555-MOW-1", "Москва", "Яйца куриные С1", "135", "1", "Пятёрочка", "2026-12-05"],
+    ["ДЕМО-5555-MOW-1", "Москва", "Крупа гречневая", "105", "1", "Пятёрочка", "2026-12-05"],
+    ["ДЕМО-5555-SA-1", "Республика Саха (Якутия)", "Курица охлаждённая (тушка)", "655", "1", "Другая сеть", "2026-12-05"],
+    ["ДЕМО-5555-SA-1", "Республика Саха (Якутия)", "Молоко пастеризованное 2.5%", "155", "1", "Другая сеть", "2026-12-05"],
+    ["ДЕМО-5555-SA-1", "Республика Саха (Якутия)", "Яблоки сезонные", "355", "1", "Другая сеть", "2026-12-05"],
+    ["ДЕМО-5555-CHU-1", "Чукотский АО", "Курица охлаждённая (тушка)", "955", "1", "Другая сеть", "2026-12-05"],
+    ["ДЕМО-5555-CHU-1", "Чукотский АО", "Яйца куриные С1", "255", "1", "Другая сеть", "2026-12-05"],
+  ].map((cols) => cols.map(escapeCsvCell).join(";"));
+  return `\uFEFF${[RECONCILE_TEMPLATE_HEADER, ...rows].join("\r\n")}\r\n`;
 }
 
 export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv"): ReceiptReconcileReport {
@@ -188,26 +183,30 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
     break;
   }
 
-  const colIdx = (aliases: string[]): number => {
+  const colIdx = (aliases: string[], prefixes: string[] = []): number => {
     for (const a of aliases) {
       const idx = headers.indexOf(a);
+      if (idx >= 0) return idx;
+    }
+    for (const p of prefixes) {
+      const idx = headers.findIndex((h) => h.startsWith(p));
       if (idx >= 0) return idx;
     }
     return -1;
   };
 
-  const idxReceipt = colIdx(["receipt_id", "receipt", "check_id", "чек"]);
-  const idxRegion = colIdx(["region_id", "region", "регион"]);
-  const idxProduct = colIdx(["product_id", "sku", "product", "товар", "позиция"]);
-  const idxPrice = colIdx(["actual_price_rub", "price_rub", "price", "цена"]);
-  const idxQty = colIdx(["qty", "quantity", "кол_во", "количество"]);
-  const idxChain = colIdx(["chain", "сеть", "store"]);
-  const idxDate = colIdx(["date", "дата"]);
+  const idxReceipt = colIdx(["receipt_id", "receipt", "check_id", "чек", "код_чека"], ["код_чека"]);
+  const idxRegion = colIdx(["region_id", "region", "регион", "субъект_рф"], ["регион", "субъект"]);
+  const idxProduct = colIdx(["product_id", "sku", "product", "товар", "позиция"], ["товар", "позиция"]);
+  const idxPrice = colIdx(["actual_price_rub", "price_rub", "price", "цена"], ["цена"]);
+  const idxQty = colIdx(["qty", "quantity", "кол_во", "количество"], ["кол_во", "количество"]);
+  const idxChain = colIdx(["chain", "сеть", "store", "торговая_сеть"], ["сеть"]);
+  const idxDate = colIdx(["date", "дата"], ["дата"]);
 
   const errors: string[] = [];
   if (headerIdx < 0 || idxRegion < 0 || idxProduct < 0 || idxPrice < 0) {
     errors.push(
-      "Ожидаются обязательные колонки: region_id, product_id, actual_price_rub (опционально receipt_id, qty).",
+      "Ожидаются обязательные колонки: Регион (region_id), Товар (product_id), Цена (actual_price_rub) — скачайте пустой шаблон CSV.",
     );
   }
 
@@ -261,7 +260,11 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
         continue;
       }
 
-      const region = regionById.get(rawRegion) || regionByName.get(rawRegion);
+      const normalizedRegion = rawRegion.replace(/\bавтономный округ\b/g, "ао");
+      const region =
+        regionById.get(rawRegion) ||
+        regionByName.get(rawRegion) ||
+        regionByName.get(normalizedRegion);
       let product = productById.get(rawProduct) || productByName.get(rawProduct);
       let ambiguousProductCandidates: string[] | null = null;
       if (!product && rawProduct.length >= 4) {
@@ -457,23 +460,56 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
 }
 
 export function exportReconcileReportCsv(report: ReceiptReconcileReport): string {
-  const modeTag = report.hasDemoRows ? "ДЕМО-5555 (не реальные чеки)" : "Полевая сверка (0-PII)";
-  const meta = `# Отчёт сверки чеков (${modeTag}) · совпало ${report.matchedRows} строк · MAPE ${report.meanAbsPctError}% · дельта ${report.totalDeltaPct}%`;
-  const header = "receipt_id,region_id,region_name,product_id,product_name,unit,qty,actual_unit_rub,rosstat_unit_rub,delta_rub,delta_pct";
+  const modeTag = report.hasDemoRows ? "ДЕМО-5555 (пример)" : "Полевая сверка (0-PII)";
+  const header = [
+    "Режим сверки",
+    "Код чека",
+    "Код региона",
+    "Субъект РФ",
+    "Код товара",
+    "Товар",
+    "Фасовка",
+    "Кол-во",
+    "Цена в чеке (₽)",
+    "Цена Росстата (₽)",
+    "Сумма в чеке (₽)",
+    "Сумма Росстата (₽)",
+    "Отклонение (₽)",
+    "Отклонение (%)",
+  ].join(";");
   const body = report.rows.map((r) =>
     [
+      escapeCsvCell(modeTag),
       escapeCsvCell(r.receiptId),
       escapeCsvCell(r.regionId),
       escapeCsvCell(r.regionName),
       escapeCsvCell(r.productId),
       escapeCsvCell(r.productName),
       escapeCsvCell(r.unit),
-      r.qty,
-      r.actualUnitRub,
-      r.rosstatUnitRub,
-      r.deltaRub,
-      r.deltaPct,
-    ].join(","),
+      formatCsvNumber(r.qty),
+      formatCsvNumber(r.actualUnitRub),
+      formatCsvNumber(r.rosstatUnitRub),
+      formatCsvNumber(r.actualTotalRub),
+      formatCsvNumber(r.rosstatTotalRub),
+      formatCsvNumber(r.deltaRub),
+      formatCsvNumber(r.deltaPct),
+    ].join(";"),
   );
-  return `\uFEFF${meta}\n${header}\n${body.join("\n")}\n`;
+  const summaryRow = [
+    "ИТОГО",
+    escapeCsvCell(`Чеков: ${report.receiptsCount}`),
+    "—",
+    escapeCsvCell(`Совпало строк: ${report.matchedRows}`),
+    "—",
+    escapeCsvCell(`Среднее |Δ| (MAPE): ${formatCsvNumber(report.meanAbsPctError)}%`),
+    "—",
+    "—",
+    "—",
+    "—",
+    formatCsvNumber(report.totalActualRub),
+    formatCsvNumber(report.totalRosstatRub),
+    formatCsvNumber(report.totalDeltaRub),
+    formatCsvNumber(report.totalDeltaPct),
+  ].join(";");
+  return `\uFEFF${[header, ...body, summaryRow].join("\r\n")}\r\n`;
 }

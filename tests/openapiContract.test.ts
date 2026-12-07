@@ -327,6 +327,21 @@ describe("OpenAPI FundCore contract & OFD/X5 mock stand", () => {
       expect(Array.isArray(impactObj?.categories)).toBe(true);
       expect((impactObj?.categories || []).length).toBeGreaterThan(0);
       expect((impactObj?.items || []).length).toBeGreaterThan(0);
+
+      // A-F3: budget=0 clamps to 100 (not 5000) and non-numeric budget returns 400
+      const zeroBudget = await httpClient.post<Record<string, unknown>>("/x5/charity/holiday-basket", {
+        regionId: "mo",
+        budget: 0,
+      });
+      expect(zeroBudget.success).toBe(true);
+      expect(zeroBudget.data?.budget).toBe(100);
+
+      const badBudget = await httpClient.post<Record<string, unknown>>("/x5/charity/holiday-basket", {
+        regionId: "mo",
+        budget: "abc",
+      });
+      expect(badBudget.success).toBe(false);
+      expect(badBudget.data?.httpStatus).toBe(400);
     } finally {
       await stand.close();
     }

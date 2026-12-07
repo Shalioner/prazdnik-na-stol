@@ -1,4 +1,17 @@
-import type { DietProfile, PricedProduct, ProductNutrition } from "./types";
+import regionsData from "../data/regions.json";
+import type { DietProfile, PricedProduct, ProductNutrition, RegionsDataset } from "./types";
+
+const DATASET = regionsData as RegionsDataset;
+
+export type MicronutrientKey = "calcium" | "iron" | "vitaminC" | "vitaminA" | "fiber";
+
+export const MICRONUTRIENT_LABELS: Record<MicronutrientKey, string> = {
+  calcium: "Кальций",
+  iron: "Железо",
+  vitaminC: "Витамин C",
+  vitaminA: "Витамин A",
+  fiber: "Клетчатка",
+};
 
 /**
  * Официальный первоисточник суточных норм энергии и макронутриентов:
@@ -54,11 +67,17 @@ export interface HouseholdDailyNorm {
   dailyProteinG: number;
   dailyFatG: number;
   dailyCarbsG: number;
+  dailyCalciumMg: number;
+  dailyIronMg: number;
+  dailyVitaminCMg: number;
+  dailyVitaminAMcg: number;
+  dailyFiberG: number;
   sourceTables: string;
 }
 
 export const HOUSEHOLD_DAILY_NORMS: Record<HouseholdKey, HouseholdDailyNorm> = {
   // 1 мужчина 30–44 (КФА 1.4: 2300/81/77/322) + 1 женщина 30–44 (КФА 1.4: 1800/63/60/252) + 1 ребёнок 7–10 лет (2100/63/70/305)
+  // Микронутриенты по МР 2.3.1.0253-21 (раздел 4.2, табл. 9, 14, 21): Ca 1000+1000+1100, Fe 10+18+12, VitC 100+100+60, VitA 900+800+700, Fiber 22+22+16
   family_kids: {
     household: "family_kids",
     label: "Семья с детьми",
@@ -68,9 +87,15 @@ export const HOUSEHOLD_DAILY_NORMS: Record<HouseholdKey, HouseholdDailyNorm> = {
     dailyProteinG: 81 + 63 + 63, // 207
     dailyFatG: 77 + 60 + 70, // 207
     dailyCarbsG: 322 + 252 + 305, // 879
-    sourceTables: "МР 2.3.1.0253-21: Табл. 9, 14, 21",
+    dailyCalciumMg: 3100,
+    dailyIronMg: 40,
+    dailyVitaminCMg: 260,
+    dailyVitaminAMcg: 2400,
+    dailyFiberG: 60,
+    sourceTables: "МР 2.3.1.0253-21: Табл. 9, 14, 21 и разд. 4.2",
   },
   // 1 мужчина 65–74 (КФА 1.7: 2400/84/80/336) + 1 женщина 65–74 (КФА 1.7: 1900/67/63/266)
+  // Микронутриенты по МР 2.3.1.0253-21 (65+): Ca 1200+1200, Fe 10+10, VitC 100+100, VitA 900+800, Fiber 20+20
   elderly: {
     household: "elderly",
     label: "Пожилая пара",
@@ -80,9 +105,15 @@ export const HOUSEHOLD_DAILY_NORMS: Record<HouseholdKey, HouseholdDailyNorm> = {
     dailyProteinG: 84 + 67, // 151
     dailyFatG: 80 + 63, // 143
     dailyCarbsG: 336 + 266, // 602
-    sourceTables: "МР 2.3.1.0253-21: Табл. 9, 14",
+    dailyCalciumMg: 2400,
+    dailyIronMg: 20,
+    dailyVitaminCMg: 200,
+    dailyVitaminAMcg: 1700,
+    dailyFiberG: 40,
+    sourceTables: "МР 2.3.1.0253-21: Табл. 9, 14 и разд. 4.2",
   },
   // 1 мужчина 30–44 (КФА 1.4: 2300/81/77/322) + 1 женщина 30–44 (КФА 1.4: 1800/63/60/252)
+  // Микронутриенты по МР 2.3.1.0253-21: Ca 1000+1000, Fe 10+18, VitC 100+100, VitA 900+800, Fiber 22+23
   couple: {
     household: "couple",
     label: "1–2 взрослых",
@@ -92,7 +123,12 @@ export const HOUSEHOLD_DAILY_NORMS: Record<HouseholdKey, HouseholdDailyNorm> = {
     dailyProteinG: 81 + 63, // 144
     dailyFatG: 77 + 60, // 137
     dailyCarbsG: 322 + 252, // 574
-    sourceTables: "МР 2.3.1.0253-21: Табл. 9, 14",
+    dailyCalciumMg: 2000,
+    dailyIronMg: 28,
+    dailyVitaminCMg: 200,
+    dailyVitaminAMcg: 1700,
+    dailyFiberG: 45,
+    sourceTables: "МР 2.3.1.0253-21: Табл. 9, 14 и разд. 4.2",
   },
 };
 
@@ -103,6 +139,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 16.0,
     fatPer100g: 14.0,
     carbsPer100g: 0.0,
+    calciumMgPer100g: 16,
+    ironMgPer100g: 1.6,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 70,
+    fiberGPer100g: 0,
     sourceItem: "Куры 1 категории (потрошёные)",
   },
   turkey_fillet: {
@@ -111,6 +152,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 21.6,
     fatPer100g: 3.0,
     carbsPer100g: 0.0,
+    calciumMgPer100g: 12,
+    ironMgPer100g: 1.4,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 12,
+    fiberGPer100g: 0,
     sourceItem: "Индейка (филе без кожи)",
   },
   potato: {
@@ -119,6 +165,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 2.0,
     fatPer100g: 0.4,
     carbsPer100g: 16.3,
+    calciumMgPer100g: 10,
+    ironMgPer100g: 0.9,
+    vitaminCMgPer100g: 20,
+    vitaminAMcgPer100g: 3,
+    fiberGPer100g: 1.4,
     sourceItem: "Картофель свежий",
   },
   carrot: {
@@ -127,6 +178,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 1.3,
     fatPer100g: 0.1,
     carbsPer100g: 6.9,
+    calciumMgPer100g: 27,
+    ironMgPer100g: 0.7,
+    vitaminCMgPer100g: 5,
+    vitaminAMcgPer100g: 2000,
+    fiberGPer100g: 2.4,
     sourceItem: "Морковь красная свежая",
   },
   beetroot: {
@@ -135,6 +191,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 1.5,
     fatPer100g: 0.1,
     carbsPer100g: 8.8,
+    calciumMgPer100g: 37,
+    ironMgPer100g: 1.4,
+    vitaminCMgPer100g: 10,
+    vitaminAMcgPer100g: 2,
+    fiberGPer100g: 2.5,
     sourceItem: "Свёкла столовая свежая",
   },
   onion: {
@@ -143,6 +204,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 1.4,
     fatPer100g: 0.2,
     carbsPer100g: 8.2,
+    calciumMgPer100g: 31,
+    ironMgPer100g: 0.8,
+    vitaminCMgPer100g: 10,
+    vitaminAMcgPer100g: 0,
+    fiberGPer100g: 3.0,
     sourceItem: "Лук репчатый свежий",
   },
   tangerines: {
@@ -151,6 +217,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0.8,
     fatPer100g: 0.2,
     carbsPer100g: 7.5,
+    calciumMgPer100g: 35,
+    ironMgPer100g: 0.1,
+    vitaminCMgPer100g: 38,
+    vitaminAMcgPer100g: 10,
+    fiberGPer100g: 1.9,
     sourceItem: "Мандарины свежие",
   },
   apples: {
@@ -159,6 +230,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0.4,
     fatPer100g: 0.4,
     carbsPer100g: 9.8,
+    calciumMgPer100g: 16,
+    ironMgPer100g: 2.2,
+    vitaminCMgPer100g: 10,
+    vitaminAMcgPer100g: 5,
+    fiberGPer100g: 1.8,
     sourceItem: "Яблоки свежие",
   },
   eggs: {
@@ -167,6 +243,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 12.7,
     fatPer100g: 11.5,
     carbsPer100g: 0.7,
+    calciumMgPer100g: 55,
+    ironMgPer100g: 2.5,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 260,
+    fiberGPer100g: 0,
     sourceItem: "Яйцо куриное",
   },
   milk: {
@@ -175,6 +256,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 2.9,
     fatPer100g: 2.5,
     carbsPer100g: 4.8,
+    calciumMgPer100g: 120,
+    ironMgPer100g: 0.1,
+    vitaminCMgPer100g: 1.3,
+    vitaminAMcgPer100g: 20,
+    fiberGPer100g: 0,
     sourceItem: "Молоко пастеризованное 2,5%",
   },
   cottage_cheese: {
@@ -183,6 +269,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 16.0,
     fatPer100g: 5.0,
     carbsPer100g: 3.0,
+    calciumMgPer100g: 164,
+    ironMgPer100g: 0.4,
+    vitaminCMgPer100g: 0.5,
+    vitaminAMcgPer100g: 40,
+    fiberGPer100g: 0,
     sourceItem: "Творог 5%",
   },
   cheese: {
@@ -191,6 +282,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 23.2,
     fatPer100g: 29.5,
     carbsPer100g: 0.0,
+    calciumMgPer100g: 880,
+    ironMgPer100g: 1.0,
+    vitaminCMgPer100g: 0.7,
+    vitaminAMcgPer100g: 260,
+    fiberGPer100g: 0,
     sourceItem: "Сыр «Российский»",
   },
   sour_cream: {
@@ -199,6 +295,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 2.6,
     fatPer100g: 15.0,
     carbsPer100g: 3.6,
+    calciumMgPer100g: 86,
+    ironMgPer100g: 0.2,
+    vitaminCMgPer100g: 0.3,
+    vitaminAMcgPer100g: 120,
+    fiberGPer100g: 0,
     sourceItem: "Сметана 15%",
   },
   peas: {
@@ -207,6 +308,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 3.1,
     fatPer100g: 0.2,
     carbsPer100g: 6.5,
+    calciumMgPer100g: 20,
+    ironMgPer100g: 0.7,
+    vitaminCMgPer100g: 10,
+    vitaminAMcgPer100g: 40,
+    fiberGPer100g: 4.3,
     sourceItem: "Горошек зелёный консервированный (без заливки)",
   },
   pickles: {
@@ -215,6 +321,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0.8,
     fatPer100g: 0.1,
     carbsPer100g: 1.7,
+    calciumMgPer100g: 23,
+    ironMgPer100g: 0.6,
+    vitaminCMgPer100g: 5,
+    vitaminAMcgPer100g: 3,
+    fiberGPer100g: 1.3,
     sourceItem: "Огурцы солёные",
   },
   sausage: {
@@ -223,6 +334,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 12.8,
     fatPer100g: 22.2,
     carbsPer100g: 1.5,
+    calciumMgPer100g: 29,
+    ironMgPer100g: 1.7,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 0,
+    fiberGPer100g: 0,
     sourceItem: "Колбаса варёная «Докторская»",
   },
   herring: {
@@ -231,6 +347,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 17.7,
     fatPer100g: 19.5,
     carbsPer100g: 0.0,
+    calciumMgPer100g: 60,
+    ironMgPer100g: 1.0,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 40,
+    fiberGPer100g: 0,
     sourceItem: "Сельдь атлантическая жирная (филе)",
   },
   buckwheat: {
@@ -239,6 +360,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 12.6,
     fatPer100g: 3.3,
     carbsPer100g: 57.1,
+    calciumMgPer100g: 20,
+    ironMgPer100g: 6.7,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 2,
+    fiberGPer100g: 11.3,
     sourceItem: "Крупа гречневая (ядрица)",
   },
   sunflower_oil: {
@@ -247,6 +373,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0.0,
     fatPer100g: 99.9,
     carbsPer100g: 0.0,
+    calciumMgPer100g: 0,
+    ironMgPer100g: 0,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 0,
+    fiberGPer100g: 0,
     sourceItem: "Масло подсолнечное рафинированное",
   },
   tea: {
@@ -256,6 +387,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0,
     fatPer100g: 0,
     carbsPer100g: 0,
+    calciumMgPer100g: 0,
+    ironMgPer100g: 0,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 0,
+    fiberGPer100g: 0,
     sourceItem: "Чай чёрный (настой без сахара, 0 ккал в рационе)",
   },
   sweets: {
@@ -264,6 +400,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 4.5,
     fatPer100g: 16.0,
     carbsPer100g: 72.0,
+    calciumMgPer100g: 45,
+    ironMgPer100g: 1.8,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 5,
+    fiberGPer100g: 2.0,
     sourceItem: "Конфеты шоколадные ассорти (среднее по диапазону 399–491 ккал)",
     estimated: true,
   },
@@ -275,6 +416,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0.8,
     fatPer100g: 0.1,
     carbsPer100g: 56.0,
+    calciumMgPer100g: 15,
+    ironMgPer100g: 0.6,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 0,
+    fiberGPer100g: 1.2,
     sourceItem: "Пастила/зефир без добавления сахара (оценка относительно зефира 326 ккал)",
     estimated: true,
   },
@@ -284,6 +430,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 0.4,
     fatPer100g: 0.1,
     carbsPer100g: 11.0,
+    calciumMgPer100g: 7,
+    ironMgPer100g: 1.4,
+    vitaminCMgPer100g: 2,
+    vitaminAMcgPer100g: 1,
+    fiberGPer100g: 0.1,
     sourceItem: "Сок яблочный",
   },
   bread: {
@@ -292,6 +443,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 6.6,
     fatPer100g: 1.2,
     carbsPer100g: 40.7,
+    calciumMgPer100g: 29,
+    ironMgPer100g: 3.1,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 0,
+    fiberGPer100g: 5.6,
     sourceItem: "Хлеб ржано-пшеничный столовый",
   },
   baked_fish: {
@@ -300,6 +456,11 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
     proteinPer100g: 20.5,
     fatPer100g: 6.5,
     carbsPer100g: 0.0,
+    calciumMgPer100g: 20,
+    ironMgPer100g: 0.6,
+    vitaminCMgPer100g: 0,
+    vitaminAMcgPer100g: 30,
+    fiberGPer100g: 0,
     sourceItem: "Горбуша (сырая, съедобная часть)",
   },
 };
@@ -310,6 +471,22 @@ export const PRODUCT_NUTRITION_BY_ID: Record<string, ProductNutrition> = {
  * чтобы бутылка 1 л (920 г = 8 271 ккал) не искажала 4–5-дневный рацион корзины.
  */
 export const PANTRY_OIL_DAILY_G_PER_PERSON = 15;
+
+export interface MicronutrientSummary {
+  totals: {
+    calciumMg: number;
+    ironMg: number;
+    vitaminCMg: number;
+    vitaminAMcg: number;
+    fiberG: number;
+  };
+  perDayCoveragePct: Record<MicronutrientKey, number>;
+  weakestKey: MicronutrientKey;
+  weakestLabel: string;
+  weakestPct: number;
+  recommendedBoostProductId: string;
+  recommendedBoostProductName: string;
+}
 
 export interface BasketNutritionSummary {
   householdNorm: HouseholdDailyNorm;
@@ -352,6 +529,8 @@ export interface BasketNutritionSummary {
     fat: number;
     carbs: number;
   };
+  /** 5 микронутриентов «скрытого голода» по МР 2.3.1.0253-21 (на 1 день рациона) */
+  micronutrients: MicronutrientSummary;
   /** Спокойная информационная сводка по составу без нравоучений */
   balanceLabel: string;
   /** Есть ли в корзине позиции с оценочной пищевой ценностью */
@@ -360,6 +539,29 @@ export interface BasketNutritionSummary {
   missingNutritionIds: string[];
   source: typeof MR_231_0253_21_SOURCE;
   tableSource: typeof NUTRITION_TABLE_SOURCE;
+}
+
+const PRODUCT_NAMES_BY_ID = new Map(DATASET.products.map((p) => [p.id, p.name]));
+
+const MICRONUTRIENT_BOOST_ORDER: Record<MicronutrientKey, string[]> = {
+  calcium: ["cottage_cheese", "milk", "cheese", "sour_cream"],
+  iron: ["buckwheat", "eggs", "apples", "chicken"],
+  vitaminC: ["tangerines", "potato", "apples", "carrot"],
+  vitaminA: ["carrot", "eggs", "cheese", "chicken"],
+  fiber: ["buckwheat", "carrot", "beetroot", "peas", "apples"],
+};
+
+export function findBestMicronutrientBoost(
+  weakestKey: MicronutrientKey,
+  existingIds: Iterable<string> = [],
+): { productId: string; productName: string } {
+  const present = new Set(existingIds);
+  const candidates = MICRONUTRIENT_BOOST_ORDER[weakestKey] ?? ["tangerines", "cottage_cheese"];
+  const pickedId = candidates.find((id) => !present.has(id)) ?? candidates[0];
+  return {
+    productId: pickedId,
+    productName: PRODUCT_NAMES_BY_ID.get(pickedId) ?? pickedId,
+  };
 }
 
 function round1(n: number): number {
@@ -379,21 +581,29 @@ export function calculateBasketNutrition(
   let coreProteinG = 0;
   let coreFatG = 0;
   let coreCarbsG = 0;
+  let totalCalciumMg = 0;
+  let totalIronMg = 0;
+  let totalVitaminCMg = 0;
+  let totalVitaminAMcg = 0;
+  let totalFiberG = 0;
   let oilTotalGrams = 0;
   let oilNut: ProductNutrition | null = null;
   let hasEstimatedItems = false;
   const missingNutritionIds: string[] = [];
+  const presentIds: string[] = [];
 
   for (const item of items) {
     const qty = Number(item.qty || 0);
     if (!Number.isFinite(qty) || qty <= 0) continue;
 
     const nut = item.nutrition ?? PRODUCT_NUTRITION_BY_ID[item.id];
+    const microRef = PRODUCT_NUTRITION_BY_ID[item.id] ?? nut;
     if (!nut) {
       missingNutritionIds.push(item.id);
       continue;
     }
     if (nut.estimated) hasEstimatedItems = true;
+    presentIds.push(item.id);
 
     const grams = Math.max(0, nut.edibleGrams) * qty;
     if (item.id === "sunflower_oil") {
@@ -408,6 +618,11 @@ export function calculateBasketNutrition(
     coreProteinG += Math.max(0, nut.proteinPer100g) * factor;
     coreFatG += Math.max(0, nut.fatPer100g) * factor;
     coreCarbsG += Math.max(0, nut.carbsPer100g) * factor;
+    totalCalciumMg += Math.max(0, microRef?.calciumMgPer100g ?? 0) * factor;
+    totalIronMg += Math.max(0, microRef?.ironMgPer100g ?? 0) * factor;
+    totalVitaminCMg += Math.max(0, microRef?.vitaminCMgPer100g ?? 0) * factor;
+    totalVitaminAMcg += Math.max(0, microRef?.vitaminAMcgPer100g ?? 0) * factor;
+    totalFiberG += Math.max(0, microRef?.fiberGPer100g ?? 0) * factor;
   }
 
   let oilConsumedGrams = 0;
@@ -471,6 +686,47 @@ export function calculateBasketNutrition(
     carbs: norm.dailyCarbsG > 0 ? Math.round((totalCarbsG / norm.dailyCarbsG) * 100) : 0,
   };
 
+  // Оценка обеспеченности 5 микронутриентами на 1 день рациона (при 0 ккал -> 0%)
+  const rationDays = totalKcal > 0 ? Math.max(1, totalKcal / Math.max(1, norm.dailyKcal)) : 0;
+  const covPct = (totalVal: number, dailyNorm: number): number =>
+    rationDays > 0 && dailyNorm > 0
+      ? Math.min(200, Math.round((totalVal / (dailyNorm * rationDays)) * 100))
+      : 0;
+
+  const perDayCoveragePct: Record<MicronutrientKey, number> = {
+    calcium: covPct(totalCalciumMg, norm.dailyCalciumMg),
+    iron: covPct(totalIronMg, norm.dailyIronMg),
+    vitaminC: covPct(totalVitaminCMg, norm.dailyVitaminCMg),
+    vitaminA: covPct(totalVitaminAMcg, norm.dailyVitaminAMcg),
+    fiber: covPct(totalFiberG, norm.dailyFiberG),
+  };
+
+  const microKeys: MicronutrientKey[] = ["calcium", "iron", "vitaminC", "vitaminA", "fiber"];
+  let weakestKey: MicronutrientKey = "calcium";
+  let weakestPct = perDayCoveragePct.calcium;
+  for (const k of microKeys) {
+    if (perDayCoveragePct[k] < weakestPct) {
+      weakestKey = k;
+      weakestPct = perDayCoveragePct[k];
+    }
+  }
+  const boost = findBestMicronutrientBoost(weakestKey, presentIds);
+  const micronutrients: MicronutrientSummary = {
+    totals: {
+      calciumMg: Math.round(totalCalciumMg),
+      ironMg: round1(totalIronMg),
+      vitaminCMg: Math.round(totalVitaminCMg),
+      vitaminAMcg: Math.round(totalVitaminAMcg),
+      fiberG: round1(totalFiberG),
+    },
+    perDayCoveragePct,
+    weakestKey,
+    weakestLabel: MICRONUTRIENT_LABELS[weakestKey],
+    weakestPct,
+    recommendedBoostProductId: boost.productId,
+    recommendedBoostProductName: boost.productName,
+  };
+
   let balanceLabel = "Корзина пуста — выберите номинал или снимите часть ограничений";
   if (roundedKcal > 0) {
     if (energySharePct.protein >= 12 && energySharePct.fat <= 38) {
@@ -504,6 +760,7 @@ export function calculateBasketNutrition(
     totalCertificateDaysByEnergy,
     energySharePct,
     dailyCoveragePct,
+    micronutrients,
     balanceLabel,
     hasEstimatedItems,
     missingNutritionIds,
@@ -525,6 +782,14 @@ const ANIMAL_PROTEIN_IDS = new Set([
   "baked_fish",
 ]);
 
+export interface MicronutrientCompareRow {
+  key: MicronutrientKey;
+  label: string;
+  balancedDayPct: number;
+  baselineDayPct: number;
+  deltaPp: number;
+}
+
 export interface BaselineComparisonResult {
   budgetRub: number;
   balancedProteinG: number;
@@ -541,7 +806,61 @@ export interface BaselineComparisonResult {
   baselineProteinSharePct: number;
   balancedProduceAndDairyCount: number;
   baselineProduceAndDairyCount: number;
+  micronutrientCompare: MicronutrientCompareRow[];
   summaryText: string;
+}
+
+export interface NutrientCostLeader {
+  productId: string;
+  productName: string;
+  unit: string;
+  packPriceRub: number;
+  costPerTargetUnitRub: number;
+}
+
+export interface RegionalNutrientCostRankings {
+  cheapestProtein100g: NutrientCostLeader[];
+  cheapestVitaminC100mg: NutrientCostLeader[];
+  cheapestCalcium1000mg: NutrientCostLeader[];
+}
+
+/**
+ * Рейтинг самых доступных по цене источников белка (за 100 г), витамина C (за 100 мг)
+ * и кальция (за 1 000 мг) на реальных ценах выбранного региона.
+ */
+export function computeRegionalNutrientCostRankings(
+  regionPrices?: Record<string, number>,
+): RegionalNutrientCostRankings {
+  const rankBy = (
+    extractTotalAmount: (nut: ProductNutrition) => number,
+    targetAmount: number,
+  ): NutrientCostLeader[] => {
+    const rows: NutrientCostLeader[] = [];
+    for (const p of DATASET.products) {
+      const nut = PRODUCT_NUTRITION_BY_ID[p.id];
+      if (!nut || nut.edibleGrams <= 0) continue;
+      const totalAmt = extractTotalAmount(nut);
+      if (totalAmt <= 0) continue;
+      const packPriceRub = Math.max(1, Math.round(regionPrices?.[p.id] ?? p.basePrice));
+      const costPerTargetUnitRub = Math.round((packPriceRub / totalAmt) * targetAmount);
+      rows.push({
+        productId: p.id,
+        productName: p.name,
+        unit: p.unit,
+        packPriceRub,
+        costPerTargetUnitRub,
+      });
+    }
+    return rows
+      .sort((a, b) => a.costPerTargetUnitRub - b.costPerTargetUnitRub)
+      .slice(0, 3);
+  };
+
+  return {
+    cheapestProtein100g: rankBy((n) => (n.edibleGrams / 100) * n.proteinPer100g, 100),
+    cheapestVitaminC100mg: rankBy((n) => (n.edibleGrams / 100) * (n.vitaminCMgPer100g ?? 0), 100),
+    cheapestCalcium1000mg: rankBy((n) => (n.edibleGrams / 100) * (n.calciumMgPer100g ?? 0), 1000),
+  };
 }
 
 /**
@@ -614,6 +933,20 @@ export function compareAgainstCarbHeavyBaseline(
   ).length;
   const baselineProduceAndDairyCount = 1; // только картофель
 
+  const micronutrientCompare: MicronutrientCompareRow[] = (
+    ["calcium", "iron", "vitaminC", "vitaminA", "fiber"] as MicronutrientKey[]
+  ).map((key) => {
+    const balancedDayPct = balanced.micronutrients.perDayCoveragePct[key];
+    const baselineDayPct = baselineRaw.micronutrients.perDayCoveragePct[key];
+    return {
+      key,
+      label: MICRONUTRIENT_LABELS[key],
+      balancedDayPct,
+      baselineDayPct,
+      deltaPp: balancedDayPct - baselineDayPct,
+    };
+  });
+
   const summaryText =
     `На те же ${safeBudget.toLocaleString("ru-RU")} ₽ сбалансированный набор даёт ${balancedAnimalProteinG} г полноценного животного белка (${balancedAnimalProteinSharePct}% белка при норме МР 2.3.1.0253-21 ≥50%) и ${balanced.energySharePct.protein}% ккал из белка (${balancedProduceAndDairyCount} поз. свежих овощей, фруктов и молочки) против 0 г животного белка и ${baselineProteinSharePct}% ккал в закупке «хлеб + крупа + сладкое» (где все ${baselineTotalProteinG} г — только растительный белок).`;
 
@@ -633,6 +966,7 @@ export function compareAgainstCarbHeavyBaseline(
     baselineProteinSharePct,
     balancedProduceAndDairyCount,
     baselineProduceAndDairyCount,
+    micronutrientCompare,
     summaryText,
   };
 }

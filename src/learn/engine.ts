@@ -32,6 +32,9 @@ export function createInitialProgress(): LearnProgress {
     currentStepIndex: 0,
     shelfGameBestScore: 0,
     shelfGamePlays: 0,
+    rescueGameBestStars: 0,
+    rescueGameBestScore: 0,
+    rescueGamePlays: 0,
     updatedAt: Date.now(),
   };
 }
@@ -86,6 +89,18 @@ export function loadLearnProgress(storage: StorageLike | null = getDefaultStorag
       shelfGamePlays:
         typeof parsed.shelfGamePlays === "number" && parsed.shelfGamePlays > 0
           ? Math.round(parsed.shelfGamePlays)
+          : 0,
+      rescueGameBestStars:
+        typeof parsed.rescueGameBestStars === "number" && parsed.rescueGameBestStars > 0
+          ? Math.min(5, Math.round(parsed.rescueGameBestStars))
+          : 0,
+      rescueGameBestScore:
+        typeof parsed.rescueGameBestScore === "number" && parsed.rescueGameBestScore > 0
+          ? Math.round(parsed.rescueGameBestScore)
+          : 0,
+      rescueGamePlays:
+        typeof parsed.rescueGamePlays === "number" && parsed.rescueGamePlays > 0
+          ? Math.round(parsed.rescueGamePlays)
           : 0,
       updatedAt: typeof parsed.updatedAt === "number" ? parsed.updatedAt : Date.now(),
     };
@@ -143,6 +158,10 @@ export function isModuleCompleted(progress: LearnProgress, moduleId: ModuleId): 
 }
 
 export function isGameUnlocked(progress: LearnProgress): boolean {
+  return isModuleCompleted(progress, "nutrition") && isModuleCompleted(progress, "labels");
+}
+
+export function isAcademyCompleted(progress: LearnProgress): boolean {
   return LEARN_MODULES.every((m) => isModuleCompleted(progress, m.id));
 }
 

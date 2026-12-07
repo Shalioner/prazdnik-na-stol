@@ -1,3 +1,10 @@
+import {
+  HOUSEHOLD_DAILY_NORMS,
+  MR_231_0253_21_SOURCE,
+  REGIONS_DATASET,
+  computeRegionalNutrientCostRankings,
+  getRegionById,
+} from "../core/pricing";
 import { initX5Shell } from "../game/shell";
 import { LEARN_MODULES } from "../learn/curriculum";
 import {
@@ -14,6 +21,7 @@ import {
   resetLearnProgress,
   saveLearnProgress,
 } from "../learn/engine";
+import { mountRescueBasketGame } from "../learn/rescueBasketGame";
 import { playSfx } from "../learn/sfxAdapter";
 import { mountShelfInspectorGame } from "../learn/shelfGame";
 import type {
@@ -32,7 +40,9 @@ type ScreenMode =
   | { view: "home" }
   | { view: "lesson"; moduleId: ModuleId; stepIndex: number }
   | { view: "module_done"; moduleId: ModuleId; unlockedGameNow: boolean }
-  | { view: "game" };
+  | { view: "game" }
+  | { view: "rescue" }
+  | { view: "cheatsheet" };
 
 const MASCOT_NAME: Record<MascotId, string> = {
   squirrel: "Белка",
@@ -70,21 +80,39 @@ const mascotSpeakerEl = document.getElementById("mascot-speaker") as HTMLElement
 const mascotSpeechTextEl = document.getElementById("mascot-speech-text") as HTMLElement;
 const mascotSwitchRow = document.getElementById("mascot-switch-row") as HTMLElement;
 const resetBtn = document.getElementById("learn-reset-btn") as HTMLButtonElement;
+const cheatSheetBtn = document.getElementById("learn-cheatsheet-btn") as HTMLButtonElement | null;
 
 let progress: LearnProgress = loadLearnProgress();
-let screen: ScreenMode = { view: "home" };
+let screen: ScreenMode =
+  window.location.hash === "#rescue"
+    ? { view: "rescue" }
+    : window.location.hash === "#cheatsheet"
+      ? { view: "cheatsheet" }
+      : { view: "home" };
 let activeMascot: MascotId = "squirrel";
 let activePose: MascotPose = "neutral-front";
 let tapCounter = 0;
-let cleanupShelfGame: (() => void) | null = null;
+let cleanupActiveGame: (() => void) | null = null;
 let selectedPlateIds: string[] = [];
+let cheatSheetRegionId = "sa";
+
+function stopActiveGame() {
+  if (cleanupActiveGame) {
+    cleanupActiveGame();
+    cleanupActiveGame = null;
+  }
+}
+
+cheatSheetBtn?.addEventListener("click", () => {
+  playSfx("click");
+  stopActiveGame();
+  screen = { view: "cheatsheet" };
+  render();
+});
 
 resetBtn.addEventListener("click", () => {
   playSfx("click");
-  if (cleanupShelfGame) {
-    cleanupShelfGame();
-    cleanupShelfGame = null;
-  }
+  stopActiveGame();
   progress = resetLearnProgress();
   selectedPlateIds = [];
   screen = { view: "home" };
@@ -181,10 +209,7 @@ function openModule(moduleId: ModuleId, resumeStepIndex?: number) {
 }
 
 function renderHome() {
-  if (cleanupShelfGame) {
-    cleanupShelfGame();
-    cleanupShelfGame = null;
-  }
+  stopActiveGame();
 
   const unlocked = isGameUnlocked(progress);
   const totalSteps = LEARN_MODULES.reduce((acc, m) => acc + m.steps.length, 0);
@@ -195,10 +220,10 @@ function renderHome() {
   setSpeech(
     "Белка и Ёжик",
     unlocked
-      ? "Оба модуля пройдены. Можно повторять уроки или выходить на смену «Ревизора полки»."
+      ? "Базовые модули пройдены! Продолжай уроки нутрициологии, открой «Ревизора полки» или запусти «Спаси корзину семьи»."
       : doneSteps > 0
-        ? `Пройдено ${doneSteps} из ${totalSteps} шагов. Продолжай с места остановки — прогресс сохранён.`
-        : "Привет. Мы Белка и Ёжик — проведём тебя через два коротких модуля и откроем игру «Ревизор полки».",
+        ? `Пройдено ${doneSteps} из ${totalSteps} шагов. Продолжай с места остановки или сразу попробуй тренажёр «Спаси корзину семьи».`
+        : "Привет. Мы Белка и Ёжик — разберём нормы питания, скрытый голод и ловушки полки в 4 модулях и 2 прикладных играх.",
   );
 
   const canResume =
@@ -234,16 +259,19 @@ function renderHome() {
   workspaceEl.innerHTML = `
     <div class="learn-card">
       <div class="learn-step-header">
-        <span class="learn-step-tag">Прогресс обучения · ${doneSteps} / ${totalSteps}</span>
-        ${
-          canResume
-            ? `<button type="button" class="learn-btn learn-btn-ghost" id="learn-resume-btn">Продолжить с места</button>`
-            : ""
-        }
+        <span class="learn-step-tag">Прогресс школы · ${doneSteps} / ${totalSteps}</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${
+            canResume
+              ? `<button type="button" class="learn-btn learn-btn-ghost" id="learn-resume-btn">Продолжить с места</button>`
+              : ""
+          }
+          <button type="button" class="learn-btn learn-btn-ghost" id="learn-home-cheatsheet-btn">Памятка A4 (печать)</button>
+        </div>
       </div>
-      <h2 class="learn-card-title">Два модуля и практика на этикетках</h2>
+      <h2 class="learn-card-title">4 модуля: нутрициология, скрытый голод и умная полка</h2>
       <p class="learn-muted">
-        Все цифры и нормы взяты из действующих МР 2.3.1.0253-21, ТР ТС 022/2011, 033/2013, 034/2013 и ГОСТ.
+        Все цифры и нормы взяты из действующих МР 2.3.1.0253-21, ТР ТС 022/2011, 033/2013, 034/2013, ГОСТ и цен Росстата.
         На каждой карточке есть прямая ссылка на источник.
       </p>
       <div class="learn-progress-bar" aria-label="Общий прогресс: ${totalPct}%">
@@ -254,6 +282,20 @@ function renderHome() {
         ${modulesHtml}
       </div>
 
+      <div class="shelf-unlock-card rescue-promo-card">
+        <div>
+          <span class="learn-step-tag" style="margin-bottom:6px;">Прикладная игра · 85 регионов</span>
+          <h3>«Спаси корзину семьи»</h3>
+          <p>
+            Вытяни спонтанную покупку на реальных ценах Росстата (Якутия, Приморье, Кубань или любой регион РФ) из скрытого голода за 5 замен.
+            ${progress.rescueGamePlays > 0 ? `Рекорд: ${progress.rescueGameBestStars} ★ · ${progress.rescueGameBestScore} очков.` : "Открыта сразу!"}
+          </p>
+        </div>
+        <button type="button" class="learn-btn learn-btn-primary" id="learn-open-rescue-btn">
+          Спасти корзину
+        </button>
+      </div>
+
       <div class="shelf-unlock-card ${unlocked ? "" : "locked"}">
         <div>
           <h3>Мини-игра «Ревизор полки»</h3>
@@ -261,7 +303,7 @@ function renderHome() {
             ${
               unlocked
                 ? `Открыта. Проверяй условные этикетки на время и зачисляй очки в общий рейтинг. Рекорд: ${progress.shelfGameBestScore}.`
-                : "Откроется автоматически после прохождения обоих модулей («Стандарт питания» и «Чтение состава»)."
+                : "Откроется после прохождения двух базовых модулей («Стандарт питания» и «Чтение состава»)."
             }
           </p>
         </div>
@@ -271,7 +313,7 @@ function renderHome() {
           id="learn-open-game-btn"
           ${unlocked ? "" : "disabled"}
         >
-          ${unlocked ? "Запустить «Ревизора полки»" : "Сначала пройди 2 модуля"}
+          ${unlocked ? "Запустить «Ревизора полки»" : "Сначала пройди 2 базовых модуля"}
         </button>
       </div>
     </div>
@@ -289,6 +331,18 @@ function renderHome() {
     if (progress.currentModuleId) {
       openModule(progress.currentModuleId, progress.currentStepIndex);
     }
+  });
+
+  workspaceEl.querySelector<HTMLButtonElement>("#learn-home-cheatsheet-btn")?.addEventListener("click", () => {
+    playSfx("click");
+    screen = { view: "cheatsheet" };
+    render();
+  });
+
+  workspaceEl.querySelector<HTMLButtonElement>("#learn-open-rescue-btn")?.addEventListener("click", () => {
+    playSfx("click");
+    screen = { view: "rescue" };
+    render();
   });
 
   workspaceEl
@@ -707,15 +761,17 @@ function bindCompareLabelsStep(
 function renderModuleDone(moduleId: ModuleId, unlockedGameNow: boolean) {
   const mod = getModuleById(moduleId);
   const teacher: MascotId = mod?.leadTeacher || "squirrel";
-  const otherMod = LEARN_MODULES.find((m) => m.id !== moduleId);
+  const nextPendingMod =
+    LEARN_MODULES.find((m) => m.id !== moduleId && !isModuleCompleted(progress, m.id)) ??
+    LEARN_MODULES.find((m) => m.id !== moduleId);
   const gameUnlocked = isGameUnlocked(progress);
 
   renderMascotPanel("single", teacher, "hand-heart");
   setSpeech(
     MASCOT_NAME[teacher],
     gameUnlocked
-      ? "Модуль завершён. Оба модуля пройдены — смена «Ревизора полки» открыта."
-      : `Модуль «${mod?.title || ""}» пройден. Остался второй модуль — и откроется игра «Ревизор полки».`,
+      ? "Модуль завершён. Базовые модули пройдены — открыт «Ревизор полки», а остальные модули дают знания о скрытом голоде и умной полке."
+      : `Модуль «${mod?.title || ""}» пройден. Отличный темп — продолжай обучение.`,
   );
 
   workspaceEl.innerHTML = `
@@ -725,18 +781,22 @@ function renderModuleDone(moduleId: ModuleId, unlockedGameNow: boolean) {
       <p class="learn-muted">
         ${
           unlockedGameNow || gameUnlocked
-            ? "Ты освоил оба модуля: знаешь нормы питания МР 2.3.1.0253-21 и умеешь проверять этикетки по ТР ТС и ГОСТ. Мини-игра «Ревизор полки» разблокирована."
-            : `Отличная работа. Переходи к модулю «${escapeHtml(otherMod?.title || "")}», чтобы открыть мини-игру «Ревизор полки».`
+            ? "Ты освоил базовые нормы МР 2.3.1.0253-21 и этикетки по ТР ТС и ГОСТ. Мини-игра «Ревизор полки» разблокирована, также открыта игра «Спаси корзину семьи»."
+            : `Отличная работа. Переходи к следующему модулю «${escapeHtml(nextPendingMod?.title || "")}».`
         }
       </p>
       <div class="learn-actions-row">
         ${
+          nextPendingMod && !isModuleCompleted(progress, nextPendingMod.id)
+            ? `<button type="button" class="learn-btn learn-btn-primary" id="done-next-mod">Перейти к «${escapeHtml(nextPendingMod.title)}»</button>`
+            : ""
+        }
+        ${
           gameUnlocked
             ? `<button type="button" class="learn-btn learn-btn-primary" id="done-play-game">Запустить «Ревизора полки»</button>`
-            : otherMod
-              ? `<button type="button" class="learn-btn learn-btn-primary" id="done-next-mod">Перейти к «${escapeHtml(otherMod.title)}»</button>`
-              : ""
+            : ""
         }
+        <button type="button" class="learn-btn learn-btn-ghost" id="done-play-rescue">Спасти корзину семьи</button>
         <button type="button" class="learn-btn learn-btn-ghost" id="done-home-btn">На главную обучения</button>
       </div>
     </div>
@@ -748,9 +808,15 @@ function renderModuleDone(moduleId: ModuleId, unlockedGameNow: boolean) {
     render();
   });
 
+  workspaceEl.querySelector<HTMLButtonElement>("#done-play-rescue")?.addEventListener("click", () => {
+    playSfx("click");
+    screen = { view: "rescue" };
+    render();
+  });
+
   workspaceEl.querySelector<HTMLButtonElement>("#done-next-mod")?.addEventListener("click", () => {
     playSfx("click");
-    if (otherMod) openModule(otherMod.id, 0);
+    if (nextPendingMod) openModule(nextPendingMod.id, 0);
   });
 
   workspaceEl.querySelector<HTMLButtonElement>("#done-home-btn")?.addEventListener("click", () => {
@@ -761,13 +827,10 @@ function renderModuleDone(moduleId: ModuleId, unlockedGameNow: boolean) {
 }
 
 function renderGame() {
-  if (cleanupShelfGame) {
-    cleanupShelfGame();
-    cleanupShelfGame = null;
-  }
+  stopActiveGame();
 
   renderMascotPanel("single", "hedgehog", "neutral-front");
-  cleanupShelfGame = mountShelfInspectorGame(workspaceEl, {
+  cleanupActiveGame = mountShelfInspectorGame(workspaceEl, {
     onMascotReaction: (pose, speech) => {
       const who: MascotId = pose === "jump-wave" ? "squirrel" : "hedgehog";
       renderMascotPanel("single", who, pose);
@@ -786,13 +849,166 @@ function renderGame() {
       }
     },
     onBackToMenu: () => {
-      if (cleanupShelfGame) {
-        cleanupShelfGame();
-        cleanupShelfGame = null;
-      }
+      stopActiveGame();
       screen = { view: "home" };
       render();
     },
+  });
+}
+
+function renderRescueGame() {
+  stopActiveGame();
+
+  renderMascotPanel("single", "squirrel", "neutral-front");
+  cleanupActiveGame = mountRescueBasketGame(workspaceEl, {
+    onMascotReaction: (pose, speech) => {
+      const who: MascotId = pose === "neutral-34" ? "hedgehog" : "squirrel";
+      renderMascotPanel("single", who, pose);
+      setSpeech(MASCOT_NAME[who], speech);
+    },
+    onFinish: async ({ stars, score, apiResponse }) => {
+      progress = saveLearnProgress({
+        ...progress,
+        rescueGameBestStars: Math.max(progress.rescueGameBestStars, stars),
+        rescueGameBestScore: Math.max(progress.rescueGameBestScore, score),
+        rescueGamePlays: progress.rescueGamePlays + 1,
+      });
+      const shell = x5Shell || (await x5ShellReady);
+      if (shell) {
+        await shell.refreshState();
+        if (apiResponse) shell.maybeTriggerAutoMilestone(apiResponse);
+      }
+    },
+    onBackToMenu: () => {
+      stopActiveGame();
+      screen = { view: "home" };
+      render();
+    },
+  });
+}
+
+function renderCheatSheet() {
+  stopActiveGame();
+  renderMascotPanel("duo", "squirrel", "hand-heart");
+  setSpeech("Белка и Ёжик", "Это компактная памятка A4 для семьи, наставника и подопечного — её удобно распечатать или сохранить в PDF.");
+
+  const region = getRegionById(cheatSheetRegionId);
+  const rankings = computeRegionalNutrientCostRankings(region.prices);
+  const regionsOpts = [...REGIONS_DATASET.regions]
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+    .map(
+      (r) =>
+        `<option value="${escapeHtml(r.id)}"${r.id === region.id ? " selected" : ""}>${escapeHtml(r.name)}</option>`,
+    )
+    .join("");
+
+  const normRows = (["family_kids", "elderly", "couple"] as const)
+    .map((key) => {
+      const n = HOUSEHOLD_DAILY_NORMS[key];
+      return `
+        <tr>
+          <td><b>${escapeHtml(n.label)}</b><div class="learn-muted" style="font-size:11.5px;">${escapeHtml(n.compositionLabel)}</div></td>
+          <td>${n.dailyKcal.toLocaleString("ru-RU")} ккал</td>
+          <td>${n.dailyProteinG} г</td>
+          <td>${n.dailyCalciumMg.toLocaleString("ru-RU")} мг</td>
+          <td>${n.dailyIronMg} мг</td>
+          <td>${n.dailyVitaminCMg} мг</td>
+          <td>${n.dailyFiberG} г</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  const renderRankList = (title: string, items: typeof rankings.cheapestProtein100g, unitLbl: string) => `
+    <div class="rescue-rank-card">
+      <strong>${escapeHtml(title)}</strong>
+      <ul>
+        ${items
+          .map(
+            (it) =>
+              `<li><span>${escapeHtml(it.productName)}</span><b>${it.costPerTargetUnitRub.toLocaleString("ru-RU")} ₽ / ${escapeHtml(unitLbl)}</b></li>`,
+          )
+          .join("")}
+      </ul>
+    </div>
+  `;
+
+  workspaceEl.innerHTML = `
+    <article class="learn-card cheatsheet-a4">
+      <div class="learn-step-header no-print">
+        <span class="learn-step-tag">Памятка A4 · 0-PII · Офлайн</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="learn-btn learn-btn-primary" id="cs-print-btn">Распечатать A4 / PDF</button>
+          <button type="button" class="learn-pill-btn" id="cs-back-btn">К списку модулей</button>
+        </div>
+      </div>
+
+      <h2 class="learn-card-title">Памятка осознанной покупки по сертификату БФ «Выручаем»</h2>
+      <p class="learn-muted">Нормативы: ${escapeHtml(MR_231_0253_21_SOURCE.code)}, ТР ТС 022/2011, 033/2013, 034/2013, ГОСТ 32951-2014 и цены Росстата (окт. 2026).</p>
+
+      <div class="rescue-controls-bar no-print">
+        <label class="rescue-region-label">
+          <span>Регион для расчёта цен в памятке:</span>
+          <select id="cs-region-select" class="rescue-region-select">${regionsOpts}</select>
+        </label>
+      </div>
+
+      <section>
+        <h3 style="margin:0 0 8px;font-size:15px;">1. Суточные ориентиры семьи (${escapeHtml(MR_231_0253_21_SOURCE.code)})</h3>
+        <div class="cs-table-wrap">
+          <table class="cs-table">
+            <thead>
+              <tr>
+                <th>Семья</th>
+                <th>Энергия</th>
+                <th>Белок</th>
+                <th>Кальций</th>
+                <th>Железо</th>
+                <th>Вит. C</th>
+                <th>Клетчатка</th>
+              </tr>
+            </thead>
+            <tbody>${normRows}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h3 style="margin:0 0 8px;font-size:15px;">2. Самые доступные источники нутриентов · ${escapeHtml(region.name)}</h3>
+        <div class="rescue-ranks-grid">
+          ${renderRankList("Белок (₽ за 100 г)", rankings.cheapestProtein100g, "100 г")}
+          ${renderRankList("Кальций (₽ за 1000 мг)", rankings.cheapestCalcium1000mg, "1000 мг")}
+          ${renderRankList("Витамин C (₽ за 100 мг)", rankings.cheapestVitaminC100mg, "100 мг")}
+        </div>
+      </section>
+
+      <section>
+        <h3 style="margin:0 0 8px;font-size:15px;">3. Пять правил умной полки в магазине</h3>
+        <ol class="cs-rules-list">
+          <li><b>Порядок состава (ТР ТС 022/2011):</b> первые три слова на этикетке — основа продукта. Если на первом месте вода или сахар, питательность низкая.</li>
+          <li><b>Молоко без ЗМЖ и сухого сырья (ТР ТС 033/2013):</b> «молоко» не может содержать растительных жиров или сухого молока (иначе — «молокосодержащий продукт» или «восстановленное»).</li>
+          <li><b>Категории мяса (ГОСТ 32951-2014 и 33673-2015):</b> для полуфабрикатов категория А означает >80% мышечной ткани, Б — >60–80%, В — >40–60%.</li>
+          <li><b>Цена за 1 кг/1 л против шринкфляции:</b> всегда пересчитывай пачки 800–900 г в цену за 1 кг на ценнике.</li>
+          <li><b>Усвоение и хранение:</b> железо из гречки и мяса лучше усваивается с источником витамина C (чай — отдельно от еды); скоропорт (птица, творог, молоко) — в дни 1–2 или в заморозку.</li>
+        </ol>
+      </section>
+    </article>
+  `;
+
+  workspaceEl.querySelector<HTMLButtonElement>("#cs-print-btn")?.addEventListener("click", () => {
+    window.print();
+  });
+  workspaceEl.querySelector<HTMLButtonElement>("#cs-back-btn")?.addEventListener("click", () => {
+    playSfx("click");
+    screen = { view: "home" };
+    render();
+  });
+  workspaceEl.querySelector<HTMLSelectElement>("#cs-region-select")?.addEventListener("change", (ev) => {
+    const rid = (ev.target as HTMLSelectElement).value;
+    if (rid) {
+      cheatSheetRegionId = rid;
+      renderCheatSheet();
+    }
   });
 }
 
@@ -805,6 +1021,10 @@ function render() {
     renderModuleDone(screen.moduleId, screen.unlockedGameNow);
   } else if (screen.view === "game") {
     renderGame();
+  } else if (screen.view === "rescue") {
+    renderRescueGame();
+  } else if (screen.view === "cheatsheet") {
+    renderCheatSheet();
   }
 }
 

@@ -424,9 +424,10 @@ describe("Organizer monitoring & analytics (0-PII + regression suite)", () => {
     expect(parsed.entries[0].source).not.toContain("test@example.com");
 
     const csv = buildOrganizerReportCsv(snap);
-    expect(csv.startsWith("\uFEFF# ")).toBe(true);
+    expect(csv.startsWith("\uFEFFРаздел;Показатель;Значение;Единица / пояснение;Режим и период")).toBe(true);
+    expect(csv).not.toMatch(/^\uFEFF?#/m);
     expect(csv).toContain("'+Казань");
-    expect(csv).not.toMatch(/,\+Казань,/);
+    expect(csv).not.toMatch(/;\+Казань;/);
   });
 
   it("handles UTF-8 BOM, rejects >2.5MB JSON, deduplicates overlapping file counters, and caps 7d retention curve at D7", () => {

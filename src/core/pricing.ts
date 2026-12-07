@@ -1,17 +1,26 @@
 import regionsData from "../data/regions.json";
 import { loadCustomPriceOverride } from "./priceOverride";
 import { matchRecipesForBasket, type MatchedRecipe } from "./recipes";
+import { escapeCsvCell, formatCsvNumber } from "./sanitize";
 export {
   HOUSEHOLD_DAILY_NORMS,
+  MICRONUTRIENT_LABELS,
   MR_231_0253_21_SOURCE,
   NUTRITION_TABLE_SOURCE,
   PRODUCT_NUTRITION_BY_ID,
   calculateBasketNutrition,
   compareAgainstCarbHeavyBaseline,
+  computeRegionalNutrientCostRankings,
+  findBestMicronutrientBoost,
   type BaselineComparisonResult,
   type BasketNutritionSummary,
   type HouseholdDailyNorm,
   type HouseholdKey,
+  type MicronutrientCompareRow,
+  type MicronutrientKey,
+  type MicronutrientSummary,
+  type NutrientCostLeader,
+  type RegionalNutrientCostRankings,
 } from "./nutrition";
 export {
   buildMealPlanForBasket,
@@ -872,18 +881,177 @@ export function decodeChecklistUrlParams(params: URLSearchParams): DecodedCheckl
 }
 
 export function fundImpactToCsv(summary: FundRegionalImpactSummary): string {
-  const header = "regionId,regionName,district,priceIndex,hasX5,fullTableCostRub,familiesPerBudget,itemsPer5000Cert";
+  const header = [
+    "Код региона",
+    "Субъект РФ",
+    "Федеральный округ",
+    "Сети X5",
+    "Индекс цен (РФ=1)",
+    "Полный стол 25 поз. (₽)",
+    "Доплата к 5 000 ₽ (₽)",
+    "Позиций на 5 000 ₽",
+    "Семей на бюджет фонда",
+    "Бюджет фонда (₽)",
+  ].join(";");
   const rows = summary.allRegions.map((r) =>
     [
-      r.regionId,
-      `"${r.regionName.replace(/"/g, '""')}"`,
-      r.district,
-      r.priceIndex.toFixed(3),
-      r.hasX5 ? "yes" : "no",
-      r.fullTableCostRub,
-      r.familiesCoveredByRealCost,
-      r.itemsPer5000Cert,
-    ].join(","),
+      escapeCsvCell(r.regionId),
+      escapeCsvCell(r.regionName),
+      escapeCsvCell(r.district),
+      r.hasX5 ? "Да" : "Нет",
+      formatCsvNumber(r.priceIndex, 3),
+      formatCsvNumber(r.fullTableCostRub),
+      formatCsvNumber(Math.max(0, r.fullTableCostRub - 5000)),
+      formatCsvNumber(r.itemsPer5000Cert),
+      formatCsvNumber(r.familiesCoveredByRealCost),
+      formatCsvNumber(summary.fundBudgetRub),
+    ].join(";"),
   );
-  return `\uFEFF# Бюджет фонда: ${summary.fundBudgetRub} RUB; источник: ${summary.dataSource}\r\n${header}\r\n${rows.join("\r\n")}`;
+  return `\uFEFF${[header, ...rows].join("\r\n")}\r\n`;
+}
+
+export interface RegionalStressTestOptions {
+  regionId: string;
+  familiesCount?: number;
+  fundBudgetRub?: number;
+  certNominalRub?: number;
+  priceShockPct?: number;
+  unavailableIds?: string[];
+}
+
+export interface RegionalStressTestResult {
+  regionId: string;
+  regionName: string;
+  familiesCount: number;
+  fundBudgetRub: number;
+  nominalRub: number;
+  priceShockPct: number;
+  unavailableIds: string[];
+  baseFullTableCostRub: number;
+  stressedFullTableCostRub: number;
+  deltaPerFamilyRub: number;
+  baseTopUpPerFamilyRub: number;
+  stressedTopUpPerFamilyRub: number;
+  extraFundNeededForNFamiliesRub: number;
+  baseEqualTablesOnBudget: number;
+  stressedEqualTablesOnBudget: number;
+  familiesLostWithoutExtraBudget: number;
+  regionsNeedingTopUpBase: number;
+  regionsNeedingTopUpStressed: number;
+  substitutionNote: string | null;
+}
+
+/**
+ * Стресс-тест устойчивости региональной доплаты фонда к росту цен (+10% / +20%)
+ * и выпадению базового белкового SKU (например, курицы с заменой на филе индейки).
+ * Работает полностью офлайн на чистых ценах Росстата (без скидок и локальных CSV).
+ */
+export function computeRegionalStressTest(
+  opts: RegionalStressTestOptions,
+): RegionalStressTestResult {
+  const familiesCount = Math.max(
+    1,
+    Math.min(100_000, Math.round(Number.isFinite(opts.familiesCount) ? (opts.familiesCount as number) : 100)),
+  );
+  const fundBudgetRub = Math.max(
+    5000,
+    Math.round(Number.isFinite(opts.fundBudgetRub) ? (opts.fundBudgetRub as number) : 1_000_000),
+  );
+  const nominalRub = Math.max(
+    500,
+    Math.round(Number.isFinite(opts.certNominalRub) ? (opts.certNominalRub as number) : 5000),
+  );
+  const rawShock = Number(opts.priceShockPct ?? 0);
+  const priceShockPct = Number.isFinite(rawShock) ? Math.max(0, Math.min(100, rawShock)) : 0;
+  const unavailableIds = [...new Set((opts.unavailableIds ?? []).filter(Boolean))];
+  const unavailableSet = new Set(unavailableIds);
+
+  const region =
+    REGIONS_DATASET.regions.find((r) => r.id === opts.regionId) ||
+    REGIONS_DATASET.regions.find((r) => r.id === "sa") ||
+    REGIONS_DATASET.regions[0];
+
+  const productById = new Map(REGIONS_DATASET.products.map((p) => [p.id, p]));
+  const turkey = productById.get("turkey_fillet");
+  const bakedFish = productById.get("baked_fish");
+
+  const computeTableForRegion = (reg: RegionInfo, shockPct: number, subUnavailable: boolean): number => {
+    const shockMult = 1 + shockPct / 100;
+    let sum = 0;
+    for (const p of REGIONS_DATASET.products) {
+      let effectiveProduct = p;
+      if (subUnavailable && unavailableSet.has(p.id)) {
+        if (p.id === "chicken") {
+          effectiveProduct = !unavailableSet.has("turkey_fillet") && turkey
+            ? turkey
+            : !unavailableSet.has("baked_fish") && bakedFish
+              ? bakedFish
+              : p;
+        }
+      }
+      const basePrice = calcItemPrice(effectiveProduct, reg, "city", false, null).regionalPrice;
+      sum += Math.round(basePrice * shockMult);
+    }
+    return sum;
+  };
+
+  const baseFullTableCostRub = computeTableForRegion(region, 0, false);
+  const stressedFullTableCostRub = computeTableForRegion(region, priceShockPct, true);
+  const deltaPerFamilyRub = stressedFullTableCostRub - baseFullTableCostRub;
+
+  const baseTopUpPerFamilyRub = Math.max(0, baseFullTableCostRub - nominalRub);
+  const stressedTopUpPerFamilyRub = Math.max(0, stressedFullTableCostRub - nominalRub);
+
+  const baseCostPerEqual = Math.max(nominalRub, baseFullTableCostRub);
+  const stressedCostPerEqual = Math.max(nominalRub, stressedFullTableCostRub);
+
+  const extraPerFamilyRub = Math.max(0, stressedCostPerEqual - baseCostPerEqual);
+  const extraFundNeededForNFamiliesRub = extraPerFamilyRub * familiesCount;
+
+  const baseEqualTablesOnBudget = Math.floor(fundBudgetRub / baseCostPerEqual);
+  const stressedEqualTablesOnBudget = Math.floor(fundBudgetRub / stressedCostPerEqual);
+  const familiesLostWithoutExtraBudget = Math.max(0, baseEqualTablesOnBudget - stressedEqualTablesOnBudget);
+
+  let regionsNeedingTopUpBase = 0;
+  let regionsNeedingTopUpStressed = 0;
+  for (const reg of REGIONS_DATASET.regions) {
+    if (computeTableForRegion(reg, 0, false) > nominalRub) regionsNeedingTopUpBase += 1;
+    if (computeTableForRegion(reg, priceShockPct, true) > nominalRub) regionsNeedingTopUpStressed += 1;
+  }
+
+  let substitutionNote: string | null = null;
+  if (unavailableSet.has("chicken")) {
+    const baseChicken = calcItemPrice(productById.get("chicken")!, region, "city", false, null).regionalPrice;
+    const subProd = !unavailableSet.has("turkey_fillet") && turkey ? turkey : bakedFish;
+    if (subProd) {
+      const subPrice = Math.round(
+        calcItemPrice(subProd, region, "city", false, null).regionalPrice * (1 + priceShockPct / 100),
+      );
+      const diff = subPrice - baseChicken;
+      const sign = diff >= 0 ? `+${diff.toLocaleString("ru-RU")}` : `${diff.toLocaleString("ru-RU")}`;
+      substitutionNote = `Курица недоступна → замена на ${subProd.name.toLowerCase()} (${sign} ₽ к столу)`;
+    }
+  }
+
+  return {
+    regionId: region.id,
+    regionName: region.name,
+    familiesCount,
+    fundBudgetRub,
+    nominalRub,
+    priceShockPct,
+    unavailableIds,
+    baseFullTableCostRub,
+    stressedFullTableCostRub,
+    deltaPerFamilyRub,
+    baseTopUpPerFamilyRub,
+    stressedTopUpPerFamilyRub,
+    extraFundNeededForNFamiliesRub,
+    baseEqualTablesOnBudget,
+    stressedEqualTablesOnBudget,
+    familiesLostWithoutExtraBudget,
+    regionsNeedingTopUpBase,
+    regionsNeedingTopUpStressed,
+    substitutionNote,
+  };
 }

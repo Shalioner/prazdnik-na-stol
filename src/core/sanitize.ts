@@ -6,6 +6,7 @@
 export {
   escapeCsvCell,
   escapeHtml,
+  formatCsvNumber,
   isValidOperationId,
   isValidReceiptHash,
   OP_ID_RE,

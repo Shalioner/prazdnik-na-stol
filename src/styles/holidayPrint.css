@@ -93,7 +93,7 @@
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 10mm 11mm;
   }
 
   html,
@@ -101,7 +101,9 @@
     overflow: visible !important;
     height: auto !important;
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #111111 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .game-top,
@@ -112,7 +114,10 @@
   .ach-tabs,
   .no-print,
   #ach-toast,
-  .modal-backdrop {
+  .modal-backdrop,
+  .x5-site-footer,
+  .x5-drawer,
+  .tour-overlay {
     display: none !important;
   }
 
@@ -121,11 +126,13 @@
     inset: auto !important;
     overflow: visible !important;
     padding: 0 !important;
+    height: auto !important;
   }
 
   .ach-page {
     max-width: 100% !important;
     margin: 0 !important;
+    padding: 0 !important;
   }
 
   #tab-constructor {
@@ -140,27 +147,174 @@
     display: none !important;
   }
 
+  /* Avoid page-break-inside: avoid on the full card so Chromium never leaves Page 1 blank */
   .print-card {
     box-shadow: none !important;
-    border: 1.5pt solid #111111 !important;
-    border-radius: 8pt !important;
-    padding: 12pt !important;
-    page-break-inside: avoid;
-    color: #000000 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    color: #111111 !important;
     background: #ffffff !important;
   }
 
   .print-card a {
-    color: #000000 !important;
+    color: #111111 !important;
     text-decoration: none !important;
   }
 
+  .print-card-head {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: flex-start !important;
+    gap: 10pt !important;
+    padding-bottom: 7pt !important;
+    margin-bottom: 7pt !important;
+    border-bottom: 1.5pt solid #162119 !important;
+    break-inside: avoid !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .print-card {
+    font-size: 9.5pt !important;
+    line-height: 1.3 !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .print-card h2 {
+    font-size: 14pt !important;
+    line-height: 1.15 !important;
+    margin: 2pt 0 4pt !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .card-kicker {
+    font-size: 7.5pt !important;
+    margin-bottom: 1pt !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .summary-metric-pills {
+    gap: 4pt !important;
+    margin-bottom: 4pt !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .summary-metric-pills > * {
+    font-size: 8.5pt !important;
+    padding: 2pt 6pt !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .budget-status-pill,
+  #holiday-main-shell:not(.holiday-scale-high) .chains-banner {
+    font-size: 8pt !important;
+    padding: 3pt 6pt !important;
+    margin-top: 3pt !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) #c-free-choice-note {
+    font-size: 7.8pt !important;
+    line-height: 1.25 !important;
+    margin-top: 3pt !important;
+  }
+
+  .qr-box-v2 {
+    padding: 5pt 7pt !important;
+    border: 0.75pt solid #c4d5c4 !important;
+    border-radius: 5pt !important;
+    background: #f8fbf8 !important;
+    max-width: 195pt !important;
+    flex-shrink: 0 !important;
+  }
+
+  #c-qr-wrap svg {
+    width: 60pt !important;
+    height: 60pt !important;
+    display: block !important;
+  }
+
+  .qr-caption {
+    font-size: 7.8pt !important;
+    line-height: 1.25 !important;
+  }
+
+  .remainder-route-box {
+    padding: 4.5pt 7pt !important;
+    margin: 0 0 7pt !important;
+    font-size: 8pt !important;
+    line-height: 1.28 !important;
+    border: 0.75pt solid #c4d5c4 !important;
+    border-radius: 5pt !important;
+    background: #f7fbf7 !important;
+    break-inside: avoid !important;
+  }
+
+  /* Compact 2-column shopping list at default scale so the whole memo fits on 1 crisp A4 page */
+  #holiday-main-shell:not(.holiday-scale-high) #c-checklist-wrap {
+    column-count: 2 !important;
+    column-gap: 11pt !important;
+  }
+
+  #holiday-main-shell.holiday-scale-high #c-checklist-wrap {
+    column-count: 1 !important;
+  }
+
   .checklist-dept-block {
-    break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    margin-bottom: 6.5pt !important;
+  }
+
+  .checklist-dept-title {
+    font-size: 8pt !important;
+    font-weight: 800 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+    color: #1f6419 !important;
+    margin: 0 0 2.5pt !important;
+  }
+
+  .checklist-group {
+    border: 0.75pt solid #cfd9cf !important;
+    border-radius: 5pt !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .checklist-row {
+    font-size: 8.6pt !important;
+    line-height: 1.2 !important;
+    padding: 3.5pt 6pt !important;
+    gap: 5pt !important;
+    flex-wrap: nowrap !important;
+  }
+
+  #holiday-main-shell:not(.holiday-scale-high) .checklist-unit {
+    font-size: 7.3pt !important;
+    color: #4b5563 !important;
+  }
+
+  #holiday-main-shell.holiday-scale-high .checklist-row {
+    font-size: 12pt !important;
+    line-height: 1.32 !important;
+    padding: 6pt 8pt !important;
+    break-inside: avoid !important;
+  }
+
+  #holiday-main-shell.holiday-scale-high .checklist-dept-title {
+    font-size: 10.5pt !important;
+    margin: 6pt 0 4pt !important;
   }
 
   .print-checkbox {
     display: inline-block !important;
+    width: 9pt !important;
+    height: 9pt !important;
+    border: 1pt solid #162119 !important;
+    border-radius: 2pt !important;
+    flex-shrink: 0 !important;
+  }
+
+  #holiday-main-shell.holiday-scale-high .print-checkbox {
+    width: 12pt !important;
+    height: 12pt !important;
   }
 
   .checklist-dot {
@@ -178,5 +332,12 @@
 
   .print-only-source {
     display: block !important;
+    border-top: 0.75pt solid #cfd9cf !important;
+    margin-top: 7pt !important;
+    padding-top: 4.5pt !important;
+    font-size: 7.5pt !important;
+    line-height: 1.3 !important;
+    color: #4b5563 !important;
+    break-inside: avoid !important;
   }
 }

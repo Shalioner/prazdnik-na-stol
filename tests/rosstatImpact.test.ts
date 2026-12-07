@@ -5,6 +5,7 @@ import {
   buildHolidayBasket,
   compareAgainstCarbHeavyBaseline,
   computeFundRegionalImpact,
+  computeRegionalStressTest,
   computeRegionalTopUpPlan,
   fundImpactToCsv,
   getPriorityOrder,
@@ -72,9 +73,11 @@ describe("Real Rosstat 10-2026 Dataset, Before/After Nutrition & 1M RUB Fund Imp
     );
 
     const csv = fundImpactToCsv(summary);
-    expect(csv.startsWith("\uFEFF# Бюджет фонда: 1000000 RUB")).toBe(true);
-    const lines = csv.replace(/^\uFEFF/, "").split("\r\n");
-    expect(lines.length).toBe(87); // 1 comment + 1 header + 85 regions
+    expect(csv.startsWith("\uFEFFКод региона;Субъект РФ;Федеральный округ;Сети X5;")).toBe(true);
+    expect(csv).not.toMatch(/^\uFEFF?#/m);
+    const lines = csv.replace(/^\uFEFF/, "").trimEnd().split("\r\n");
+    expect(lines.length).toBe(86); // 1 header + 85 regions
+    expect(lines[1]).toContain(";1000000");
   });
 
   it("handles NaN in calculateRounding and excludes demo seed entries from public ledger exports", () => {
@@ -88,8 +91,13 @@ describe("Real Rosstat 10-2026 Dataset, Before/After Nutrition & 1M RUB Fund Imp
     expect(json.demoEntriesExcluded).toBe(2);
     expect(json.ledgerSumRub).toBe(0);
 
-    const csv = ledgerToCsvExport(s0.x5.charityLedger, s0.x5.donationsRub).replace(/^\uFEFF/, "").split("\r\n");
-    expect(csv.length).toBe(2); // comment + header only, 0 seed rows
+    const csv = ledgerToCsvExport(s0.x5.charityLedger, s0.x5.donationsRub)
+      .replace(/^\uFEFF/, "")
+      .trimEnd()
+      .split("\r\n");
+    expect(csv.length).toBe(2); // header + ИТОГО row only, 0 seed rows
+    expect(csv[0]).toBe("Код квитанции (0-PII);Дата (МСК);Сеть;Источник;Сумма (₽);Наборов (300 ₽);Город");
+    expect(csv[1].startsWith("ИТОГО;Записей (без демо): 0;")).toBe(true);
   });
 
   it("isolates custom store CSV override from 85-region Rosstat comparisons while applying it to constructor", () => {
@@ -253,5 +261,46 @@ describe("Real Rosstat 10-2026 Dataset, Before/After Nutrition & 1M RUB Fund Imp
         delete (globalThis as { localStorage?: unknown }).localStorage;
       }
     }
+  });
+
+  it("computes offline price-shock and SKU-substitution stress tests across 85 regions", () => {
+    const base = computeRegionalStressTest({
+      regionId: "sa",
+      familiesCount: 100,
+      fundBudgetRub: 1_000_000,
+      certNominalRub: 5000,
+      priceShockPct: 0,
+      unavailableIds: [],
+    });
+    expect(base.baseFullTableCostRub).toBe(7357);
+    expect(base.stressedFullTableCostRub).toBe(7357);
+    expect(base.deltaPerFamilyRub).toBe(0);
+    expect(base.extraFundNeededForNFamiliesRub).toBe(0);
+    expect(base.familiesLostWithoutExtraBudget).toBe(0);
+    expect(base.substitutionNote).toBeNull();
+
+    const shock20 = computeRegionalStressTest({
+      regionId: "sa",
+      familiesCount: 100,
+      fundBudgetRub: 1_000_000,
+      certNominalRub: 5000,
+      priceShockPct: 20,
+      unavailableIds: [],
+    });
+    expect(shock20.stressedFullTableCostRub).toBeGreaterThan(base.baseFullTableCostRub);
+    expect(shock20.extraFundNeededForNFamiliesRub).toBe(shock20.deltaPerFamilyRub * 100);
+    expect(shock20.familiesLostWithoutExtraBudget).toBeGreaterThan(0);
+    expect(shock20.regionsNeedingTopUpStressed).toBeGreaterThanOrEqual(shock20.regionsNeedingTopUpBase);
+
+    const noChicken = computeRegionalStressTest({
+      regionId: "mow",
+      familiesCount: 50,
+      fundBudgetRub: 1_000_000,
+      certNominalRub: 5000,
+      priceShockPct: 0,
+      unavailableIds: ["chicken"],
+    });
+    expect(noChicken.substitutionNote).toContain("Курица недоступна");
+    expect(noChicken.stressedFullTableCostRub).toBeGreaterThan(noChicken.baseFullTableCostRub);
   });
 });
