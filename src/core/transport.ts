@@ -34,16 +34,22 @@ function resolveBrowserStorage(): KeyValueStorage {
   return createMemoryStorage();
 }
 
+export interface LocalBrowserStoreOptions {
+  broadcast?: boolean;
+}
+
 export class LocalBrowserStoreClient implements TransportClient {
   private storage: KeyValueStorage;
   private channel: BroadcastChannel | null = null;
   private state: LiveRootState;
 
-  constructor(storage?: KeyValueStorage) {
+  constructor(storage?: KeyValueStorage, options?: LocalBrowserStoreOptions) {
+    const useCustomStorage = Boolean(storage);
     this.storage = storage ?? resolveBrowserStorage();
     this.state = this.load();
+    const enableBroadcast = options?.broadcast ?? !useCustomStorage;
     try {
-      if (typeof BroadcastChannel !== "undefined") {
+      if (enableBroadcast && typeof BroadcastChannel !== "undefined") {
         this.channel = new BroadcastChannel(BROADCAST_NAME);
         this.channel.onmessage = () => {
           this.state = this.load();

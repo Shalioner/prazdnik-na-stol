@@ -4,11 +4,14 @@ info:
   version: 2.0.0
   summary: Dual-mode (offline-first LocalBrowserStoreClient / HTTP REST) 0-PII charity & game backend contract
   description: |
-    Публичный доменный контракт экосистемы «Праздник на стол × Пятёрик Добра» для X5 Group и БФ «Выручаем».
+    Полный доменный контракт экосистемы «Праздник на стол × Пятёрик Добра» для X5 Group и БФ «Выручаем».
+    **Разделение контракта по этапам внедрения:**
+    - **Этап 1 — Ядро `FundCore` (`docs/openapi-core.yaml`, 11 маршрутов):** Росстат 85 регионов, конструктор корзины, одноразовый QR-токен/гашение на кассе ОФД (`qr-token`, `qr-redeem`), 0-PII реестр `X5D-*`, «Трек помощи» `X5F-*`, аналитика и телеметрия. Без игровых маршрутов; соответствует сборке `npm run build:fundcore`.
+    - **Этап 2 — Расширение вовлечения (этот файл `docs/openapi.yaml`):** дополнительно включает опциональный игровой слой (маскот, 3D-комната, гардероб, лиги, мини-игры), не требуемый для запуска ядра фонда.
     Ключевые гарантии архитектуры:
     - **0-PII (152-ФЗ)**: в аналитике, чеках, таблицах городов и экспорте JSON/CSV отсутствуют ФИО, телефон, e-mail, платежные реквизиты и геолокация пользователя.
     - **Идемпотентность**: мутирующие операции принимают опциональный `operationId` для защиты от дублирования списаний и взносов.
-    - **Dual Transport**: в статическом демо работает `LocalBrowserStoreClient`; при включении `VITE_X5_API_BASE` переключается на `HttpApiClient` без изменения UI-слоя.
+    - **Dual Transport**: в статическом демо работает `LocalBrowserStoreClient`; при включении `VITE_X5_API_BASE` переключается на `HttpApiClient` без изменения UI-слоя (локальный стенд: `npm run mock:ofd`).
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT
@@ -466,7 +469,7 @@ paths:
                         type: integer
                       csv:
                         type: string
-                        description: RFC-4180 CSV с UTF-8 BOM и первой строкой-комментарием `# последние N записей; общий итог: ... ₽`
+                        description: "RFC-4180 CSV с UTF-8 BOM и первой строкой-комментарием `# последние N записей; общий итог: ... ₽`"
                       json:
                         type: string
                         description: Сериализованный JSON-отчёт `x5-vyruchaem-public-ledger-v1` с полями `ledgerScope` (`last60`), `ledgerSumRub`, `totalDonatedRub` (совместимость), `donationsRubTotal`, `note`, `entries`

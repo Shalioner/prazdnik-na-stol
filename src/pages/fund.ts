@@ -30,6 +30,11 @@ import { computeCupedMde } from "../core/analyticsStats";
 import { CAMPAIGNS, CHAIN_LABELS } from "../core/catalogs";
 import { buildImpactSummary, buildImpactTrail, resolveEffectiveImpactStatus } from "../core/impactTrail";
 import {
+  createIsolatedMemoryTransport,
+  runOfdIntegrationStand,
+  type OfdStandRunReport,
+} from "../core/ofdMockStand";
+import {
   formatPilotSurveyClipboardText,
   PILOT_SURVEY_DISCLAIMER,
   PILOT_SURVEY_QUESTIONS,
@@ -1640,6 +1645,73 @@ document.getElementById("btn-fund-copy-pilot-survey")?.addEventListener("click",
     );
   }
   playSfx("click");
+});
+
+// Section 6c: Live OFD / X5 OpenAPI integration test stand (FundCore)
+function renderOfdStandReport(report: OfdStandRunReport): string {
+  const badgeBg = report.allPassed ? "#e9f6e8" : "#fdecec";
+  const badgeColor = report.allPassed ? "#15803d" : "#b91c1c";
+  const badgeText = report.allPassed
+    ? `ПРОЙДЕНО 5/5 ШАГОВ · ${report.totalDurationMs} мс`
+    : "ОШИБКА НА ОДНОМ ИЗ ШАГОВ";
+  const rows = report.steps
+    .map(
+      (s) => `
+      <div style="padding:8px 10px;border-radius:10px;background:#fff;border:1px solid ${s.ok ? "#cde4cb" : "#f5c2c2"};display:flex;flex-direction:column;gap:3px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <b style="font-size:12.5px;">${s.step}. ${escapeHtml(s.label)}</b>
+          <span style="font-family:ui-monospace,SFMono-Regular,monospace;font-size:11.5px;color:${s.ok ? "#15803d" : "#b91c1c"};font-weight:800;">${escapeHtml(s.method)} ${escapeHtml(s.endpoint)} · HTTP ${s.httpStatus} · ${s.durationMs} мс</span>
+        </div>
+        <div class="x5-sub" style="font-size:12px;">${escapeHtml(s.summary)}</div>
+      </div>`,
+    )
+    .join("");
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <span style="padding:3px 9px;border-radius:999px;background:${badgeBg};color:${badgeColor};font-weight:900;font-size:12px;">${badgeText}</span>
+      <span class="x5-sub" style="font-size:11.5px;">${escapeHtml(report.standLabel)}</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;">${rows}</div>
+    <div class="x5-sub" style="margin-top:8px;font-size:11.5px;">
+      Контракт: <code>${escapeHtml(report.contractFile)}</code> · QR: <code>${escapeHtml(report.qrJti)}</code> · Чек: <code>${escapeHtml(report.receiptHash)}</code> · Кейс: <code>${escapeHtml(report.caseCode)}</code> (<code>${escapeHtml(report.finalImpactStatus)}</code>) · 0-PII: <b>${report.piiFreeVerified ? "подтверждено" : "ошибка"}</b>
+    </div>
+  `;
+}
+
+document.getElementById("btn-run-ofd-stand")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-run-ofd-stand") as HTMLButtonElement | null;
+  const out = document.getElementById("fund-ofd-stand-output");
+  if (!out) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Выполняется...";
+  }
+  try {
+    const regionSel = document.getElementById("fund-topup-region") as HTMLSelectElement | null;
+    const regionId = regionSel?.value || "sa";
+    const report = await runOfdIntegrationStand(createIsolatedMemoryTransport(), {
+      regionId,
+      amountRub: 5000,
+      posTerminalId: "X5-TEST-POS-5555",
+      standMode: "in_process_mock",
+    });
+    out.innerHTML = renderOfdStandReport(report);
+    showToast(
+      report.allPassed
+        ? `Тестовый стенд ОФД: 5/5 шагов пройдено (${report.receiptHash})`
+        : "Тестовый стенд: зафиксировано расхождение",
+    );
+    playSfx("click");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Непредвиденная ошибка стенда";
+    out.textContent = `Ошибка тестового стенда: ${msg}`;
+    showToast("Ошибка при проверке интеграции");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Проверить интеграцию";
+    }
+  }
 });
 
 if (import.meta.env.VITE_FUNDCORE_ONLY === "1") {

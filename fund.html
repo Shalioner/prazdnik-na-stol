@@ -1406,6 +1406,26 @@
           </div>
         </section>
 
+        <!-- 6в. Тестовый стенд интеграции ОФД / X5 API (FundCore OpenAPI) -->
+        <section class="card-panel" id="fund-integration-stand">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1 1 240px;">
+              <h2 style="margin-bottom:4px;">6в. Проверка интеграции ОФД / X5 API (тестовый стенд)</h2>
+              <p class="x5-sub" style="margin:0;line-height:1.45;">
+                Сквозной цикл по выделенному контракту ядра <code>docs/openapi-core.yaml</code> (11 маршрутов FundCore без игр; Этап 2 вынесен в <code>docs/openapi.yaml</code>): <code>holiday-basket</code> → <code>qr-token</code> → <code>qr-redeem</code> (касса + антифрод <code>403</code>/<code>410</code>) → 0-PII чек <code>X5D-*</code> → «Трек помощи» <code>X5F-*</code>.
+              </p>
+            </div>
+            <button type="button" class="btn-primary" id="btn-run-ofd-stand" style="padding:8px 14px;font-size:13px;white-space:nowrap;">Проверить интеграцию</button>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;">
+            <span style="padding:3px 9px;border-radius:999px;background:#fff4dc;border:1px solid #ecc67b;color:#784a0c;font-weight:800;">ТЕСТОВЫЙ СТЕНД · ДЕМО-ОФД (5555)</span>
+            <span class="x5-sub">Локальный HTTP-сервер: <code>npm run mock:ofd</code> · Контрактный тест: <code>tests/openapiContract.test.ts</code></span>
+          </div>
+          <div id="fund-ofd-stand-output" style="margin-top:10px;padding:12px;border-radius:12px;background:#f7faf7;border:1px solid #d5e6d3;font-size:12.5px;line-height:1.5;overflow-wrap:anywhere;">
+            Нажмите «Проверить интеграцию», чтобы выполнить все 5 шагов OpenAPI на изолированном тестовом стенде (без реального ОФД и без изменения вашего локального реестра).
+          </div>
+        </section>
+
         <!-- 7. План внедрения на 180 дней + пилот 4 недели и метрики -->
         <section class="card-panel" id="fund-roadmap-section">
           <h2>7. План внедрения на 180 дней, пилот 4 недели и метрики для фонда</h2>
