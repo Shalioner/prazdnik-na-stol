@@ -856,6 +856,7 @@ export interface AdminAnalyticsSnapshot {
 export interface X5State {
   cleanliness: number;
   satiety: number;
+  satietyUpdatedAtMs?: number;
   mood: number;
   donationsRub: number;
   basketsDonated: number;

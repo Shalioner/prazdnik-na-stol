@@ -53,7 +53,13 @@ const wardrobeCharBar = byId("wardrobe-char-bar");
 const statCleanVal = byId("stat-clean-val");
 const statCleanDot = byId("stat-clean-dot");
 const statSatietyVal = byId("stat-satiety-val");
+const statSatietyDot = byId("stat-satiety-dot");
+const statSatietyFill = byId("stat-satiety-fill");
 const statAptName = byId("stat-apt-name");
+const edgeFeedTab = byId("btn-feed-tab");
+const edgeFeedVal = byId("edge-feed-val");
+const edgeFeedFill = byId("edge-feed-fill");
+const cookSatietyBadge = byId("cook-satiety-badge");
 
 const cookModal = byId("cook-modal");
 const cookClose = byId("cook-close");
@@ -1778,7 +1784,9 @@ function spawnParticles(icons = ["💚", "✨"], count = 5) {
   }
 }
 
-function getBaseIdleName() { return (appState.x5?.cleanliness ?? 100) < 55 ? "x5-sad" : "x5-idle-01"; }
+function getBaseIdleName() {
+  return (appState.x5?.cleanliness ?? 100) < 55 || (appState.x5?.satiety ?? 68) < 35 ? "x5-sad" : "x5-idle-01";
+}
 function playAnim(name: any, fadeSec = 0.55) {
   if (!mascotActions.size) return;
   const resolvedName = mascotActions.has(name) ? name : (mascotActions.has("x5-idle-01") ? "x5-idle-01" : mascotActions.keys().next().value);
@@ -1836,11 +1844,47 @@ let shell: any = null;
 function syncRoomUI() {
   const x5 = appState.x5 || {};
   const clean = Math.round(x5.cleanliness ?? 100);
-  const sat = Math.round(x5.satiety ?? 64);
+  const sat = Math.max(0, Math.min(100, Math.round(x5.satiety ?? 68)));
   const isDirty = clean < 55;
+  const isStarving = sat < 30;
+  const isHungry = sat < 55 && !isStarving;
   statCleanVal.textContent = `${clean}%`;
   statCleanDot.classList.toggle("warn", isDirty);
   statSatietyVal.textContent = `${sat}%`;
+  if (statSatietyDot) {
+    statSatietyDot.classList.toggle("hungry", isHungry);
+    statSatietyDot.classList.toggle("starving", isStarving);
+  }
+  if (statSatietyFill) {
+    statSatietyFill.style.width = `${sat}%`;
+    statSatietyFill.classList.toggle("hungry", isHungry);
+    statSatietyFill.classList.toggle("starving", isStarving);
+  }
+  if (edgeFeedVal) edgeFeedVal.textContent = `${sat}%`;
+  if (edgeFeedFill) edgeFeedFill.style.width = `${sat}%`;
+  if (edgeFeedTab) {
+    edgeFeedTab.classList.toggle("is-hungry", isHungry);
+    edgeFeedTab.classList.toggle("is-starving", isStarving);
+    edgeFeedTab.setAttribute(
+      "title",
+      isStarving
+        ? `Пятёрик очень голодный (${sat}%) — нажмите, чтобы покормить`
+        : isHungry
+          ? `Пятёрик проголодался (${sat}%) — нажмите, чтобы покормить`
+          : `Покормить Пятёрика · сытость ${sat}%`,
+    );
+  }
+  const feedQuickBtn = byId("btn-open-kitchen");
+  if (feedQuickBtn) {
+    feedQuickBtn.classList.toggle("is-hungry", isHungry);
+    feedQuickBtn.classList.toggle("is-starving", isStarving);
+  }
+  if (cookSatietyBadge) {
+    cookSatietyBadge.textContent = `Сытость: ${sat}%`;
+    cookSatietyBadge.classList.toggle("is-hungry", isHungry);
+    cookSatietyBadge.classList.toggle("is-starving", isStarving);
+  }
+  if (sat >= 55) hungerWarned = false;
   dirtGroup.visible = isDirty && !isWashing;
   byId("btn-wash-room")?.classList.toggle("needs-wash", isDirty);
 
@@ -2702,14 +2746,40 @@ async function washMascot() {
   }, 2200);
 }
 
+let hungerWarned = false;
+async function runHungerTick(burn = 0) {
+  if (burn === 0 && (document.hidden || eatingState.active || cookModal.classList.contains("open"))) return;
+  try {
+    const res = await apiClient.post<any>("/x5/hunger-tick", burn > 0 ? { burn } : {});
+    if (res?.success && res.data?.x5) {
+      appState.x5 = res.data.x5;
+      syncRoomUI();
+      const sat = Math.round(appState.x5?.satiety ?? 68);
+      if (sat < 35 && !hungerWarned && !eatingState.active && !cookModal.classList.contains("open")) {
+        hungerWarned = true;
+        playAnim("x5-sad", 0.45);
+        showSpeech("Животик урчит! Покорми меня — вилка и нож слева", 3400);
+      }
+    }
+  } catch {
+    // Non-critical live decay tick
+  }
+}
+
 function interactMascot() {
   if (isWashing) return;
   if ((appState.x5?.cleanliness ?? 100) < 55) { washMascot(); return; }
+  const sat = Math.round(appState.x5?.satiety ?? 68);
   playAnim("x5-react-jump", 0.18);
   mascotPivot.userData.jumpT = 0.01;
   playSfx("jump");
   spawnParticles(["+"], 4);
-  showSpeech(`Привет! Я ${mascotDisplayName()} — помогаем городу ${appState.x5?.supportedCity?.name || "Казань"}!`, 3200);
+  if (sat < 30) {
+    showSpeech(`Я очень проголодался (${sat}%) — нажми на вилку и нож слева!`, 3400);
+  } else {
+    showSpeech(`Привет! Я ${mascotDisplayName()} — помогаем городу ${appState.x5?.supportedCity?.name || "Казань"}!`, 3200);
+    void runHungerTick(2);
+  }
   if (petTimer) clearTimeout(petTimer);
   petTimer = setTimeout(() => playAnim(getBaseIdleName()), 2400);
 }
@@ -2792,7 +2862,7 @@ function animate() {
   }
   if (elapsed > nextIdleAt && mascotActions.size && !isWashing && !eatingState.active) {
     nextIdleAt = elapsed + 7 + Math.random() * 5;
-    if ((appState.x5?.cleanliness ?? 100) < 55) playAnim("x5-sad", 0.6);
+    if ((appState.x5?.cleanliness ?? 100) < 55 || (appState.x5?.satiety ?? 68) < 35) playAnim("x5-sad", 0.6);
     else if (currentActionName === "x5-idle-01") playAnim(IDLE_VARIATIONS[Math.floor(Math.random() * IDLE_VARIATIONS.length)], 0.55);
   }
 
@@ -2948,6 +3018,10 @@ const openKitchenModal = () => {
 };
 const kitchenQuickBtn = byId("btn-open-kitchen");
 if (kitchenQuickBtn) kitchenQuickBtn.onclick = openKitchenModal;
+if (edgeFeedTab) edgeFeedTab.onclick = openKitchenModal;
+window.setInterval(() => {
+  void runHungerTick(0);
+}, 60_000);
 
 // Start loading mascot in parallel with Sofa/Bookshelf BEFORE awaiting initX5Shell!
 let bootMascotGender = "male";

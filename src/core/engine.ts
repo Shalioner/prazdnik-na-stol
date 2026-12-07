@@ -156,6 +156,39 @@ function buildWeeklyRivals(weekKey: string): WeeklyRival[] {
   });
 }
 
+// 1% каждые 6 минут (10%/час): от 100% до голодного (<35%) за ~6.5–7 часов — идеально для 2–3 заходов в день
+export const HUNGER_STEP_MS = 360_000;
+export const MIN_SATIETY = 5;
+
+export function applySatietyDecay(x5: X5State, nowMs: number, extraBurn = 0): boolean {
+  let changed = false;
+  const cur = typeof x5.satiety === "number" && Number.isFinite(x5.satiety) ? Math.round(x5.satiety) : 68;
+  const prevTs =
+    typeof x5.satietyUpdatedAtMs === "number" && Number.isFinite(x5.satietyUpdatedAtMs) && x5.satietyUpdatedAtMs > 0
+      ? x5.satietyUpdatedAtMs
+      : nowMs;
+  if (x5.satietyUpdatedAtMs !== prevTs) {
+    x5.satietyUpdatedAtMs = prevTs;
+    changed = true;
+  }
+  const elapsed = Math.max(0, nowMs - prevTs);
+  const timeSteps = Math.floor(elapsed / HUNGER_STEP_MS);
+  const burn = Number.isFinite(extraBurn) && extraBurn > 0 ? Math.min(20, Math.round(extraBurn)) : 0;
+  const totalDrop = timeSteps + burn;
+  if (timeSteps > 0) {
+    x5.satietyUpdatedAtMs = prevTs + timeSteps * HUNGER_STEP_MS;
+    changed = true;
+  }
+  if (totalDrop > 0) {
+    const next = Math.max(MIN_SATIETY, Math.min(100, cur - totalDrop));
+    if (next !== cur) {
+      x5.satiety = next;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function createInitialRootState(nowMs = Date.now()): LiveRootState {
   const today = new Date(nowMs);
   const bdayMonth = String(today.getMonth() + 1).padStart(2, "0");
@@ -177,7 +210,8 @@ export function createInitialRootState(nowMs = Date.now()): LiveRootState {
     processedOpFingerprints: {},
     x5: {
       cleanliness: 100,
-      satiety: 84,
+      satiety: 68,
+      satietyUpdatedAtMs: nowMs,
       mood: 92,
       donationsRub: initialDonations,
       basketsDonated: 9,
@@ -1441,12 +1475,26 @@ export function dispatchX5Action(
   }
 
   if (pathname === "/x5/state") {
+    applySatietyDecay(x5, nowMs);
     return {
       state,
       ...ok({
         gender: state.mascotGender,
         x5: decorateX5State(x5),
         promos: computeX5Promos(x5, nowMs),
+      }),
+    };
+  }
+
+  if (pathname === "/x5/hunger-tick") {
+    const burn = typeof body?.burn === "number" ? body.burn : 0;
+    applySatietyDecay(x5, nowMs, burn);
+    return {
+      state,
+      ...ok({
+        satiety: x5.satiety,
+        satietyUpdatedAtMs: x5.satietyUpdatedAtMs,
+        x5: decorateX5State(x5),
       }),
     };
   }
@@ -2286,10 +2334,12 @@ export function dispatchX5Action(
         }
       }
       x5.satiety = 100;
+      x5.satietyUpdatedAtMs = nowMs;
       x5.mood = Math.min(100, (x5.mood ?? 80) + 22);
       x5.cleanliness = Math.max(25, (x5.cleanliness ?? 100) - 18);
     } else {
-      x5.satiety = Math.min(100, (x5.satiety ?? 70) + 8);
+      x5.satiety = Math.min(100, (x5.satiety ?? 68) + 8);
+      x5.satietyUpdatedAtMs = nowMs;
       x5.mood = Math.max(25, (x5.mood ?? 80) - 10);
       x5.cleanliness = Math.max(
         20,
@@ -2913,7 +2963,8 @@ export function dispatchX5Action(
 
     x5.x5Points = (x5.x5Points || 0) + pointsEarned;
     x5.mood = Math.min(100, (x5.mood || 60) + (won ? 16 : 8));
-    x5.satiety = Math.max(15, (x5.satiety || 60) - 6);
+    x5.satiety = Math.max(MIN_SATIETY, (x5.satiety || 60) - 10);
+    x5.satietyUpdatedAtMs = nowMs;
     x5.cleanliness = Math.max(15, (x5.cleanliness || 60) - 5);
 
     // Игры начисляют только игровые баллы ★ и рейтинг, но не генерируют рубли фонда и записи реестра

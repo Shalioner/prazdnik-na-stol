@@ -161,6 +161,19 @@
       </div>
     </aside>
 
+    <!-- Iconic X5 Green Left Edge Tab -> Feed Mascot (Fork & Knife + Hunger Bar) -->
+    <button type="button" class="edge-tab left edge-feed-tab" id="btn-feed-tab" title="Покормить Пятёрика — уровень сытости">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+        <path d="M7 2v20"/>
+        <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+      </svg>
+      <span class="edge-feed-meta">
+        <span class="edge-feed-pct" id="edge-feed-val">68%</span>
+        <span class="edge-feed-track" aria-hidden="true"><span class="edge-feed-fill" id="edge-feed-fill" style="width:68%"></span></span>
+      </span>
+    </button>
+
     <!-- Iconic X5 Green Right Edge Tab -> Bathroom / Shower Room -->
     <a class="edge-tab right" id="btn-wash-room" href="./bathroom.html" title="Душевая и уход за Пятёриком">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
@@ -171,7 +184,15 @@
     <div class="modal-backdrop" id="cook-modal">
       <div class="modal-box">
         <div class="modal-head">
-          <h2>Кухня X5</h2>
+          <h2 style="display:inline-flex;align-items:center;gap:8px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+              <path d="M7 2v20"/>
+              <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+            </svg>
+            <span>Покормить Пятёрика</span>
+            <span class="cook-satiety-badge" id="cook-satiety-badge">Сытость: 68%</span>
+          </h2>
           <button type="button" class="modal-close" id="cook-close">✕</button>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -236,10 +257,22 @@
         <span class="dot" id="stat-clean-dot"></span>
         <span>Чистота <b id="stat-clean-val">100%</b></span>
         <span style="opacity:0.4">·</span>
-        <span>Сытость <b id="stat-satiety-val">64%</b></span>
+        <span class="mini-satiety-wrap" title="Сытость Пятёрика снижается со временем — покормите, когда проголодается">
+          <span class="dot" id="stat-satiety-dot"></span>
+          <span>Сытость</span>
+          <span class="mini-meter-track" aria-hidden="true"><span class="mini-meter-fill" id="stat-satiety-fill" style="width:68%"></span></span>
+          <b id="stat-satiety-val">68%</b>
+        </span>
         <span style="opacity:0.4">·</span>
         <span id="stat-apt-name">Студия</span>
-        <button type="button" class="chip-pill clickable" id="btn-open-kitchen" style="padding:3px 10px;font-size:11.5px;margin-left:4px;">Кухня</button>
+        <button type="button" class="chip-pill clickable btn-feed-chip" id="btn-open-kitchen" title="Покормить Пятёрика" style="padding:3px 10px;font-size:11.5px;margin-left:4px;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+            <path d="M7 2v20"/>
+            <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+          </svg>
+          <span>Покормить</span>
+        </button>
         <a href="./bathroom.html" class="chip-pill clickable" id="btn-open-bathroom" style="padding:3px 10px;font-size:11.5px;text-decoration:none;color:var(--x5-ink);">Душевая</a>
         <a href="./learn.html" class="chip-pill clickable" id="btn-open-learn" style="padding:3px 10px;font-size:11.5px;text-decoration:none;color:var(--x5-ink);">Обучение</a>
       </div>

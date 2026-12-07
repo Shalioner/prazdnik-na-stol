@@ -2036,13 +2036,165 @@ html, body {
   pointer-events: none;
 }
 
+/* --- Feed (Fork & Knife) Edge Tab & Live Hunger Indicators --- */
+.edge-feed-tab {
+  gap: 8px;
+  padding: 0 14px 0 12px;
+}
+.edge-feed-tab.is-hungry {
+  background: #d97706;
+  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.34);
+}
+.edge-feed-tab.is-hungry:hover {
+  background: #b45309;
+}
+.edge-feed-tab.is-starving {
+  background: #e5484d;
+  box-shadow: 0 8px 26px rgba(229, 72, 77, 0.42);
+  animation: x5HungerPulse 1.5s ease-in-out infinite;
+}
+.edge-feed-tab.is-starving:hover {
+  background: #c93237;
+}
+.edge-feed-meta {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  line-height: 1;
+}
+.edge-feed-pct {
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.edge-feed-track {
+  width: 34px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  display: block;
+}
+.edge-feed-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: width 0.35s ease;
+}
+
+.mini-satiety-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mini-status-pill .dot.hungry {
+  background: #f59e0b;
+}
+.mini-status-pill .dot.starving {
+  background: #ff5a5f;
+  animation: x5HungerPulse 1.3s ease-in-out infinite;
+}
+.mini-meter-track {
+  display: inline-block;
+  width: 38px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.mini-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #7de042;
+  transition: width 0.35s ease, background-color 0.35s ease;
+}
+.mini-meter-fill.hungry {
+  background: #f59e0b;
+}
+.mini-meter-fill.starving {
+  background: #ff5a5f;
+}
+
+.btn-feed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.btn-feed-chip svg {
+  flex-shrink: 0;
+}
+.btn-feed-chip.is-hungry {
+  background: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+  font-weight: 800;
+}
+.btn-feed-chip.is-starving {
+  background: #fee2e2 !important;
+  border-color: #e5484d !important;
+  color: #991b1b !important;
+  font-weight: 800;
+  animation: x5HungerPulse 1.5s ease-in-out infinite;
+}
+
+.cook-satiety-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eaf7e8;
+  color: #1b6615;
+  border: 1px solid rgba(46, 139, 34, 0.28);
+  font-variant-numeric: tabular-nums;
+}
+.cook-satiety-badge.is-hungry {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+.cook-satiety-badge.is-starving {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: rgba(229, 72, 77, 0.4);
+}
+
+@keyframes x5HungerPulse {
+  0%, 100% { box-shadow: 0 8px 24px rgba(229, 72, 77, 0.34), 0 0 0 0 rgba(229, 72, 77, 0.45); }
+  50% { box-shadow: 0 8px 28px rgba(229, 72, 77, 0.5), 0 0 0 7px rgba(229, 72, 77, 0); }
+}
+
+@media (max-width: 640px) {
+  .edge-tab {
+    height: 44px;
+    padding: 0 11px;
+  }
+  .edge-feed-tab {
+    padding: 0 10px 0 9px;
+    gap: 5px;
+  }
+  .edge-feed-track {
+    width: 24px;
+  }
+  .mini-meter-track {
+    width: 28px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hh-mascot-img,
   .mascot-guide-img,
   .holiday-hero-fill,
   .hh-ring-fill,
   .hh-mascot-btn,
-  .mascot-guide-btn {
+  .mascot-guide-btn,
+  .edge-feed-tab.is-starving,
+  .btn-feed-chip.is-starving,
+  .mini-status-pill .dot.starving {
     transition: none !important;
     animation: none !important;
   }

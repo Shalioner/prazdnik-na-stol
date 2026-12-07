@@ -398,13 +398,20 @@ describe("X5 Unified Core Engine (PR-3)", () => {
   });
 
   it("handles cook outcomes (ideal, burnt, raw, spoiled) cleanly", () => {
-    const s0 = createInitialRootState(1796132000000);
-    const ideal = dispatchX5Action(s0, "POST", "/x5/cook", {
+    const t0 = 1796132000000;
+    const s0 = createInitialRootState(t0);
+    // Real-time hunger decay (1% / 6m = 10%/h, ~2-3 feedings/day) + active play burn + floor at 5%
+    const decayed = dispatchX5Action(s0, "POST", "/x5/hunger-tick", { burn: 2 }, t0 + 18 * 60_000);
+    expect(decayed.state.x5.satiety).toBe(s0.x5.satiety - 5);
+    const floored = dispatchX5Action(decayed.state, "POST", "/x5/hunger-tick", {}, t0 + 24 * 3600_000);
+    expect(floored.state.x5.satiety).toBe(5);
+
+    const ideal = dispatchX5Action(floored.state, "POST", "/x5/cook", {
       recipeId: "charlotte",
       title: "Шарлотка",
       outcome: "ideal",
       quality: 96,
-    });
+    }, t0 + 24 * 3600_000);
     expect(ideal.state.x5.cookedMasterpieces.length).toBe(1);
     expect(ideal.state.x5.satiety).toBe(100);
 
@@ -413,7 +420,7 @@ describe("X5 Unified Core Engine (PR-3)", () => {
       title: "Омлет",
       outcome: "burnt",
       quality: 20,
-    });
+    }, t0);
     expect(burnt.state.x5.mood).toBeLessThan(s0.x5.mood);
     expect(burnt.state.x5.cleanliness).toBeLessThan(s0.x5.cleanliness);
   });
