@@ -1087,6 +1087,9 @@ function renderConstructor() {
         : proteinLimitHint
           ? `<div class="x5-sub" style="margin-top:4px;font-size:11px;line-height:1.35;">${escapeHtml(proteinLimitHint.replace(/^\s*·\s*/, ""))}</div>`
           : "";
+      const skuDepletionHtml = mealPlan.limitingSummary
+        ? `<div class="x5-sub" id="c-meal-sku-depletion" style="margin-top:4px;font-size:11px;line-height:1.35;color:#1f5e1c;font-weight:700;">${escapeHtml(mealPlan.limitingSummary)}</div>`
+        : "";
       mealPlannerEl.innerHTML = `
         <div class="meal-planner-head">
           <span><b>Конструктор меню из этой корзины (на 1 чел. в день)</b></span>
@@ -1094,6 +1097,7 @@ function renderConstructor() {
         </div>
         <div class="meal-slot-list">${slotRowsHtml}</div>
         <div class="x5-sub" style="margin-top:7px;font-size:11px;line-height:1.35;">${escapeHtml(portionSummary)}</div>
+        ${skuDepletionHtml}
         ${normNoteHtml}
       `;
       mealPlannerEl.style.display = "block";

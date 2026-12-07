@@ -49,7 +49,7 @@ npm install
 npm run dev          # локальный сервер разработки Vite
 npm run check:ip     # проверка отсутствия стороннего IP, секретов и личных путей
 npx tsc --noEmit     # строгая проверка типов TypeScript
-npm test             # 167 unit-тестов ядра, Росстата, нутрициологии, меню дня, QR, аналитики, паритета цифр и безопасности (Vitest)
+npm test             # 169 unit-тестов ядра, Росстата, нутрициологии, меню дня, QR, аналитики, паритета цифр и безопасности (Vitest)
 npm run build        # production-сборка 8 страниц в dist/ (base: './')
 npm run build:fundcore # изолированная сборка ядра FundCore (index/holiday/fund в dist-fundcore/, 0 чанков three.js и 0 GLB)
 npm run verify:e2e   # живой Playwright E2E прогон всех страниц (desktop + mobile 390px)
@@ -61,7 +61,7 @@ npm run verify:e2e   # живой Playwright E2E прогон всех стра�
 | :--- | :--- | :--- |
 | Чистота IP (`check:ip`) | `npm run check:ip` | `IP_GATE_OK`, 0 нарушений (включая `x5-grechka-submission/`) |
 | Типы TypeScript | `npx tsc --noEmit` | 0 ошибок |
-| Unit-тесты (Vitest) | `npm test` | 167 / 167 пройдено (17 файлов тестов) |
+| Unit-тесты (Vitest) | `npm test` | 169 / 169 пройдено (17 файлов тестов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.5 с (8 HTML-точек входа; `holiday.html` — тонкий редирект 0.98 кБ на `index.html`) |
 | Живой E2E (Playwright) | `npm run verify:e2e` (Chromium Headless) | `0` console/page/HTTP/API/внешних сетевых ошибок; все страницы без горизонтального перелива на `390x844`; конструктор 85 регионов + рецепты + замены + До/После + сохраняемый `#checklist` + `?tour=1` + «Трек помощи» `X5F-*`; `fund.html` с Пультом организатора, импортом JSON и расчётом по Росстату; `room.html` с 3D-столом; `holiday.html?embed=1`; 0-PII JSON/CSV экспорт без демо-сидов |
 

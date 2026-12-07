@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_QR_TTL_SECONDS,
   encodeDemoQrPayload,
@@ -10,6 +10,7 @@ import {
 } from "../src/core/qrToken";
 import { renderQrSvg } from "../src/components/qrSvg";
 import { createInitialRootState, dispatchX5Action } from "../src/core/engine";
+import { LocalBrowserStoreClient } from "../src/core/transport";
 
 describe("Anti-fraud dynamic QR token model (unique jti, arbitrary amount, TTL, single-use)", () => {
   it("generates 1,000 strictly unique jti tokens even for identical amount and timestamp", () => {
@@ -166,5 +167,132 @@ describe("Anti-fraud dynamic QR token model (unique jti, arbitrary amount, TTL, 
       now + 4000,
     );
     expect(replay.status).toBe(410);
+
+    // Expired token -> 410
+    const issuedExp = dispatchX5Action(
+      st,
+      "POST",
+      "/x5/charity/qr-token",
+      { amountRub: 3000, regionId: "mo", ttlSeconds: 60 },
+      now + 5000,
+    );
+    expect(issuedExp.status).toBe(200);
+    const expRes = dispatchX5Action(
+      issuedExp.state,
+      "POST",
+      "/x5/charity/qr-redeem",
+      {
+        jti: String(issuedExp.payload.data?.jti || ""),
+        signature: String(issuedExp.payload.data?.signature || ""),
+        posTerminalId: "DEMO-POS-5555",
+      },
+      now + 66_000,
+    );
+    expect(expRes.status).toBe(410);
+  });
+
+  it("persists POST /x5/charity/qr-token and POST /x5/charity/qr-redeem across LocalBrowserStoreClient instances (200, 400, 403, 410)", async () => {
+    const backing = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+      removeItem: (k: string) => {
+        backing.delete(k);
+      },
+    };
+    const clientA = new LocalBrowserStoreClient(storage);
+
+    const invalidAmt = await clientA.post<{ status?: number }>("/x5/charity/qr-token", {
+      amountRub: 0,
+      regionId: "mow",
+    });
+    expect(invalidAmt.success).toBe(false);
+    expect(invalidAmt.data?.status).toBe(400);
+
+    const issue1 = await clientA.post<{ jti: string; signature: string }>("/x5/charity/qr-token", {
+      amountRub: 5000,
+      regionId: "sa",
+      ttlSeconds: 300,
+    });
+    expect(issue1.success).toBe(true);
+    const jti1 = issue1.data!.jti;
+    const sig1 = issue1.data!.signature;
+
+    const issue2 = await clientA.post<{ jti: string; signature: string; revokedPreviousJti: string | null }>(
+      "/x5/charity/qr-token",
+      {
+        amountRub: 5000,
+        regionId: "sa",
+        ttlSeconds: 300,
+        revokePreviousJti: jti1,
+      },
+    );
+    expect(issue2.success).toBe(true);
+    expect(issue2.data?.revokedPreviousJti).toBe(jti1);
+    const jti2 = issue2.data!.jti;
+    const sig2 = issue2.data!.signature;
+
+    // Simulate reload with a fresh LocalBrowserStoreClient bound to the same storage
+    const clientB = new LocalBrowserStoreClient(storage);
+
+    const forged = await clientB.post<{ status?: number }>("/x5/charity/qr-redeem", {
+      jti: jti2,
+      signature: "BAD_SIG",
+      posTerminalId: "DEMO-POS-5555",
+    });
+    expect(forged.success).toBe(false);
+    expect(forged.data?.status).toBe(403);
+
+    const revoked = await clientB.post<{ status?: number; code?: string }>("/x5/charity/qr-redeem", {
+      jti: jti1,
+      signature: sig1,
+      posTerminalId: "DEMO-POS-5555",
+    });
+    expect(revoked.success).toBe(false);
+    expect(revoked.data?.status).toBe(410);
+    expect(revoked.data?.code).toBe("TOKEN_REVOKED");
+
+    const redeemed = await clientB.post<{ redeemed: boolean; jti: string }>("/x5/charity/qr-redeem", {
+      jti: jti2,
+      signature: sig2,
+      posTerminalId: "DEMO-POS-5555",
+    });
+    expect(redeemed.success).toBe(true);
+    expect(redeemed.data?.redeemed).toBe(true);
+    expect(redeemed.data?.jti).toBe(jti2);
+
+    const replay = await clientB.post<{ status?: number; code?: string }>("/x5/charity/qr-redeem", {
+      jti: jti2,
+      signature: sig2,
+      posTerminalId: "DEMO-POS-5555",
+    });
+    expect(replay.success).toBe(false);
+    expect(replay.data?.status).toBe(410);
+    expect(replay.data?.code).toBe("TOKEN_ALREADY_USED");
+
+    // Expired token via LocalBrowserStoreClient (410 / TOKEN_EXPIRED)
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.UTC(2026, 11, 6, 18, 0, 0));
+      const issueExp = await clientB.post<{ jti: string; signature: string }>("/x5/charity/qr-token", {
+        amountRub: 2500,
+        regionId: "mo",
+        ttlSeconds: 60,
+      });
+      expect(issueExp.success).toBe(true);
+      vi.advanceTimersByTime(61_000);
+      const expiredRes = await clientB.post<{ status?: number; code?: string }>("/x5/charity/qr-redeem", {
+        jti: issueExp.data!.jti,
+        signature: issueExp.data!.signature,
+        posTerminalId: "DEMO-POS-5555",
+      });
+      expect(expiredRes.success).toBe(false);
+      expect(expiredRes.data?.status).toBe(410);
+      expect(expiredRes.data?.code).toBe("TOKEN_EXPIRED");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

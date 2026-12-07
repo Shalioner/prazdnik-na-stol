@@ -32,6 +32,14 @@ export interface MealOption {
   tags?: MealOptionTag[];
 }
 
+export interface IngredientDepletion {
+  id: string;
+  name: string;
+  availableGrams: number;
+  dailyFamilyGrams: number;
+  daysLeft: number;
+}
+
 export interface MealPlanResult {
   availableBySlot: Record<MealSlot, MealOption[]>;
   selectedBySlot: Record<MealSlot, MealOption | null>;
@@ -47,7 +55,40 @@ export interface MealPlanResult {
   estimatedProteinPortionDays: number;
   estimatedTotalServings: number;
   belowMrNormNote: string | null;
+  limitingIngredients: IngredientDepletion[];
+  limitingDay: number;
+  limitingSummary: string | null;
 }
+
+const SKU_SHORT_NAMES: Record<string, string> = {
+  chicken: "курица",
+  turkey_fillet: "индейка",
+  baked_fish: "рыба",
+  herring: "сельдь",
+  sausage: "колбаса",
+  eggs: "яйца",
+  milk: "молоко",
+  cottage_cheese: "творог",
+  sour_cream: "сметана",
+  cheese: "сыр",
+  butter: "сливочное масло",
+  buckwheat: "гречка",
+  potato: "картофель",
+  bread: "хлеб",
+  apples: "яблоки",
+  tangerines: "мандарины",
+  carrot: "морковь",
+  beetroot: "свёкла",
+  onion: "лук",
+  peas: "горошек",
+  pickles: "огурцы",
+  sweets: "сладости",
+  zephyr_nosugar: "зефир без сахара",
+  juice: "сок",
+  tea: "чай",
+  sunflower_oil: "растит. масло",
+  sparkling: "напиток",
+};
 
 interface MealSpec {
   id: string;
@@ -770,6 +811,50 @@ export function buildMealPlanForBasket(
       ? `Выбранное меню (${familyDailyKcal.toLocaleString("ru-RU")} ккал/сут на семью) легче полной нормы МР 2.3.1.0253-21 (${mrNormKcal.toLocaleString("ru-RU")} ккал/сут без учёта доп. перекусов и масла), поэтому дней по меню выходит больше.`
       : null;
 
+  // Потоварный расчёт исчерпания (per-SKU depletion): какой именно продукт из меню закончится первым
+  const availableGramsById = new Map<string, number>();
+  for (const item of items) {
+    if (item.qty <= 0) continue;
+    const nut = PRODUCT_NUTRITION_BY_ID[item.id];
+    if (!nut || nut.edibleGrams <= 0) continue;
+    availableGramsById.set(
+      item.id,
+      (availableGramsById.get(item.id) || 0) + nut.edibleGrams * item.qty * safePacks,
+    );
+  }
+  const dailyGramsById = new Map<string, number>();
+  for (const opt of selectedList) {
+    const spec = specById.get(opt.id);
+    if (!spec) continue;
+    for (const [prodId, grams] of spec.ingredients) {
+      if (grams <= 0) continue;
+      dailyGramsById.set(prodId, (dailyGramsById.get(prodId) || 0) + grams * adultEquivalents);
+    }
+  }
+  const depletionRows: IngredientDepletion[] = [];
+  for (const [prodId, dailyFamilyGrams] of dailyGramsById.entries()) {
+    const availableGrams = availableGramsById.get(prodId) || 0;
+    if (availableGrams <= 0 || dailyFamilyGrams <= 0) continue;
+    depletionRows.push({
+      id: prodId,
+      name: SKU_SHORT_NAMES[prodId] || prodId,
+      availableGrams: Math.round(availableGrams),
+      dailyFamilyGrams: Math.round(dailyFamilyGrams),
+      daysLeft: Math.round((availableGrams / dailyFamilyGrams) * 10) / 10,
+    });
+  }
+  depletionRows.sort((a, b) => a.daysLeft - b.daysLeft || a.id.localeCompare(b.id));
+  const limitingIngredients = depletionRows.slice(0, 3);
+  const limitingDay = limitingIngredients.length > 0 ? limitingIngredients[0].daysLeft : 0;
+  let limitingSummary: string | null = null;
+  if (limitingIngredients.length > 0) {
+    const topTwo = limitingIngredients
+      .slice(0, 2)
+      .map((row) => `${row.name} (~${row.daysLeft.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}\u00a0дн.)`)
+      .join(", ");
+    limitingSummary = `Первыми по этому меню закончатся: ${topTwo}; остальные позиции набора продержатся дольше.`;
+  }
+
   return {
     availableBySlot,
     selectedBySlot,
@@ -785,5 +870,8 @@ export function buildMealPlanForBasket(
     estimatedProteinPortionDays,
     estimatedTotalServings,
     belowMrNormNote,
+    limitingIngredients,
+    limitingDay,
+    limitingSummary,
   };
 }

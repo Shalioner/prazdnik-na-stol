@@ -274,8 +274,14 @@ function computeTableProgress(donationsRub: number): {
  * сравниваем 72 региона с магазинами X5 и 13 регионов без X5 по фактической стоимости
  * полной корзины (₽, −5%) — медиана, IQR (Q1–Q3), min–max и охват на 1 млн ₽.
  */
+const ROSSTAT_COMP_CACHE = new Map<number, AdminRosstatComparison>();
+
 export function buildRosstatRegionalComparison(fundBudgetRub = 1_000_000): AdminRosstatComparison {
-  const impact = computeFundRegionalImpact(fundBudgetRub);
+  const safeBudgetKey = Math.max(50_000, Math.round(Number.isFinite(fundBudgetRub) ? fundBudgetRub : 1_000_000));
+  const cached = ROSSTAT_COMP_CACHE.get(safeBudgetKey);
+  if (cached) return cached;
+
+  const impact = computeFundRegionalImpact(safeBudgetKey);
   const x5Costs = impact.allRegions.filter((r) => r.hasX5).map((r) => r.fullTableCostRub);
   const noX5Costs = impact.allRegions.filter((r) => !r.hasX5).map((r) => r.fullTableCostRub);
 
@@ -302,23 +308,33 @@ export function buildRosstatRegionalComparison(fundBudgetRub = 1_000_000): Admin
     };
   };
 
-  return {
+  const result: AdminRosstatComparison = Object.freeze({
     fundBudgetRub: impact.fundBudgetRub,
     dataPeriod: impact.dataPeriod,
-    groups: [
-      buildGroup("x5_present", `Регионы с сетями X5 (${x5Costs.length})`, "#2d8625", x5Costs),
-      buildGroup("no_x5", `Регионы без X5 (${noX5Costs.length})`, "#c2410c", noX5Costs),
-    ],
-    regions: impact.allRegions.map((r) => ({
-      regionId: r.regionId,
-      regionName: r.regionName,
-      district: r.district,
-      hasX5: r.hasX5,
-      fullTableCostRub: r.fullTableCostRub,
-      familiesCoveredByRealCost: r.familiesCoveredByRealCost,
-      priceIndex: r.priceIndex,
-    })),
-  };
+    groups: Object.freeze([
+      Object.freeze(buildGroup("x5_present", `Регионы с сетями X5 (${x5Costs.length})`, "#2d8625", x5Costs)),
+      Object.freeze(buildGroup("no_x5", `Регионы без X5 (${noX5Costs.length})`, "#c2410c", noX5Costs)),
+    ]) as unknown as [AdminRosstatGroupSummary, AdminRosstatGroupSummary],
+    regions: Object.freeze(
+      impact.allRegions.map((r) =>
+        Object.freeze({
+          regionId: r.regionId,
+          regionName: r.regionName,
+          district: r.district,
+          hasX5: r.hasX5,
+          fullTableCostRub: r.fullTableCostRub,
+          familiesCoveredByRealCost: r.familiesCoveredByRealCost,
+          priceIndex: r.priceIndex,
+        }),
+      ),
+    ) as unknown as AdminRosstatComparison["regions"],
+  });
+  if (ROSSTAT_COMP_CACHE.size >= 8) {
+    const oldest = ROSSTAT_COMP_CACHE.keys().next().value;
+    if (oldest !== undefined) ROSSTAT_COMP_CACHE.delete(oldest);
+  }
+  ROSSTAT_COMP_CACHE.set(safeBudgetKey, result);
+  return result;
 }
 
 /**
@@ -761,16 +777,6 @@ export function buildLiveAdminAnalytics(
 }
 
 // --- Единый источник истины на 365 дней для модели пилота ---
-interface SimCheckRecord {
-  tsMs: number;
-  amountRub: number;
-  chain: X5Chain;
-  channel: DonationChannelKey;
-  cityName: string;
-  donorSeq: number;
-  source: string;
-}
-
 const PILOT_CITIES: { name: string; weight: number }[] = [
   { name: "Москва", weight: 24 },
   { name: "Казань", weight: 18 },
@@ -782,24 +788,57 @@ const PILOT_CITIES: { name: string; weight: number }[] = [
   { name: "Мышкин", weight: 5 },
 ];
 
-const PILOT_SIM_CACHE = new Map<number, SimCheckRecord[]>();
+const SIM_CHAINS: readonly X5Chain[] = ["5ka", "perekrestok", "chizhik"];
+const SIM_CHANNELS: readonly DonationChannelKey[] = ["rounding", "shelf", "brand", "auto_receipt", "direct"];
 
-function pickWeighted<T>(rng: () => number, items: { val: T; w: number }[]): T {
-  const total = items.reduce((s, it) => s + it.w, 0);
-  let r = rng() * total;
-  for (const it of items) {
-    r -= it.w;
-    if (r <= 0) return it.val;
-  }
-  return items[items.length - 1].val;
+interface PilotSimColumns {
+  count: number;
+  relTsMs: Float64Array;
+  amountRub: Uint16Array;
+  chainIdx: Uint8Array;
+  channelIdx: Uint8Array;
+  cityIdx: Uint8Array;
+  donorSeq: Uint16Array;
+  maxDonorSeq: number;
 }
 
-function getOrGenerate365DayPilotChecks(anchorMinuteMs: number): SimCheckRecord[] {
-  const cached = PILOT_SIM_CACHE.get(anchorMinuteMs);
-  if (cached) return cached;
+let cachedPilotSimColumns: PilotSimColumns | null = null;
+
+function pickWeightedIndex(rng: () => number, weights: readonly number[], totalWeight: number): number {
+  let r = rng() * totalWeight;
+  for (let i = 0; i < weights.length; i += 1) {
+    r -= weights[i];
+    if (r <= 0) return i;
+  }
+  return weights.length - 1;
+}
+
+function formatSimSource(channelIdx: number, chainIdx: number): string {
+  const safeChainIdx = chainIdx >= 0 && chainIdx < SIM_CHAINS.length ? chainIdx : 0;
+  const chainTitle = CHAIN_LABELS[SIM_CHAINS[safeChainIdx]].name;
+  switch (channelIdx) {
+    case 0:
+      return `Округление чека · ${chainTitle} (пилот)`;
+    case 1:
+      return `Полка добра · ${chainTitle} (пилот)`;
+    case 2:
+      return `Челленджи СТМ · ${chainTitle} (пилот)`;
+    case 3:
+      return `Авточек карты (демо) · ${chainTitle} (пилот)`;
+    default:
+      return `Прямой взнос / сертификат · ${chainTitle} (пилот)`;
+  }
+}
+
+/**
+ * Генерирует 365-дневный детерминированный поток пилота один раз в компактных TypedArray
+ * (относительные смещения relTsMs от anchorMinuteMs — сдвиг на anchorMinuteMs даёт
+ * побитово те же метки времени без пересоздания 35k JS-объектов и сортировки).
+ */
+function getOrGenerate365DayPilotColumns(): PilotSimColumns {
+  if (cachedPilotSimColumns) return cachedPilotSimColumns;
 
   const rng = createSeededRng(20261206);
-  const checks: SimCheckRecord[] = [];
   const promoSpikes = new Map<number, number>([
     [14, 2.95], // Промо «Добрые выходные» внутри окна 1 мес (+3σ аномалия)
     [4, 1.58],  // Воскресный всплеск внутри 7 дн / 1 мес (+2σ сигнал)
@@ -812,26 +851,38 @@ function getOrGenerate365DayPilotChecks(anchorMinuteMs: number): SimCheckRecord[
     [340, 2.75],
   ]);
 
-  const chainWeights: { val: X5Chain; w: number }[] = [
-    { val: "5ka", w: 55 },
-    { val: "perekrestok", w: 26 },
-    { val: "chizhik", w: 19 },
-  ];
+  const chainWeights = [55, 26, 19] as const;
+  const channelWeights = [60, 17, 11, 6, 6] as const;
+  const cityWeights = PILOT_CITIES.map((c) => c.weight);
+  const cityTotalWeight = cityWeights.reduce((s, w) => s + w, 0);
 
-  // Физически валидные каналы: rounding <= 100 ₽, сертификаты ≥ 1 501 ₽ только в direct
-  const channelWeights: { val: DonationChannelKey; w: number }[] = [
-    { val: "rounding", w: 60 },
-    { val: "shelf", w: 17 },
-    { val: "brand", w: 11 },
-    { val: "auto_receipt", w: 6 },
-    { val: "direct", w: 6 },
-  ];
-  const cityWeights = PILOT_CITIES.map((c) => ({ val: c.name, w: c.weight }));
+  // Предаллоцируем буферы с запасом (~35 212 записей за 365 дней)
+  let cap = 40_000;
+  let relTsMs = new Float64Array(cap);
+  let amountRub = new Uint16Array(cap);
+  let chainIdx = new Uint8Array(cap);
+  let channelIdx = new Uint8Array(cap);
+  let cityIdx = new Uint8Array(cap);
+  let donorSeq = new Uint16Array(cap);
+  let count = 0;
+  let maxDonorSeq = 0;
 
-  // Стационарная базовая нагрузка (~94 оп/день, ~33 000 ₽/день -> за 30 дней ~2 840 оп. и ~994 000 ₽)
+  const ensureCapacity = (needed: number) => {
+    if (needed <= cap) return;
+    cap = Math.max(needed, cap * 2);
+    const growF64 = (src: Float64Array) => { const d = new Float64Array(cap); d.set(src); return d; };
+    const growU16 = (src: Uint16Array) => { const d = new Uint16Array(cap); d.set(src); return d; };
+    const growU8 = (src: Uint8Array) => { const d = new Uint8Array(cap); d.set(src); return d; };
+    relTsMs = growF64(relTsMs);
+    amountRub = growU16(amountRub);
+    chainIdx = growU8(chainIdx);
+    channelIdx = growU8(channelIdx);
+    cityIdx = growU8(cityIdx);
+    donorSeq = growU16(donorSeq);
+  };
+
   for (let daysAgo = 364; daysAgo >= 0; daysAgo -= 1) {
-    const windowEnd = anchorMinuteMs - daysAgo * DAY_MS;
-    const windowStart = windowEnd - DAY_MS;
+    const relWindowStart = (-daysAgo - 1) * DAY_MS;
     const seasonalWave = 1 + 0.08 * Math.sin((daysAgo / 30) * Math.PI * 2);
     const weekendBoost = daysAgo % 7 === 5 || daysAgo % 7 === 6 ? 1.12 : 0.96;
     const promoMult = promoSpikes.get(daysAgo) ?? 1.0;
@@ -839,79 +890,260 @@ function getOrGenerate365DayPilotChecks(anchorMinuteMs: number): SimCheckRecord[
       40,
       Math.round(92 * seasonalWave * weekendBoost * promoMult + nextGaussian(rng) * 4),
     );
+    ensureCapacity(count + dailyOps);
 
     const donorPoolSize = Math.round(450 + promoMult * 40);
+    const cohortOffset = Math.floor(daysAgo / 30) * 320;
     for (let k = 0; k < dailyOps; k += 1) {
-      // Распределяем операции по окну суток вплоть до windowEnd (гарантирует непустые 1 ч и 24 ч!)
+      // (k + rng()*0.92) / dailyOps строго возрастает по k → поток уже отсортирован по relTsMs
       const frac = (k + rng() * 0.92) / dailyOps;
-      const tsMs = Math.round(windowStart + frac * DAY_MS);
-      const chain = pickWeighted(rng, chainWeights);
-      const channel = pickWeighted(rng, channelWeights);
-      const cityName = pickWeighted(rng, cityWeights);
+      const relTs = Math.round(relWindowStart + frac * DAY_MS);
+      const ci = pickWeightedIndex(rng, chainWeights, 100);
+      const chi = pickWeightedIndex(rng, channelWeights, 100);
+      const cti = pickWeightedIndex(rng, cityWeights, cityTotalWeight);
 
-      let amountRub: number;
-      if (channel === "rounding") {
-        // Всегда ≤ 100 ₽ → 100% в ступени «до 100 ₽»
-        amountRub = Math.min(100, Math.max(5, Math.round(52 + nextGaussian(rng) * 24)));
-      } else if (channel === "shelf") {
-        amountRub =
+      let rub: number;
+      if (chi === 0) {
+        rub = Math.min(100, Math.max(5, Math.round(52 + nextGaussian(rng) * 24)));
+      } else if (chi === 1) {
+        rub =
           rng() < 0.8
             ? Math.min(500, Math.max(110, Math.round(290 + nextGaussian(rng) * 90)))
             : Math.min(1_200, Math.max(520, Math.round(760 + nextGaussian(rng) * 140)));
-      } else if (channel === "brand") {
-        amountRub = Math.min(480, Math.max(110, Math.round(280 + nextGaussian(rng) * 85)));
-      } else if (channel === "auto_receipt") {
-        amountRub =
+      } else if (chi === 2) {
+        rub = Math.min(480, Math.max(110, Math.round(280 + nextGaussian(rng) * 85)));
+      } else if (chi === 3) {
+        rub =
           rng() < 0.35
             ? Math.min(100, Math.max(25, Math.round(68 + nextGaussian(rng) * 18)))
             : Math.min(460, Math.max(105, Math.round(260 + nextGaussian(rng) * 80)));
       } else {
-        // direct: ~55% регулярные 501–1 500 ₽, ~45% сертификаты 2 000–5 000 ₽
-        amountRub =
+        rub =
           rng() < 0.52
             ? Math.min(1_500, Math.max(550, Math.round(1_020 + nextGaussian(rng) * 240)))
             : Math.min(5_000, Math.max(2_000, Math.round(3_600 + nextGaussian(rng) * 850)));
       }
 
-      if (daysAgo === 14 && channel === "direct") {
-        amountRub = Math.min(5_000, Math.round(amountRub * 1.15));
+      if (daysAgo === 14 && chi === 4) {
+        rub = Math.min(5_000, Math.round(rub * 1.15));
       }
 
-      // Небольшой детерминированный идентификатор донора внутри окна (для реалистичного повтора ≥2×)
-      const cohortOffset = Math.floor(daysAgo / 30) * 320;
-      const donorSeq = cohortOffset + Math.floor(Math.pow(rng(), 1.35) * donorPoolSize);
+      const dSeq = cohortOffset + Math.floor(Math.pow(rng(), 1.35) * donorPoolSize);
+      if (dSeq > maxDonorSeq) maxDonorSeq = dSeq;
 
-      const chainTitle = CHAIN_LABELS[chain].name;
-      const source =
-        channel === "rounding"
-          ? `Округление чека · ${chainTitle} (пилот)`
-          : channel === "shelf"
-            ? `Полка добра · ${chainTitle} (пилот)`
-            : channel === "brand"
-              ? `Челленджи СТМ · ${chainTitle} (пилот)`
-              : channel === "auto_receipt"
-                ? `Авточек карты (демо) · ${chainTitle} (пилот)`
-                : `Прямой взнос / сертификат · ${chainTitle} (пилот)`;
-
-      checks.push({
-        tsMs,
-        amountRub,
-        chain,
-        channel,
-        cityName,
-        donorSeq,
-        source,
-      });
+      relTsMs[count] = relTs;
+      amountRub[count] = rub;
+      chainIdx[count] = ci;
+      channelIdx[count] = chi;
+      cityIdx[count] = cti;
+      donorSeq[count] = dSeq;
+      count += 1;
     }
   }
 
-  checks.sort((a, b) => a.tsMs - b.tsMs);
-  if (PILOT_SIM_CACHE.size >= 3) {
-    const oldest = PILOT_SIM_CACHE.keys().next().value;
-    if (oldest !== undefined) PILOT_SIM_CACHE.delete(oldest);
+  cachedPilotSimColumns = {
+    count,
+    relTsMs: relTsMs.subarray(0, count),
+    amountRub: amountRub.subarray(0, count),
+    chainIdx: chainIdx.subarray(0, count),
+    channelIdx: channelIdx.subarray(0, count),
+    cityIdx: cityIdx.subarray(0, count),
+    donorSeq: donorSeq.subarray(0, count),
+    maxDonorSeq,
+  };
+  return cachedPilotSimColumns;
+}
+
+function lowerBoundRelTs(arr: Float64Array, len: number, target: number): number {
+  let lo = 0;
+  let hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (arr[mid] < target) lo = mid + 1;
+    else hi = mid;
   }
-  PILOT_SIM_CACHE.set(anchorMinuteMs, checks);
-  return checks;
+  return lo;
+}
+
+function upperBoundRelTs(arr: Float64Array, len: number, target: number): number {
+  let lo = 0;
+  let hi = len;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (arr[mid] <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function computeDistAndTiersFromHistogram(
+  hist: Int32Array,
+  n: number,
+  totalRub: number,
+  minVal: number,
+  maxVal: number,
+): { distribution: AdminDistributionSummary; tiers: AdminDonationTier[] } {
+  if (n === 0) {
+    return {
+      distribution: {
+        n: 0,
+        min: 0,
+        q1: 0,
+        median: 0,
+        q3: 0,
+        iqr: 0,
+        whiskerLow: 0,
+        whiskerHigh: 0,
+        p90: 0,
+        p95: 0,
+        max: 0,
+        mean: 0,
+        variance: 0,
+        stdDev: 0,
+        cvPct: 0,
+        skewness: 0,
+        outliers: [],
+      },
+      tiers: buildDonationTiersFromAmounts([]),
+    };
+  }
+
+  const quantileAt = (p: number): number => {
+    const pos = (n - 1) * p;
+    const loRank = Math.floor(pos);
+    const hiRank = Math.ceil(pos);
+    let cum = 0;
+    let loVal = minVal;
+    let hiVal = maxVal;
+    let foundLo = false;
+    for (let v = minVal; v <= maxVal; v += 1) {
+      const c = hist[v];
+      if (c === 0) continue;
+      const nextCum = cum + c;
+      if (!foundLo && loRank < nextCum) {
+        loVal = v;
+        foundLo = true;
+      }
+      if (hiRank < nextCum) {
+        hiVal = v;
+        break;
+      }
+      cum = nextCum;
+    }
+    return loVal + (hiVal - loVal) * (pos - loRank);
+  };
+
+  const q1 = quantileAt(0.25);
+  const median = quantileAt(0.5);
+  const q3 = quantileAt(0.75);
+  const p90 = quantileAt(0.9);
+  const p95 = quantileAt(0.95);
+  const iqr = Math.max(0, q3 - q1);
+  const lowFence = q1 - 1.5 * iqr;
+  const highFence = q3 + 1.5 * iqr;
+
+  const mean = totalRub / n;
+  let sumSq = 0;
+  let whiskerLow = -1;
+  let whiskerHigh = -1;
+  const outliers: number[] = [];
+
+  // Ступени чеков (точно совпадают с DONATION_TIER_DEFS: <=100, <=500, <=1500, >1500)
+  let t0Ops = 0, t0Rub = 0;
+  let t1Ops = 0, t1Rub = 0;
+  let t2Ops = 0, t2Rub = 0;
+  let t3Ops = 0, t3Rub = 0;
+
+  for (let v = minVal; v <= maxVal; v += 1) {
+    const c = hist[v];
+    if (c === 0) continue;
+    const diff = v - mean;
+    sumSq += c * diff * diff;
+    if (v >= lowFence && v <= highFence) {
+      if (whiskerLow === -1) whiskerLow = v;
+      whiskerHigh = v;
+    } else {
+      for (let k = 0; k < c; k += 1) outliers.push(v);
+    }
+    if (v <= 100) {
+      t0Ops += c;
+      t0Rub += c * v;
+    } else if (v <= 500) {
+      t1Ops += c;
+      t1Rub += c * v;
+    } else if (v <= 1500) {
+      t2Ops += c;
+      t2Rub += c * v;
+    } else {
+      t3Ops += c;
+      t3Rub += c * v;
+    }
+  }
+  if (whiskerLow === -1) whiskerLow = minVal;
+  if (whiskerHigh === -1) whiskerHigh = maxVal;
+
+  const denom = n > 1 ? n - 1 : 1;
+  const variance = sumSq / denom;
+  const stdDev = Math.sqrt(Math.max(0, variance));
+  const cvPct = Math.abs(mean) > 1e-9 ? (stdDev / Math.abs(mean)) * 100 : 0;
+  let sumCube = 0;
+  if (stdDev > 1e-9 && n >= 3) {
+    const invStd = 1 / stdDev;
+    for (let v = minVal; v <= maxVal; v += 1) {
+      const c = hist[v];
+      if (c === 0) continue;
+      const z = (v - mean) * invStd;
+      sumCube += c * z * z * z;
+    }
+  }
+  const skewness = stdDev > 1e-9 && n >= 3 ? sumCube / n : 0;
+
+  const tierSpecs: Array<{
+    id: string;
+    label: string;
+    sublabel: string;
+    color: string;
+    opsCount: number;
+    amount: number;
+  }> = [
+    { id: "micro", label: "до 100 ₽", sublabel: "Округления чеков", color: "#3fa535", opsCount: t0Ops, amount: t0Rub },
+    { id: "shelf", label: "101–500 ₽", sublabel: "Полка добра и СТМ", color: "#246e1d", opsCount: t1Ops, amount: t1Rub },
+    { id: "mid", label: "501–1 500 ₽", sublabel: "Регулярные взносы", color: "#0f766e", opsCount: t2Ops, amount: t2Rub },
+    { id: "cert", label: "от 1 501 ₽", sublabel: "Сертификаты семьям", color: "#d97706", opsCount: t3Ops, amount: t3Rub },
+  ];
+  const tiers: AdminDonationTier[] = tierSpecs.map((sp) => ({
+    id: sp.id,
+    label: sp.label,
+    sublabel: sp.sublabel,
+    opsCount: sp.opsCount,
+    opsSharePct: n > 0 ? Number(((sp.opsCount / n) * 100).toFixed(1)) : 0,
+    amountRub: Number(sp.amount.toFixed(2)),
+    rubSharePct: totalRub > 0 ? Number(((sp.amount / totalRub) * 100).toFixed(1)) : 0,
+    color: sp.color,
+  }));
+
+  return {
+    distribution: {
+      n,
+      min: Number(minVal.toFixed(2)),
+      q1: Number(q1.toFixed(2)),
+      median: Number(median.toFixed(2)),
+      q3: Number(q3.toFixed(2)),
+      iqr: Number(iqr.toFixed(2)),
+      whiskerLow: Number(whiskerLow.toFixed(2)),
+      whiskerHigh: Number(whiskerHigh.toFixed(2)),
+      p90: Number(p90.toFixed(2)),
+      p95: Number(p95.toFixed(2)),
+      max: Number(maxVal.toFixed(2)),
+      mean: Number(mean.toFixed(2)),
+      variance: Number(variance.toFixed(2)),
+      stdDev: Number(stdDev.toFixed(2)),
+      cvPct: Number(cvPct.toFixed(1)),
+      skewness: Number(skewness.toFixed(2)),
+      outliers,
+    },
+    tiers,
+  };
 }
 
 /**
@@ -962,94 +1194,19 @@ function canonicalizeImportedCityName(raw: string | undefined): string {
   return "РФ (обобщено)";
 }
 
-function buildFastBreakdownsFromSim(
-  records: SimCheckRecord[],
-  medianTableCostRub: number,
-): {
-  chains: AdminChainBreakdown[];
-  channels: AdminChannelBreakdown[];
-  topCities: AdminCityBreakdown[];
-} {
-  const chainMap = new Map<(typeof VALID_CHAINS)[number], { amountRub: number; opsCount: number }>();
-  for (const ch of VALID_CHAINS) chainMap.set(ch, { amountRub: 0, opsCount: 0 });
-  const channelMap = new Map<DonationChannelKey, { amountRub: number; opsCount: number }>();
-  for (const ch of VALID_CHANNELS) channelMap.set(ch, { amountRub: 0, opsCount: 0 });
-  const cityMap = new Map<string, { amountRub: number; opsCount: number }>();
-
-  let totalRub = 0;
-  for (const rec of records) {
-    const rub = rec.amountRub;
-    if (rub <= 0) continue;
-    totalRub += rub;
-
-    const cAcc = chainMap.get(rec.chain)!;
-    cAcc.amountRub += rub;
-    cAcc.opsCount += 1;
-
-    const ch = inferChannelFromSource(rec.source);
-    const chAcc = channelMap.get(ch)!;
-    chAcc.amountRub += rub;
-    chAcc.opsCount += 1;
-
-    const cityAcc = cityMap.get(rec.cityName);
-    if (cityAcc) {
-      cityAcc.amountRub += rub;
-      cityAcc.opsCount += 1;
-    } else {
-      cityMap.set(rec.cityName, { amountRub: rub, opsCount: 1 });
-    }
-  }
-
-  const safeDivRub = Math.max(totalRub, 1);
-  const chains: AdminChainBreakdown[] = VALID_CHAINS.map((ch) => {
-    const item = chainMap.get(ch)!;
-    const rounded = Number(item.amountRub.toFixed(2));
-    return {
-      chain: ch,
-      label: CHAIN_LABELS[ch].name,
-      amountRub: rounded,
-      opsCount: item.opsCount,
-      sharePct: totalRub > 0 ? Math.round((rounded / safeDivRub) * 100) : 0,
-    };
-  });
-
-  const channels: AdminChannelBreakdown[] = VALID_CHANNELS.map((ch) => {
-    const item = channelMap.get(ch)!;
-    const rounded = Number(item.amountRub.toFixed(2));
-    return {
-      channel: ch,
-      label: DONATION_CHANNEL_LABELS[ch],
-      amountRub: rounded,
-      opsCount: item.opsCount,
-      sharePct: totalRub > 0 ? Math.round((rounded / safeDivRub) * 100) : 0,
-    };
-  }).sort((a, b) => b.amountRub - a.amountRub);
-
-  const safeMedian = Math.max(500, medianTableCostRub || 4619);
-  const topCities: AdminCityBreakdown[] = Array.from(cityMap.entries())
-    .map(([cityName, acc]) => {
-      const rounded = Number(acc.amountRub.toFixed(2));
-      return {
-        cityName,
-        amountRub: rounded,
-        opsCount: acc.opsCount,
-        familiesEq: Number((rounded / safeMedian).toFixed(1)),
-      };
-    })
-    .sort((a, b) => b.amountRub - a.amountRub)
-    .slice(0, 8);
-
-  return { chains, channels, topCities };
-}
-
-function buildFastSpcSeriesFromSim(
-  records: SimCheckRecord[],
+function buildFastSpcSeriesFromColumns(
+  cols: PilotSimColumns,
+  lo: number,
+  hi: number,
+  anchorMinuteMs: number,
   resolvedRange: ResolvedAdminDateRange,
   medianTableCostRub: number,
 ) {
   const safeMedian = Math.max(500, medianTableCostRub || 4619);
   const unit = resolvedRange.bucketUnit;
   const multiDayHours = unit === "hour" && resolvedRange.toMs - resolvedRange.fromMs > 25 * HOUR_MS;
+  const relTs = cols.relTsMs;
+  const amtArr = cols.amountRub;
 
   if (resolvedRange.anchorSource === "now") {
     const spanMs = Math.max(1, resolvedRange.toMs - resolvedRange.fromMs);
@@ -1064,12 +1221,13 @@ function buildFastSpcSeriesFromSim(
     const values = new Float64Array(binCount);
     const opsCounts = new Int32Array(binCount);
     const invSpan = binCount / spanMs;
+    const relFrom = resolvedRange.fromMs - anchorMinuteMs;
 
-    for (const rec of records) {
-      let idx = Math.floor((rec.tsMs - resolvedRange.fromMs) * invSpan);
+    for (let i = lo; i < hi; i += 1) {
+      let idx = Math.floor((relTs[i] - relFrom) * invSpan);
       if (idx < 0) idx = 0;
       else if (idx >= binCount) idx = binCount - 1;
-      values[idx] += rec.amountRub;
+      values[idx] += amtArr[i];
       opsCounts[idx] += 1;
     }
 
@@ -1098,14 +1256,14 @@ function buildFastSpcSeriesFromSim(
     cur = nextBucketStartMs(cur, unit);
     guard += 1;
   }
-  for (const rec of records) {
-    const bStart = startOfBucketMs(rec.tsMs, unit);
+  for (let i = lo; i < hi; i += 1) {
+    const bStart = startOfBucketMs(anchorMinuteMs + relTs[i], unit);
     const acc = bucketMap.get(bStart);
     if (acc) {
-      acc.value += rec.amountRub;
+      acc.value += amtArr[i];
       acc.opsCount += 1;
     } else {
-      bucketMap.set(bStart, { value: rec.amountRub, opsCount: 1 });
+      bucketMap.set(bStart, { value: amtArr[i], opsCount: 1 });
     }
   }
   const sortedKeys = Array.from(bucketMap.keys()).sort((a, b) => a - b);
@@ -1138,38 +1296,126 @@ export function buildPilotSimulationAnalytics(
     range?.preset === "custom" ? "custom" : "now",
   );
 
-  const allChecks365 = getOrGenerate365DayPilotChecks(anchorMinuteMs);
-  const sliced = allChecks365.filter(
-    (c) => c.tsMs >= resolvedRange.fromMs && c.tsMs <= resolvedRange.toMs,
-  );
+  const cols = getOrGenerate365DayPilotColumns();
+  const relFrom = resolvedRange.fromMs - anchorMinuteMs;
+  const relTo = resolvedRange.toMs - anchorMinuteMs;
+  const lo = lowerBoundRelTs(cols.relTsMs, cols.count, relFrom);
+  const hi = upperBoundRelTs(cols.relTsMs, cols.count, relTo);
+  const userOperationsCount = Math.max(0, hi - lo);
 
-  const userOperationsCount = sliced.length;
-  const userDonatedRub = Number(sliced.reduce((s, c) => s + c.amountRub, 0).toFixed(2));
-  const amounts = sliced.map((c) => c.amountRub);
-  const donationDistribution = computeDistributionStats(amounts);
-  const donationTiers = buildDonationTiersFromAmounts(amounts);
+  // Однопроходная агрегация по TypedArray (0 аллокаций объектов и 0 сортировки 35k чисел)
+  const hist = new Int32Array(5001);
+  const chainRub = new Float64Array(3);
+  const chainOps = new Int32Array(3);
+  const channelRub = new Float64Array(5);
+  const channelOps = new Int32Array(5);
+  const cityCount = PILOT_CITIES.length;
+  const cityRub = new Float64Array(cityCount);
+  const cityOps = new Int32Array(cityCount);
+  const donorCounts = new Uint16Array(cols.maxDonorSeq + 1);
 
-  const { chains, channels, topCities } = buildFastBreakdownsFromSim(sliced, safeMedian);
-  const spcSeries = buildFastSpcSeriesFromSim(sliced, resolvedRange, safeMedian);
+  const amtArr = cols.amountRub;
+  const chainArr = cols.chainIdx;
+  const chanArr = cols.channelIdx;
+  const cityArr = cols.cityIdx;
+  const donorArr = cols.donorSeq;
 
-  // Форматируем CharityLedgerEntry только для последних 30 операций реестра (ускорение 1y >100×)
-  const tailStart = Math.max(0, sliced.length - 30);
+  let totalRubRaw = 0;
+  let minVal = 5001;
+  let maxVal = 0;
+  let uniqueDonorsCount = 0;
+  let repeatDonorsCount = 0;
+
+  for (let i = lo; i < hi; i += 1) {
+    const rub = amtArr[i];
+    totalRubRaw += rub;
+    if (rub < minVal) minVal = rub;
+    if (rub > maxVal) maxVal = rub;
+    hist[rub] += 1;
+
+    const ci = chainArr[i];
+    chainRub[ci] += rub;
+    chainOps[ci] += 1;
+
+    const chi = chanArr[i];
+    channelRub[chi] += rub;
+    channelOps[chi] += 1;
+
+    const cti = cityArr[i];
+    cityRub[cti] += rub;
+    cityOps[cti] += 1;
+
+    const dSeq = donorArr[i];
+    const prevD = donorCounts[dSeq];
+    donorCounts[dSeq] = prevD + 1;
+    if (prevD === 0) uniqueDonorsCount += 1;
+    else if (prevD === 1) repeatDonorsCount += 1;
+  }
+
+  const userDonatedRub = Number(totalRubRaw.toFixed(2));
+  const { distribution: donationDistribution, tiers: donationTiers } =
+    computeDistAndTiersFromHistogram(hist, userOperationsCount, totalRubRaw, minVal, maxVal);
+
+  const safeDivRub = Math.max(totalRubRaw, 1);
+  const chains: AdminChainBreakdown[] = SIM_CHAINS.map((ch, idx) => {
+    const rounded = Number(chainRub[idx].toFixed(2));
+    return {
+      chain: ch,
+      label: CHAIN_LABELS[ch].name,
+      amountRub: rounded,
+      opsCount: chainOps[idx],
+      sharePct: totalRubRaw > 0 ? Math.round((rounded / safeDivRub) * 100) : 0,
+    };
+  });
+
+  const channels: AdminChannelBreakdown[] = SIM_CHANNELS.map((ch, idx) => {
+    const rounded = Number(channelRub[idx].toFixed(2));
+    return {
+      channel: ch,
+      label: DONATION_CHANNEL_LABELS[ch],
+      amountRub: rounded,
+      opsCount: channelOps[idx],
+      sharePct: totalRubRaw > 0 ? Math.round((rounded / safeDivRub) * 100) : 0,
+    };
+  }).sort((a, b) => b.amountRub - a.amountRub);
+
+  const topCities: AdminCityBreakdown[] = [];
+  for (let idx = 0; idx < cityCount; idx += 1) {
+    if (cityOps[idx] === 0) continue;
+    const rounded = Number(cityRub[idx].toFixed(2));
+    topCities.push({
+      cityName: PILOT_CITIES[idx].name,
+      amountRub: rounded,
+      opsCount: cityOps[idx],
+      familiesEq: Number((rounded / safeMedian).toFixed(1)),
+    });
+  }
+  topCities.sort((a, b) => b.amountRub - a.amountRub);
+  if (topCities.length > 8) topCities.length = 8;
+
+  const spcSeries = buildFastSpcSeriesFromColumns(cols, lo, hi, anchorMinuteMs, resolvedRange, safeMedian);
+
+  // Форматируем CharityLedgerEntry только для последних 30 операций реестра
+  const tailStart = Math.max(lo, hi - 30);
   const recentLedgerEntries: CharityLedgerEntry[] = [];
-  for (let idx = sliced.length - 1; idx >= tailStart; idx -= 1) {
-    const c = sliced[idx];
+  for (let i = hi - 1; i >= tailStart; i -= 1) {
+    const localIdx = i - lo;
+    const rub = amtArr[i];
+    const ci = chainArr[i];
+    const chi = chanArr[i];
+    const dSeq = donorArr[i];
     recentLedgerEntries.push({
-      receiptHash: `X5D-P${String((idx % 899) + 100)}-${String.fromCharCode(65 + (idx % 26))}${(c.donorSeq % 9) + 1}`,
-      date: formatMskLedgerTimestamp(c.tsMs),
-      chain: c.chain,
-      source: c.source,
-      amountRub: c.amountRub,
-      basketsEq: Math.floor(c.amountRub / FOOD_SET_UNIT_RUB),
-      cityName: c.cityName,
+      receiptHash: `X5D-P${String((localIdx % 899) + 100)}-${String.fromCharCode(65 + (localIdx % 26))}${(dSeq % 9) + 1}`,
+      date: formatMskLedgerTimestamp(anchorMinuteMs + cols.relTsMs[i]),
+      chain: SIM_CHAINS[ci],
+      source: formatSimSource(chi, ci),
+      amountRub: rub,
+      basketsEq: Math.floor(rub / FOOD_SET_UNIT_RUB),
+      cityName: PILOT_CITIES[cityArr[i]].name,
     });
   }
 
-  const uniqueDonors = new Set<number>(sliced.map((c) => c.donorSeq));
-  const donorsCount = Math.min(userOperationsCount, uniqueDonors.size);
+  const donorsCount = Math.min(userOperationsCount, uniqueDonorsCount);
   const spanDays = Math.max(1 / 24, (resolvedRange.toMs - resolvedRange.fromMs) / DAY_MS);
   const scaleFromMonth = spanDays / 30;
   // Участников и игроков согласуем с числом доноров, сохраняя монотонную воронку
@@ -1182,11 +1428,6 @@ export function buildPilotSimulationAnalytics(
     participantsCount,
     Math.max(donorsCount, Math.round(participantsCount * 0.62)),
   );
-  const donorOpsById = new Map<number, number>();
-  for (const c of sliced) {
-    donorOpsById.set(c.donorSeq, (donorOpsById.get(c.donorSeq) || 0) + 1);
-  }
-  const repeatDonorsCount = Array.from(donorOpsById.values()).filter((n) => n >= 2).length;
 
   const funnel: AdminFunnelStep[] = [
     {

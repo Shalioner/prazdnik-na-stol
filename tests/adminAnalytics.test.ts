@@ -516,17 +516,18 @@ describe("Organizer monitoring & analytics (0-PII + regression suite)", () => {
     expect(barsSvg.match(/<rect /g)?.length || 0).toBeGreaterThanOrEqual(24);
   });
 
-  it("reconciles A/B cohort families strictly with total KPI, runs 1y under 150ms, and whitelists imported city/source against FIO/address leaks", () => {
+  it("reconciles A/B cohort families strictly with total KPI, runs 1y under 20ms, and whitelists imported city/source against FIO/address leaks", () => {
     const medianRub = computeFundRegionalImpact(1_000_000).medianTableCostRub;
     const nowMs = 1_796_580_000_000;
 
-    // 1. Speed & cohort reconciliation on 7d, 1m, 1y
+    // 1. Speed & cohort reconciliation on 7d, 1m, 1y (measure fresh anchorMinuteMs for 1y < 20ms)
+    buildPilotSimulationAnalytics(medianRub, nowMs - 120_000, { preset: "7d" });
     for (const preset of ["7d", "1m", "1y"] as const) {
       const t0 = performance.now();
       const snap = buildPilotSimulationAnalytics(medianRub, nowMs, { preset });
       const elapsedMs = performance.now() - t0;
       if (preset === "1y") {
-        expect(elapsedMs).toBeLessThan(150);
+        expect(elapsedMs).toBeLessThan(20);
       }
       const cc = snap.cohortComparison!;
       expect(cc).not.toBeNull();

@@ -124,5 +124,58 @@ describe("Интерактивный конструктор дневного м�
     expect(empty.familyDailyKcal).toBe(0);
     expect(empty.estimatedDaysByMenu).toBe(0);
     expect(empty.estimatedTotalServings).toBe(0);
+    expect(empty.limitingIngredients).toEqual([]);
+    expect(empty.limitingDay).toBe(0);
+    expect(empty.limitingSummary).toBeNull();
+  });
+
+  it("рассчитывает потоварное исчерпание (per-SKU depletion) и реагирует на смену блюда", () => {
+    const basket5k = buildHolidayBasket({
+      regionId: "mow",
+      settlement: "megapolis",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+      customPrices: null,
+    });
+    const nut5k = calculateBasketNutrition(basket5k.items, "family_kids", basket5k.basketCount);
+
+    const milkMenu = buildMealPlanForBasket(basket5k.items, "family_kids", nut5k.totalKcal, {
+      breakfast: "bf_buckwheat_milk",
+    });
+    expect(milkMenu.limitingIngredients.length).toBeGreaterThanOrEqual(2);
+    expect(milkMenu.limitingDay).toBeGreaterThan(0);
+    expect(milkMenu.limitingDay).toBeLessThanOrEqual(milkMenu.estimatedDaysByMenu);
+    expect(milkMenu.limitingIngredients[0].daysLeft).toBeLessThanOrEqual(
+      milkMenu.limitingIngredients[1].daysLeft,
+    );
+    expect(milkMenu.limitingSummary).toContain("Первыми по этому меню закончатся:");
+    // 1 л молока при расходе 200 мл × 2.6 экв. = 520 мл/сут → ~1.9 дн.
+    expect(milkMenu.limitingIngredients.some((r) => r.id === "milk" && r.daysLeft <= 2.2)).toBe(true);
+
+    // Переключение завтрака на гречку на воде убирает молоко из узкого горлышка
+    const waterMenu = buildMealPlanForBasket(basket5k.items, "family_kids", nut5k.totalKcal, {
+      breakfast: "bf_buckwheat_water",
+    });
+    expect(waterMenu.limitingIngredients.some((r) => r.id === "milk")).toBe(false);
+    expect(waterMenu.limitingDay).toBeGreaterThan(milkMenu.limitingDay);
+
+    // Режим «Без сахара» использует zephyr_nosugar / juice — в UI не должно быть сырых ASCII ID
+    const noSugarBasket = buildHolidayBasket({
+      regionId: "mow",
+      settlement: "megapolis",
+      budget: 5000,
+      x5CharityDiscount: true,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: true, noOven: false },
+      customPrices: null,
+    });
+    const nutNoSugar = calculateBasketNutrition(noSugarBasket.items, "family_kids", noSugarBasket.basketCount);
+    const noSugarPlan = buildMealPlanForBasket(noSugarBasket.items, "family_kids", nutNoSugar.totalKcal, {
+      snack: "sn_tea_zephyr",
+    });
+    expect(noSugarPlan.limitingIngredients.length).toBeGreaterThan(0);
+    for (const row of noSugarPlan.limitingIngredients) {
+      expect(row.name).not.toMatch(/[a-z_]/);
+    }
   });
 });
