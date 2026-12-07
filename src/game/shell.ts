@@ -107,7 +107,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   const state: { gender: string; x5: any; promos: any[] } = { gender: "male", x5: null, promos: [] };
   const isFundCoreOnly = import.meta.env.VITE_FUNDCORE_ONLY === "1";
   const isUtilityPage = activePage === "holiday" || activePage === "fund";
-  const useCoreDock = isFundCoreOnly || isUtilityPage;
+  const useCoreDock = isFundCoreOnly;
 
   // Defer sibling route prefetch until idle after load so initial page load is never contended
   const schedulePrefetch = () => {
@@ -182,8 +182,14 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   }
   const gameOnlyStyle = isUtilityPage ? ' style="display:none;"' : "";
   const utilityRegionHtml = isUtilityPage
-    ? `<span class="hud-ghost" id="x5-hud-context-region" title="Активный регион расчёта">${activePage === "fund" ? "БФ «Выручаем» · 85 регионов" : "г. Москва"}</span>`
+    ? `<span class="hud-ghost" id="x5-hud-context-region" title="Активный регион расчёта">${activePage === "fund" ? "БФ «Выручаем»" : "г. Москва"}</span>`
     : "";
+  const utilityRightNavHtml =
+    activePage === "holiday"
+      ? `<a class="hud-ghost x5-hud-fund-pill" id="x5-hud-fund-link" href="./fund.html" title="Кабинет БФ «Выручаем» и жюри: карта 85 регионов, доплата, сверка чеков и план 180 дней">Фонду и жюри →</a>`
+      : activePage === "fund"
+        ? `<a class="hud-ghost x5-hud-fund-pill" id="x5-hud-fund-link" href="./index.html" title="Конструктор продуктовой корзины семьи">← Конструктор</a>`
+        : "";
   headerEl.innerHTML = `
     <div class="game-top-group">
       <a class="hud-ghost" href="./index.html" title="X5 · Выручаем — Праздник на стол">
@@ -204,6 +210,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       </button>
     </div>
     <div class="game-top-group">
+      ${utilityRightNavHtml}
       <button type="button" class="hud-ghost" id="x5-btn-family" title="Семья, подарки на продукты и общий сбор на декор"${gameOnlyStyle}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span>Семья</span>
