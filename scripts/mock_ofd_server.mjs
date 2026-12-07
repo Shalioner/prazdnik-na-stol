@@ -90,8 +90,7 @@ const PRIORITY_ORDER = {
   couple: [
     "turkey_fillet", "chicken", "potato", "buckwheat", "bread", "eggs", "baked_fish", "milk",
     "carrot", "apples", "tangerines", "peas", "cottage_cheese", "sour_cream", "cheese",
-    "sausage", "herring", "pickles", "beetroot", "onion", "sunflower_oil", "tea", "juice",
-    "sweets", "zephyr_nosugar",
+    "sausage", "herring", "beetroot", "tea", "sweets", "zephyr_nosugar", "sunflower_oil",
   ],
 };
 
@@ -106,8 +105,10 @@ function computeSimpleBasket(
   const region =
     REGIONS_DATA.regions.find((r) => r.id === regionId) || REGIONS_DATA.regions[0];
   const settlementObj =
-    REGIONS_DATA.settlementMultipliers?.[settlementKey] ||
-    REGIONS_DATA.settlementMultipliers?.city || { label: "Город", factor: 1 };
+    REGIONS_DATA.settlementMultipliers &&
+    Object.prototype.hasOwnProperty.call(REGIONS_DATA.settlementMultipliers, settlementKey)
+      ? REGIONS_DATA.settlementMultipliers[settlementKey]
+      : REGIONS_DATA.settlementMultipliers?.city || { label: "Город", factor: 1 };
   const factor = Number(settlementObj.factor) || 1;
   const hasX5 = Array.isArray(region.chains) && region.chains.length > 0;
   const applyDiscount = Boolean(x5CharityDiscount && hasX5);
@@ -192,26 +193,33 @@ function buildCategoriesFromItems(items) {
     cur.itemsCount += 1;
     byDept.set(it.department, cur);
   }
-  return [...byDept.values()].map((c) => ({
-    ...c,
-    sharePct: sum > 0 ? Math.round((c.totalRub / sum) * 100) : 0,
-  }));
+  return [...byDept.values()]
+    .sort((a, b) => b.totalRub - a.totalRub)
+    .map((c) => ({
+      ...c,
+      sharePct: sum > 0 ? Math.round((c.totalRub / sum) * 100) : 0,
+    }));
 }
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = "";
+    const chunks = [];
+    let totalBytes = 0;
     let tooLarge = false;
     req.on("data", (chunk) => {
-      raw += chunk;
-      if (raw.length > 512 * 1024 && !tooLarge) {
+      if (tooLarge) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > 512 * 1024) {
         tooLarge = true;
-        req.destroy();
         reject(new Error("Body too large"));
+        return;
       }
+      chunks.push(buf);
     });
     req.on("end", () => {
       if (tooLarge) return;
+      const raw = Buffer.concat(chunks).toString("utf8");
       if (!raw.trim()) {
         resolve({});
         return;
@@ -309,13 +317,24 @@ export function createMockOfdHandler() {
       const regionId = sanitizeRegionId(body.regionId) || "mow";
       const settlementKey = typeof body.settlement === "string" ? body.settlement : "city";
       const budget = Math.max(100, Math.min(500_000, Math.round(Number(body.budget) || 5000)));
+      const profileKey = typeof body.familyProfile === "string" ? body.familyProfile : "all";
+      const rawDiet = body.diet && typeof body.diet === "object" && !Array.isArray(body.diet) ? body.diet : {};
+      const derivedDiet = {
+        household:
+          rawDiet.household ??
+          (profileKey === "elderly" ? "elderly" : profileKey === "kids" ? "family_kids" : "couple"),
+        noSugar: rawDiet.noSugar ?? profileKey === "no_sugar",
+        gentleDiet: rawDiet.gentleDiet ?? profileKey === "elderly",
+        noOven: rawDiet.noOven ?? profileKey === "elderly",
+        allergies: Array.isArray(rawDiet.allergies) ? rawDiet.allergies : [],
+      };
       const basket = computeSimpleBasket(
         regionId,
         settlementKey,
         budget,
         Boolean(body.x5CharityDiscount),
         body.excludedIds,
-        body.diet,
+        derivedDiet,
       );
       sendJson(res, 200, { success: true, data: { ...basket } });
       return;
@@ -618,7 +637,14 @@ export function createMockOfdHandler() {
         next = impactStatuses.get(hash) === "pooled" ? "issued" : "redeemed";
       }
       impactStatuses.set(hash, next);
-      const basket = computeSimpleBasket(entry.regionId || "mow", "city", Math.max(500, entry.amountRub), false);
+      const basket = computeSimpleBasket(
+        entry.regionId || "mow",
+        "city",
+        Math.max(500, entry.amountRub),
+        false,
+        [],
+        { household: entry.household || "family_kids" },
+      );
       const impact = {
         receiptHash: hash,
         caseCode: `X5F-${hash.slice(4, 12)}`,
@@ -654,7 +680,14 @@ export function createMockOfdHandler() {
         return;
       }
       const status = impactStatuses.get(hash) || "pooled";
-      const basket = computeSimpleBasket(entry.regionId || "mow", "city", Math.max(500, entry.amountRub), false);
+      const basket = computeSimpleBasket(
+        entry.regionId || "mow",
+        "city",
+        Math.max(500, entry.amountRub),
+        false,
+        [],
+        { household: entry.household || "family_kids" },
+      );
       sendJson(res, 200, {
         success: true,
         data: {

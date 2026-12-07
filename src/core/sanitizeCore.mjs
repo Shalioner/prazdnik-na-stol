@@ -75,16 +75,19 @@ export function stripPiiFromText(raw) {
     },
   );
 
-  // 4. Russian internal passport numbers ("паспорт 4512 № 123456", "45 12 № 123456", "серия 4512 123456")
+  // 4. Russian internal passport numbers ("паспорт 4512 № 123456", "серия 4512, номер 123456", "4512 N 123456", "p_4512_№_123456.csv")
   text = text.replace(
-    /(?:паспорт|пасп\.?|серия)\s*(?:№\s*)?\d{2}\s?\d{2}\s*(?:№\s*)?\d{6}(?!\d)/gi,
+    /(?:паспорт|пасп\.?|серия)[\s,_.-]*(?:(?:№|номер|n|#)\s*)?\d{2}[\s_-]?\d{2}[\s,_.-]*(?:(?:№|номер|n|#)\s*)?\d{6}(?!\d)/gi,
     "[passport-redacted]",
   );
-  text = text.replace(/(?<!\d)\d{2}\s?\d{2}\s*№\s*\d{6}(?!\d)/g, "[passport-redacted]");
-
-  // 5. Payment / loyalty card numbers & 20-digit RF bank accounts (13-22 digits with separators)
   text = text.replace(
-    /(?<!\d)\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){12,21}(?!\d)/g,
+    /(?<!(?:[Зз]аказ|[Чч]ек|[Сс]ч[её]т|[Дд]оговор)\s)(?<!\d)\d{2}[\s_-]?\d{2}[\s_-]*(?:№|#|(?<![A-Za-z])N(?![A-Za-z]))[\s_-]*\d{6}(?!\d)/g,
+    "[passport-redacted]",
+  );
+
+  // 5. Payment / loyalty card numbers & 20+ digit RF bank accounts (13+ digits with separators)
+  text = text.replace(
+    /(?<!\d)\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){12,}(?!\d)/g,
     "[card-redacted]",
   );
 

@@ -435,10 +435,20 @@ function initIframeRegionOptions() {
 
 function sanitizeIframeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
-  if (/^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~/-]*)?$/.test(trimmed)) {
-    return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const isLocalHost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLocalHost)) {
+      return "https://shalioner.github.io/x5";
+    }
+    if (!parsed.hostname || parsed.hostname.startsWith(".") || parsed.hostname.includes("..")) {
+      return "https://shalioner.github.io/x5";
+    }
+    const cleanPath = parsed.pathname.replace(/\/(holiday|index)\.html$/i, "").replace(/\/+$/, "");
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return "https://shalioner.github.io/x5";
   }
-  return "https://shalioner.github.io/x5";
 }
 
 function buildIframeSnippet(): string {
@@ -1425,7 +1435,19 @@ async function renderAdminMonitor() {
       funnelEl.hidden = true;
     } else {
       funnelEl.hidden = false;
-      funnelEl.innerHTML = renderUnitConsistentFunnelSvg(snap.funnel, snap.funnelUnitLabel);
+      const visibleFunnel = isFundCoreOnly
+        ? snap.funnel
+            .filter(
+              (f) =>
+                f.id !== "stage_engagement" &&
+                !/тамагочи|игр|школ/i.test(`${f.label} ${f.sublabel || ""}`),
+            )
+            .map((f, idx) => ({
+              ...f,
+              label: f.label.replace(/^\d+\.\s*/, `${idx + 1}. `),
+            }))
+        : snap.funnel;
+      funnelEl.innerHTML = renderUnitConsistentFunnelSvg(visibleFunnel, snap.funnelUnitLabel);
     }
   }
   if (breakdownEl) breakdownEl.innerHTML = renderAdminBreakdownHtml(snap);

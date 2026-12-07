@@ -342,15 +342,20 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
     }
   }
 
-  const totalActualRub = Math.round(rows.reduce((s, r) => s + r.actualTotalRub, 0) * 100) / 100;
-  const totalRosstatRub = Math.round(rows.reduce((s, r) => s + r.rosstatTotalRub, 0) * 100) / 100;
-  const totalDeltaRub = Math.round((totalActualRub - totalRosstatRub) * 100) / 100;
+  const rawTotalActual = rows.reduce((s, r) => s + r.actualUnitRub * r.qty, 0);
+  const rawTotalRosstat = rows.reduce((s, r) => s + r.rosstatUnitRub * r.qty, 0);
+  const totalActualRub = Math.round(rawTotalActual * 100) / 100;
+  const totalRosstatRub = Math.round(rawTotalRosstat * 100) / 100;
+  const totalDeltaRub = Math.round((rawTotalActual - rawTotalRosstat) * 100) / 100;
   const totalDeltaPct =
-    totalRosstatRub > 0 ? Number(((totalDeltaRub / totalRosstatRub) * 100).toFixed(1)) : 0;
+    rawTotalRosstat > 0 ? Number((((rawTotalActual - rawTotalRosstat) / rawTotalRosstat) * 100).toFixed(1)) : 0;
   // Среднее абсолютное относительное отклонение от расчёта конструктора (Росстат): avg(|actual - rosstat| / rosstat)
   const meanAbsPctError = rows.length > 0 ? Number((rawAbsPctSum / rows.length).toFixed(1)) : 0;
 
-  const regionAcc = new Map<string, ReconcileRegionSummary>();
+  const regionAcc = new Map<
+    string,
+    { regionId: string; regionName: string; rowsCount: number; rawAct: number; rawRos: number }
+  >();
   const productAcc = new Map<
     string,
     {
@@ -365,20 +370,18 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
   >();
 
   for (const r of rows) {
+    const rawAct = r.actualUnitRub * r.qty;
+    const rawRos = r.rosstatUnitRub * r.qty;
     const reg = regionAcc.get(r.regionId) || {
       regionId: r.regionId,
       regionName: r.regionName,
       rowsCount: 0,
-      totalActualRub: 0,
-      totalRosstatRub: 0,
-      deltaRub: 0,
-      deltaPct: 0,
+      rawAct: 0,
+      rawRos: 0,
     };
     reg.rowsCount += 1;
-    reg.totalActualRub = Math.round((reg.totalActualRub + r.actualTotalRub) * 100) / 100;
-    reg.totalRosstatRub = Math.round((reg.totalRosstatRub + r.rosstatTotalRub) * 100) / 100;
-    reg.deltaRub = Math.round((reg.totalActualRub - reg.totalRosstatRub) * 100) / 100;
-    reg.deltaPct = reg.totalRosstatRub > 0 ? Number(((reg.deltaRub / reg.totalRosstatRub) * 100).toFixed(1)) : 0;
+    reg.rawAct += rawAct;
+    reg.rawRos += rawRos;
     regionAcc.set(r.regionId, reg);
 
     const prod = productAcc.get(r.productId) || {
@@ -391,15 +394,29 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       sumQty: 0,
     };
     prod.rowsCount += 1;
-    prod.sumAct += r.actualTotalRub;
-    prod.sumRos += r.rosstatTotalRub;
+    prod.sumAct += rawAct;
+    prod.sumRos += rawRos;
     prod.sumQty += r.qty;
     productAcc.set(r.productId, prod);
   }
 
-  const byRegion = [...regionAcc.values()].sort(
-    (a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct),
-  );
+  const byRegion: ReconcileRegionSummary[] = [...regionAcc.values()]
+    .map((reg) => {
+      const act = Math.round(reg.rawAct * 100) / 100;
+      const ros = Math.round(reg.rawRos * 100) / 100;
+      const delta = Math.round((reg.rawAct - reg.rawRos) * 100) / 100;
+      return {
+        regionId: reg.regionId,
+        regionName: reg.regionName,
+        rowsCount: reg.rowsCount,
+        totalActualRub: act,
+        totalRosstatRub: ros,
+        deltaRub: delta,
+        deltaPct:
+          reg.rawRos > 0 ? Number((((reg.rawAct - reg.rawRos) / reg.rawRos) * 100).toFixed(1)) : 0,
+      };
+    })
+    .sort((a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct));
   const byProduct: ReconcileProductSummary[] = [...productAcc.values()]
     .map((p) => {
       const totalDelta = Math.round((p.sumAct - p.sumRos) * 100) / 100;
@@ -412,7 +429,8 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
         avgActualUnitRub: p.sumQty > 0 ? Math.round(p.sumAct / p.sumQty) : 0,
         avgRosstatUnitRub: p.sumQty > 0 ? Math.round(p.sumRos / p.sumQty) : 0,
         totalDeltaRub: totalDelta,
-        deltaPct: p.sumRos > 0 ? Number(((totalDelta / p.sumRos) * 100).toFixed(1)) : 0,
+        deltaPct:
+          p.sumRos > 0 ? Number((((p.sumAct - p.sumRos) / p.sumRos) * 100).toFixed(1)) : 0,
       };
     })
     .sort((a, b) => Math.abs(b.deltaPct) - Math.abs(a.deltaPct));
@@ -441,7 +459,7 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
 export function exportReconcileReportCsv(report: ReceiptReconcileReport): string {
   const modeTag = report.hasDemoRows ? "ДЕМО-5555 (не реальные чеки)" : "Полевая сверка (0-PII)";
   const meta = `# Отчёт сверки чеков (${modeTag}) · совпало ${report.matchedRows} строк · MAPE ${report.meanAbsPctError}% · дельта ${report.totalDeltaPct}%`;
-  const header = "receipt_id,region_id,region_name,product_id,product_name,qty,actual_unit_rub,rosstat_unit_rub,delta_rub,delta_pct";
+  const header = "receipt_id,region_id,region_name,product_id,product_name,unit,qty,actual_unit_rub,rosstat_unit_rub,delta_rub,delta_pct";
   const body = report.rows.map((r) =>
     [
       escapeCsvCell(r.receiptId),
@@ -449,6 +467,7 @@ export function exportReconcileReportCsv(report: ReceiptReconcileReport): string
       escapeCsvCell(r.regionName),
       escapeCsvCell(r.productId),
       escapeCsvCell(r.productName),
+      escapeCsvCell(r.unit),
       r.qty,
       r.actualUnitRub,
       r.rosstatUnitRub,

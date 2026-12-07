@@ -228,5 +228,7 @@ describe("Pilot receipt CSV reconciliation (0-PII, no fabricated data)", () => {
     expect(rep.within10PctGate).toBe(false);
     expect(rep.rows[0].unit).toBe("1.6 кг");
     expect(rep.byProduct[0].unit).toBe("1.6 кг");
+    expect(exportReconcileReportCsv(rep)).toContain("product_name,unit,qty");
+    expect(exportReconcileReportCsv(rep)).toContain(",1.6 кг,");
   });
 });
