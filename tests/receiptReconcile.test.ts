@@ -66,5 +66,17 @@ describe("Pilot receipt CSV reconciliation (0-PII, no fabricated data)", () => {
     const hugeRep = reconcileReceiptsCsv(huge, "huge.csv");
     expect(hugeRep.matchedRows).toBe(0);
     expect(hugeRep.errors[0]).toContain("256 КБ");
+
+    // Comment mentioning "демо" must NOT falsely trigger hasDemoRows on real receipts
+    const realWithComment = [
+      "# Проверка реальных чеков без демо-режима",
+      "receipt_id,region_id,product_id,actual_price_rub,qty,chain,date",
+      "REAL-1,mow,chicken,450,1,5ka,2026-12-06",
+    ].join("\n");
+    const realRep = reconcileReceiptsCsv(realWithComment, "real.csv");
+    expect(realRep.hasDemoRows).toBe(false);
+    expect(realRep.within10PctGate).toBe(true);
+    expect(realRep.rows[0].chain).toBe("5ka");
+    expect(realRep.rows[0].date).toBe("2026-12-06");
   });
 });

@@ -32,7 +32,10 @@ const ALLOWED_TELEMETRY = new Set([
   "qr_blocked_410",
 ]);
 const RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$/;
+const OP_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+const REGION_IDS = new Set(REGIONS_DATA.regions.map((r) => r.id));
 const FOOD_SET_UNIT_RUB = 300;
+const EDLP_FACTOR = 0.86;
 const MAX_MAP_ENTRIES = 60;
 const STATUS_LABELS = {
   pooled: "В пуле сбора",
@@ -40,12 +43,21 @@ const STATUS_LABELS = {
   redeemed: "Погашен на кассе (тестовый стенд ОФД)",
 };
 
-function stripPii(raw) {
+function normalizeFullwidth(raw) {
   return String(raw || "")
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\uFF0B/g, "+")
+    .replace(/\uFF0D/g, "-");
+}
+
+function stripPii(raw) {
+  return normalizeFullwidth(raw)
+    .replace(/<[^>]*>/g, "")
     .replace(/[\r\n\t]+/g, " ")
     .replace(/(?:\+7|8)\s*[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g, "[redacted]")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted]")
-    .replace(/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g, "[redacted]")
+    .replace(/\b(?:\d[\s-]*){13,19}\b/g, "[redacted]")
     .trim()
     .slice(0, 120);
 }
@@ -108,7 +120,7 @@ function computeSimpleBasket(regionId, settlementKey, budget, x5CharityDiscount,
       typeof direct === "number" && direct > 0 ? direct : product.basePrice * region.priceIndex;
     const regPrice = Math.round(baseReg * factor);
     const discountedPrice = applyDiscount ? Math.round(regPrice * 0.95) : regPrice;
-    const edlpPrice = Math.round(regPrice * 0.87);
+    const edlpPrice = Math.round(regPrice * EDLP_FACTOR);
     if (totalFinal + discountedPrice <= budget) {
       totalFinal += discountedPrice;
       totalReg += regPrice;
@@ -125,18 +137,39 @@ function computeSimpleBasket(regionId, settlementKey, budget, x5CharityDiscount,
       });
     }
   }
+  const basketCount = totalFinal > 0 ? Math.max(1, Math.floor(budget / totalFinal)) : 0;
+  const multiFinal = basketCount > 1 ? totalFinal * basketCount : totalFinal;
+  const multiReg = basketCount > 1 ? totalReg * basketCount : totalReg;
+  const multiEdlp = basketCount > 1 ? totalEdlp * basketCount : totalEdlp;
   return {
     region: { id: region.id, name: region.name, chains: region.chains },
     settlement: settlementObj,
     budget,
     x5CharityDiscount: applyDiscount,
-    totalRegRub: totalReg,
-    totalEdlpRub: totalEdlp,
-    totalFinalRub: totalFinal,
-    basketCount: items.length > 0 ? 1 : 0,
-    remaining: Math.max(0, budget - totalFinal),
+    totalRegRub: multiReg,
+    totalEdlpRub: multiEdlp,
+    totalFinalRub: multiFinal,
+    basketCount,
+    remaining: Math.max(0, budget - multiFinal),
     items,
   };
+}
+
+function buildCategoriesFromItems(items) {
+  const byDept = new Map();
+  let sum = 0;
+  for (const it of items) {
+    const lineRub = (it.discountedPrice || it.regPrice || 0) * (it.qty || 1);
+    sum += lineRub;
+    const cur = byDept.get(it.department) || { department: it.department, totalRub: 0, itemsCount: 0 };
+    cur.totalRub += lineRub;
+    cur.itemsCount += 1;
+    byDept.set(it.department, cur);
+  }
+  return [...byDept.values()].map((c) => ({
+    ...c,
+    sharePct: sum > 0 ? Math.round((c.totalRub / sum) * 100) : 0,
+  }));
 }
 
 function readJsonBody(req) {
@@ -276,10 +309,10 @@ export function createMockOfdHandler() {
         });
         return;
       }
-      if (!regionId) {
+      if (!regionId || !REGION_IDS.has(regionId)) {
         sendJson(res, 400, {
           success: false,
-          error: "regionId is required",
+          error: "Valid Rosstat regionId (85 RF subjects) is required",
           data: { status: 400 },
         });
         return;
@@ -407,7 +440,19 @@ export function createMockOfdHandler() {
         });
         return;
       }
-      const opId = typeof body.operationId === "string" ? body.operationId.trim() : "";
+      const rawOpId = body.operationId;
+      let opId = "";
+      if (rawOpId !== undefined && rawOpId !== null && rawOpId !== "") {
+        if (typeof rawOpId !== "string" || !OP_ID_RE.test(rawOpId.trim())) {
+          sendJson(res, 400, {
+            success: false,
+            error: "Invalid operationId format (allowed: [A-Za-z0-9._:-], max 64 chars)",
+            data: { status: 400 },
+          });
+          return;
+        }
+        opId = rawOpId.trim();
+      }
       if (opId && seenOpIds.has(opId)) {
         const prev = seenOpIds.get(opId);
         if (prev.amountRub !== amountRub || prev.pathname !== pathname) {
@@ -547,7 +592,7 @@ export function createMockOfdHandler() {
         chain: entry.chain,
         date: entry.date,
         source: entry.source,
-        categories: [],
+        categories: buildCategoriesFromItems(basket.items),
         items: basket.items,
       };
       sendJson(res, 200, { success: true, data: { receiptHash: hash, impactStatus: next, impact } });

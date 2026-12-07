@@ -33,16 +33,21 @@ describe("Documentation & UI numeric parity (within 0.1 tolerance)", () => {
         habrRe: /Краснодарском крае\s*[—–-]\s*([\d\s\u00a0]+)\s*₽/,
       },
       {
+        label: "Приморский край",
+        regionId: "pri",
+        habrRe: /Приморском крае\s*[—–-]\s*([\d\s\u00a0]+)\s*₽/,
+        htmlRe: /id="hero-gap-pri">([\d\s\u00a0&;a-z]+?)₽/,
+      },
+      {
         label: "Якутия",
         regionId: "sa",
         habrRe: /Якутии\s*[—–-]\s*([\d\s\u00a0]+)\s*₽/,
         htmlRe: /id="hero-gap-sa">([\d\s\u00a0&;a-z]+?)₽/,
       },
       {
-        label: "Чукотка",
+        label: "Чукотка (справочно)",
         regionId: "chu",
         habrRe: /Чукотке\s*[—–-]\s*([\d\s\u00a0]+)\s*₽/,
-        htmlRe: /id="hero-gap-chu">([\d\s\u00a0&;a-z]+?)₽/,
       },
     ];
 

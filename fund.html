@@ -1394,7 +1394,7 @@
                 <tr>
                   <td><b>Региональные цены (85 субъектов, 25 товаров)</b></td>
                   <td><span class="fund-badge-real">Официальные данные</span></td>
-                  <td>Прямые потребительские цены Росстата (<code>sred_potreb_cen_10-2026.xlsx</code>, октябрь 2026, 85 субъектов РФ, 24 прямые позиции + мандарины→апельсины) в <code>src/data/regions.json</code> с актуальной матрицей присутствия сетей X5 и скриптом <code>scripts/update_rosstat_prices.py</code>. Свой прайс магазина CSV изолирован от межрегиональной статистики.</td>
+                  <td>Прямые потребительские цены Росстата (<code>sred_potreb_cen_10-2026.xlsx</code>, октябрь 2026, 85 субъектов РФ: 23 прямые позиции + 2 индексные: мандарины→апельсины, зефир б/с→зефир/пастила) в <code>src/data/regions.json</code> с актуальной матрицей присутствия сетей X5 и скриптом <code>scripts/update_rosstat_prices.py</code>. Свой прайс магазина CSV изолирован от межрегиональной статистики.</td>
                 </tr>
                 <tr>
                   <td><b>Скидка −5%, остаток и расчёт КБЖУ / дней</b></td>
@@ -1446,7 +1446,7 @@
           <h2>5. Официальные цены Росстата (октябрь 2026, 85 субъектов РФ) и отдача бюджета фонда</h2>
           <ul class="fund-list">
             <li><b>Акция «Праздник на стол» (из <code>src/data/campaigns.ts</code>):</b> проводится БФ X5 «Выручаем» в рамках всероссийской акции <b>«Ёлка желаний»</b> («Движение Первых»). Семьи подают заявку на <b>елкажеланий.рф</b> и получают продуктовый сертификат <b>5 000 ₽</b> для покупок в <b>«Пятёрочке»</b> и <b>«Перекрёстке»</b>; доноры участвуют на <b>праздникнастол.рф</b>. Тумблер скидки −5% в конструкторе — настраиваемая демо-опция расчёта, не является публичной офертой.</li>
-            <li><b>Реальный источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены по субъектам РФ (октябрь 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>). Из официального файла <code>sred_potreb_cen_10-2026.xlsx</code> напрямую загружены цены по всем <b>85 субъектам РФ</b> и <b>24 прямым позициям</b> (мандарины привязаны к официальной строке «Апельсины»); индекс <code>priceIndex</code> рассчитан по фактической корзине субъекта к РФ=1,00.</li>
+            <li><b>Реальный источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены по субъектам РФ (октябрь 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>). Из официального файла <code>sred_potreb_cen_10-2026.xlsx</code> загружены цены по всем <b>85 субъектам РФ</b> (<b>23 прямые позиции</b> и <b>2 индексные</b>: мандарины→«Апельсины», зефир без сахара→«Зефир, пастила»); индекс <code>priceIndex</code> рассчитан по фактической корзине субъекта к РФ=1,00.</li>
             <li><b>Ориентир формата дискаунтера «Чижик» (оценочно):</b> рассчитывается в <code>src/core/pricing.ts</code> коэффициентом <code>EDLP_FACTOR = 0.86</code> (условный оценочный ориентир −14% для сравнения; сертификаты акции действуют в «Пятёрочке» и «Перекрёстке»).</li>
           </ul>
           <div class="fund-compare-grid" id="fund-rosstat-compare">
@@ -1573,7 +1573,7 @@
         <section class="card-panel" id="fund-verify-pilot">
           <h2>6б. Как это проверить · Методика Росстата и анкета пилота</h2>
           <ul class="fund-list">
-            <li><b>Воспроизводимая проверка цен:</b> запустите <code>python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx</code> (stdlib Python, 0 внешних пакетов) — парсер заново соберёт <code>src/data/regions.json</code> из официального файла Росстата (85 субъектов РФ, 24 прямые позиции + мандарины→«Апельсины»). Все ключевые цифры в документации автоматически сверяются тестом <code>tests/docParity.test.ts</code> в пределах <code>0.1</code>.</li>
+            <li><b>Воспроизводимая проверка цен:</b> запустите <code>python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx</code> (stdlib Python, 0 внешних пакетов) — парсер заново соберёт <code>src/data/regions.json</code> из официального файла Росстата (85 субъектов РФ, 23 прямые позиции + 2 индексные: мандарины→«Апельсины», зефир б/с→«Зефир, пастила»). Все ключевые цифры в документации автоматически сверяются тестом <code>tests/docParity.test.ts</code> в пределах <code>0.1</code>.</li>
             <li><b>Независимая сборка без 3D:</b> выполните <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>) — в <code>dist-fundcore/</code> соберутся только <code>index.html</code>, <code>holiday.html</code> и <code>fund.html</code> (0 чанков <code>three.js</code>, 0 <code>.glb</code>).</li>
           </ul>
           <div id="fund-pilot-honest-notice" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-size:13px;font-weight:700;"></div>

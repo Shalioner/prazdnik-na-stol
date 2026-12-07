@@ -9,6 +9,8 @@ export interface ReconcileRowResult {
   productId: string;
   productName: string;
   qty: number;
+  chain?: string;
+  date?: string;
   actualUnitRub: number;
   rosstatUnitRub: number;
   actualTotalRub: number;
@@ -183,6 +185,8 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
   const idxProduct = colIdx(["product_id", "sku", "product", "товар", "позиция"]);
   const idxPrice = colIdx(["actual_price_rub", "price_rub", "price", "цена"]);
   const idxQty = colIdx(["qty", "quantity", "кол_во", "количество"]);
+  const idxChain = colIdx(["chain", "сеть", "store"]);
+  const idxDate = colIdx(["date", "дата"]);
 
   const errors: string[] = [];
   if (headerIdx < 0 || idxRegion < 0 || idxProduct < 0 || idxPrice < 0) {
@@ -197,7 +201,7 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
   let unmatchedRows = 0;
   let invalidRows = 0;
   let rawAbsPctSum = 0;
-  let hasDemoRows = /ДЕМО|DEMO-?5555/i.test(cleanText);
+  let hasDemoRows = /^#\s*ДЕМО-ПРИМЕР\s*\(5555\)/m.test(cleanText);
 
   if (errors.length === 0) {
     for (let i = headerIdx + 1; i < rawLines.length; i += 1) {
@@ -240,21 +244,38 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       }
 
       const region = regionById.get(rawRegion) || regionByName.get(rawRegion);
-      const product =
-        productById.get(rawProduct) ||
-        productByName.get(rawProduct) ||
-        REGIONS_DATASET.products.find((p) => p.name.toLowerCase().includes(rawProduct) && rawProduct.length >= 4);
+      let product = productById.get(rawProduct) || productByName.get(rawProduct);
+      let ambiguousProductCandidates: string[] | null = null;
+      if (!product && rawProduct.length >= 4) {
+        const subMatches = REGIONS_DATASET.products.filter((p) =>
+          p.name.toLowerCase().includes(rawProduct),
+        );
+        if (subMatches.length === 1) {
+          product = subMatches[0];
+        } else if (subMatches.length > 1) {
+          ambiguousProductCandidates = subMatches.map((p) => p.id);
+        }
+      }
 
       if (!region || !product) {
         unmatchedRows += 1;
         if (errors.length < 5) {
           const safeVal = stripPiiFromText(!region ? cells[idxRegion] || "" : cells[idxProduct] || "").slice(0, 40);
-          errors.push(
-            `Строка ${i + 1}: не найден ${!region ? `регион "${safeVal}"` : `продукт "${safeVal}"`}.`,
-          );
+          if (ambiguousProductCandidates) {
+            errors.push(
+              `Строка ${i + 1}: неоднозначный товар "${safeVal}" — укажите точный product_id (${ambiguousProductCandidates.join(", ")}).`,
+            );
+          } else {
+            errors.push(
+              `Строка ${i + 1}: не найден ${!region ? `регион "${safeVal}"` : `продукт "${safeVal}"`}.`,
+            );
+          }
         }
         continue;
       }
+
+      const chainVal = idxChain >= 0 ? stripPiiFromText(cells[idxChain] || "").slice(0, 24) : undefined;
+      const dateVal = idxDate >= 0 ? stripPiiFromText(cells[idxDate] || "").slice(0, 20) : undefined;
 
       // Всегда сравниваем с чистым Росстатом (5-й аргумент null отключает локальный CSV-оверрайд из localStorage)
       const rosstatUnitRub = calcItemPrice(product, region, "city", false, null).regionalPrice;
@@ -276,6 +297,8 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
         productId: product.id,
         productName: product.name,
         qty,
+        ...(chainVal ? { chain: chainVal } : {}),
+        ...(dateVal ? { date: dateVal } : {}),
         actualUnitRub,
         rosstatUnitRub,
         actualTotalRub,

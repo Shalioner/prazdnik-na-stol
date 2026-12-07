@@ -233,14 +233,41 @@ describe("OpenAPI FundCore contract & OFD/X5 mock stand", () => {
         step: 50,
         chain: "5ka",
         regionId: "sa",
-        source: "=CMD|'+7 999 123-45-67 test@example.com",
+        source: "=CMD|'+7 999 <b>123</b>-45-67 ４２７６ ００００ ００００ ００４８ test@example.com",
       });
       expect(roundingDonate.success).toBe(true);
       const ledgerRes = await httpClient.get<Record<string, unknown>>("/x5/charity/ledger");
       const csvStr = String(ledgerRes.data?.csv || "");
-      expect(csvStr).not.toContain("+7 999 123-45-67");
+      expect(csvStr).not.toContain("+7 999");
+      expect(csvStr).not.toContain("123-45-67");
+      expect(csvStr).not.toContain("4276");
+      expect(csvStr).not.toContain("４２７６");
       expect(csvStr).not.toContain("test@example.com");
       expect(csvStr).not.toContain('"=CMD');
+
+      // Validate strict regionId, operationId, EDLP 0.86 & multi-basket parity
+      const badRegionTok = await httpClient.post<Record<string, unknown>>("/x5/charity/qr-token", {
+        amountRub: 5000,
+        regionId: "NONEXISTENT_999",
+      });
+      expect(badRegionTok.success).toBe(false);
+      expect(badRegionTok.data?.httpStatus).toBe(400);
+
+      const badOpDonate = await httpClient.post<Record<string, unknown>>("/x5/event-donate", {
+        amountRub: 500,
+        chain: "5ka",
+        operationId: "bad id with spaces <script>",
+      });
+      expect(badOpDonate.success).toBe(false);
+      expect(badOpDonate.data?.httpStatus).toBe(400);
+
+      const multiMo = await httpClient.post<Record<string, unknown>>("/x5/charity/holiday-basket", {
+        regionId: "mo",
+        settlement: "city",
+        budget: 15_000,
+      });
+      expect(multiMo.success).toBe(true);
+      expect(Number(multiMo.data?.basketCount)).toBeGreaterThanOrEqual(3);
 
       const badTarget = await httpClient.post<Record<string, unknown>>(
         "/x5/charity/impact/simulate-step",

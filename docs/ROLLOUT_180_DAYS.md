@@ -44,10 +44,10 @@
 - **Критерий выхода (Gate 1):** время загрузки `FundCore` < 1.5 с на 3G, 0 ошибок консоли, утверждённая методика расчёта доплат для совета БФ «Выручаем».
 
 ### Этап 2 (дни 61–120*) · Backend API, X5 ID, ОФД и боевой QR на кассе — **19.5–28.0 ч/н**
-*Цель:* переключить клиент `src/core/transport.ts` с `LocalBrowserStoreClient` на боевой `HttpApiClient` по контракту [`docs/openapi.yaml`](./openapi.yaml).
+*Цель:* переключить клиент `src/core/transport.ts` с `LocalBrowserStoreClient` на боевой `HttpApiClient` по выделенному контракту ядра [`docs/openapi-core.yaml`](./openapi-core.yaml) (локальный тестовый стенд `npm run mock:ofd`).
 
 - **Задачи:**
-  - Backend / X5 ID (6.5–10.0 ч/н): реализация 23 маршрутов ядра из `docs/openapi.yaml` (`/x5/state`, `/x5/regions`, `/x5/charity/*` — включая `/x5/charity/holiday-basket`, `qr-token`, `qr-redeem`, `impact/*` — и `/x5/admin/*`), OAuth 2.0 / SSO X5 ID, серверная подпись `X5D-*` (67.2-битный формат уже реализован в `src/core/rounding.ts`, на сервере добавляется HMAC) и идемпотентность по `operationId`.
+  - Backend / X5 ID (6.5–10.0 ч/н): реализация **11 маршрутов ядра** из [`docs/openapi-core.yaml`](./openapi-core.yaml) (`/x5/regions`, `/x5/charity/holiday-basket`, `qr-token`, `qr-redeem`, `event-donate`, `suspend`, `ledger`, `impact/*`, `/x5/admin/analytics`, `/x5/admin/telemetry`), OAuth 2.0 / SSO X5 ID, серверная подпись `X5D-*` (67.2-битный формат уже реализован в `src/core/rounding.ts`, на сервере добавляется HMAC) и идемпотентность по `operationId`. (Опциональные игровые маршруты вынесены отдельно в `docs/openapi.yaml`.)
   - POS / Кассы 54-ФЗ (4.5–8.0 ч/н): интеграция одноразового токена списания сертификата с TTL и проверкой стоп-листа (запрет алкоголя и табака на уровне товарных групп кассы), webhook ОФД о погашении без передачи ФИО в контур фонда.
   - Frontend (3.0 ч/н): включение `HttpApiClient`, обработка 401/403/410 и офлайн-ретраев, реальный статус жизненного цикла в «Треке помощи» (`В пуле → Выдан семье → Погашен ✓`).
   - QA / ИБ 152-ФЗ (4.0–5.5 ч/н): пентест эндпоинтов QR-списания (replay-атаки, истёкший TTL, подмена корзины), проверка разделения контуров ПДн (X5 ID) и обезличенного реестра БФ «Выручаем».

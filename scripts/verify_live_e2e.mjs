@@ -466,7 +466,7 @@ async function main() {
         noHeroGamingKpis: document.querySelectorAll(".ach-kpis, #mascot-guide-card").length === 0,
         noRoomInHeroLinks: !heroLinksHasRoom,
         heroGapHasThreeRegions:
-          /3[\s\u00a0]864/.test(heroGapTxt) && /7[\s\u00a0]357/.test(heroGapTxt) && /11[\s\u00a0]302/.test(heroGapTxt),
+          /3[\s\u00a0]864/.test(heroGapTxt) && /6[\s\u00a0]242/.test(heroGapTxt) && /7[\s\u00a0]357/.test(heroGapTxt),
         contextRegionMatchesYakutsk: /Якутск/i.test(ctxRegionTxt),
       };
     });
@@ -496,11 +496,11 @@ async function main() {
     await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "networkidle" });
     await page.waitForSelector("#c-qr-wrap svg rect");
     await page.screenshot({ path: path.join(OUT_DIR, "qa-holiday-hero-desktop.png") });
-    await page.click('[data-hero-region="chu"]');
+    await page.click('[data-hero-region="pri"]');
     await page.waitForTimeout(150);
-    const chuCtx = await page.locator("#x5-hud-context-region").innerText();
-    if (!/Анадырь|Чукот/i.test(chuCtx)) {
-      throw new Error(`Expected Chukotka region after hero card click, got: ${chuCtx}`);
+    const priCtx = await page.locator("#x5-hud-context-region").innerText();
+    if (!/Владивосток|Примор/i.test(priCtx)) {
+      throw new Error(`Expected Primorsky region after hero card click, got: ${priCtx}`);
     }
     await page.click('[data-hero-region="mo"]');
     await page.waitForTimeout(150);

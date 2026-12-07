@@ -2593,13 +2593,30 @@ function launchJuryTour(startStepNum?: number) {
     [
       {
         title: "1. Тезис: справедливость сертификата 5 000 ₽",
-        body: "На один сертификат 5 000 ₽ по ценам Росстата (октябрь 2026, 85 субъектов РФ) полный стол из 25 позиций стоит 3 864 ₽ в Мордовии, 7 357 ₽ в Якутии (+2 357 ₽) и 11 302 ₽ на Чукотке (+6 302 ₽). Нажмите «Далее», чтобы открыть карту всех 85 регионов.",
+        body: "В регионах присутствия X5 (72 субъекта РФ, Росстат окт. 2026) полный стол из 25 позиций стоит 3 864 ₽ в Мордовии, 6 242 ₽ в Приморье (+1 242 ₽) и 7 357 ₽ в Якутии (+2 357 ₽). Нажмите «Далее», чтобы открыть карту всех 85 регионов.",
         selector: ".ach-hero",
         stepNumber: 1,
         totalSteps: 5,
         timeHint: "~10 с",
         actionLabel: "Сразу чек-лист",
-        onAction: () => launchJuryTour(4),
+        onAction: () => {
+          const yakutsk = RUSSIAN_SETTLEMENTS.find((s) => s.id === "stl_sa_yakutsk");
+          if (yakutsk) {
+            budget = 5000;
+            applySelectedLocation(yakutsk);
+          }
+          try {
+            const u = new URL(window.location.href);
+            u.searchParams.set("r", "sa");
+            u.searchParams.set("b", "5000");
+            u.searchParams.set("tour", "1");
+            u.searchParams.set("step", "4");
+            window.history.replaceState(null, "", `${u.pathname}${u.search}#checklist`);
+          } catch {
+            // ignore in restricted origin
+          }
+          launchJuryTour(4);
+        },
         nextHref: "./fund.html?tour=1&step=2",
         nextLabel: "Далее: Карта 85 рег. →",
         onEnter: () => {
@@ -2613,11 +2630,11 @@ function launchJuryTour(startStepNum?: number) {
 
 document.getElementById("btn-start-tour")?.addEventListener("click", () => launchJuryTour(1));
 
-// Live regional fairness hero cards (Мордовия / Якутия / Чукотка) computed directly from Rosstat dataset
+// Live regional fairness hero cards (Мордовия / Приморский край / Якутия — all active X5 regions)
 function initRegionalFairnessHero() {
   const impact = computeFundRegionalImpact(1_000_000);
   const byIdMap = new Map(impact.allRegions.map((r) => [r.regionId, r]));
-  for (const rId of ["mo", "sa", "chu"] as const) {
+  for (const rId of ["mo", "pri", "sa"] as const) {
     const row = byIdMap.get(rId);
     if (!row) continue;
     const valEl = document.getElementById(`hero-gap-${rId}`);

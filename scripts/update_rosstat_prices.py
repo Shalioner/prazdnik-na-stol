@@ -50,7 +50,7 @@ ROSSTAT_COLUMN_MAP: dict[str, tuple[list[str], float, str]] = {
     "sunflower_oil": (["Масло подсолнечное, л"], 1.0, "rosstat_direct"),
     "tea": (["Чай черный байховый, кг"], 0.1, "rosstat_direct"),
     "sweets": (["Конфеты мягкие, глазированные шоколадом, кг"], 0.5, "rosstat_direct"),
-    "zephyr_nosugar": (["Зефир, пастила, кг"], 0.25, "rosstat_direct"),
+    "zephyr_nosugar": (["Зефир, пастила, кг"], 0.25, "rosstat_indexed"),
     "juice": (["Соки фруктовые, л"], 2.0, "rosstat_direct"),
     "bread": (
         [

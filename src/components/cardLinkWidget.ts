@@ -84,7 +84,7 @@ export function mountCardLinkWidget(opts: CardLinkWidgetOptions): { refresh: () 
             <div>
               <div class="cl-linked-label">Подключена тест-карта (демо) · ${escapeHtml(linked.partnerName)}</div>
               <div class="cl-linked-mask" id="cl-masked-val">${escapeHtml(linked.masked)}</div>
-              <div class="cl-linked-hash">SHA-256 (случайная соль устройства): <code>${escapeHtml(linked.hashHex.slice(0, 12))}…${escapeHtml(linked.hashHex.slice(-8))}</code> · без ПДн</div>
+              <div class="cl-linked-hash">Локальная псевдонимизация SHA-256 (только в браузере, не уходит на сервер): <code>${escapeHtml(linked.hashHex.slice(0, 12))}…${escapeHtml(linked.hashHex.slice(-8))}</code></div>
             </div>
             <button type="button" class="btn-secondary" data-cl-unlink style="font-size:12px;padding:6px 11px;">Сбросить</button>
           </div>
