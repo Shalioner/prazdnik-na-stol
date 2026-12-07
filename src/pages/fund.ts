@@ -41,6 +41,14 @@ import {
   PILOT_SURVEY_QUESTIONS,
 } from "../core/pilotSurvey";
 import {
+  buildDemoReceiptReconcileCsv,
+  buildEmptyReceiptReconcileTemplateCsv,
+  exportReconcileReportCsv,
+  MAX_RECONCILE_CSV_BYTES,
+  reconcileReceiptsCsv,
+  type ReceiptReconcileReport,
+} from "../core/receiptReconcile";
+import {
   buildCustomPriceTemplateCsv,
   buildDemoStorePriceCsv,
   buildHolidayBasket,
@@ -1703,6 +1711,137 @@ document.getElementById("btn-fund-copy-pilot-survey")?.addEventListener("click",
         : "Не удалось скопировать автоматически — выделите вопросы выше вручную",
     );
   }
+  playSfx("click");
+});
+
+// Section 6b-reconcile: Coordinator real receipt CSV reconciliation tool (0-PII, no fabricated data)
+let lastReconcileReport: ReceiptReconcileReport | null = null;
+
+function renderReconcileReportHtml(rep: ReceiptReconcileReport): string {
+  const fmt = (n: number) => n.toLocaleString("ru-RU");
+  const fmtDelta = (n: number) => `${n > 0 ? "+" : ""}${n.toLocaleString("ru-RU")}`;
+  const demoBanner = rep.hasDemoRows
+    ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:9px;background:#fff4dc;border:1px solid #ecc67b;color:#784a0c;font-weight:800;font-size:12px;">ДЕМО-СТРОКИ (5555) — синтетический пример для проверки парсера. НЕ является реальными чеками магазинов.</div>`
+    : "";
+  const errBanner =
+    rep.errors.length > 0
+      ? `<div style="margin-bottom:8px;padding:8px 10px;border-radius:9px;background:#fdecec;border:1px solid #f5c2c2;color:#991b1b;font-size:12px;">${rep.errors.map((e) => escapeHtml(e)).join("<br>")}</div>`
+      : "";
+  if (rep.matchedRows === 0) {
+    return `${demoBanner}${errBanner}<div class="x5-sub">В файле <b>${escapeHtml(rep.fileName)}</b> нет совпавших строк (всего строк данных: ${rep.totalDataLines}, пропущено: ${rep.unmatchedRows + rep.invalidRows}).</div>`;
+  }
+  const gateBadge = rep.hasDemoRows
+    ? `<span style="color:#784a0c;font-weight:900;">Демо-расчёт (ср. |Δ| ${rep.meanAbsPctError}%; Gate 0 проверяется только по реальным чекам)</span>`
+    : rep.within10PctGate
+      ? `<span style="color:#15803d;font-weight:900;">Gate 0 пройден (ср. |Δ| ${rep.meanAbsPctError}% ≤ 10%)</span>`
+      : `<span style="color:#b45309;font-weight:900;">Выше порога Gate 0 (ср. |Δ| ${rep.meanAbsPctError}% &gt; 10%)</span>`;
+
+  const regRows = rep.byRegion
+    .map(
+      (r) => `
+      <div style="display:flex;justify-content:space-between;gap:6px 8px;padding:4px 0;border-bottom:1px dashed rgba(0,0,0,0.08);flex-wrap:wrap;">
+        <span><b>${escapeHtml(r.regionName)}</b> <span class="x5-sub">(${r.rowsCount} поз.)</span></span>
+        <span>Чек ${fmt(r.totalActualRub)}\u00a0₽ vs Росстат ${fmt(r.totalRosstatRub)}\u00a0₽ · <b style="color:${Math.abs(r.deltaPct) <= 10 ? "#15803d" : "#b91c1c"};">${fmtDelta(r.deltaPct)}%</b></span>
+      </div>`,
+    )
+    .join("");
+
+  const prodRows = rep.byProduct
+    .slice(0, 10)
+    .map(
+      (p) => `
+      <div style="display:flex;justify-content:space-between;gap:6px 8px;padding:4px 0;border-bottom:1px dashed rgba(0,0,0,0.08);flex-wrap:wrap;">
+        <span><b>${escapeHtml(p.productName)}</b> <span class="x5-sub">(${p.totalQty} шт.)</span></span>
+        <span>${fmt(p.avgActualUnitRub)}\u00a0₽ vs ${fmt(p.avgRosstatUnitRub)}\u00a0₽ · <b style="color:${Math.abs(p.deltaPct) <= 10 ? "#15803d" : "#b91c1c"};">${fmtDelta(p.deltaPct)}%</b></span>
+      </div>`,
+    )
+    .join("");
+
+  return `
+    ${demoBanner}${errBanner}
+    <div style="padding:9px 11px;border-radius:10px;background:#fff;border:1px solid #cde4cb;margin-bottom:8px;">
+      <div><b>Файл:</b> ${escapeHtml(rep.fileName)} · Чеков: <b>${rep.receiptsCount}</b> · Совпало позиций: <b>${rep.matchedRows}</b>${rep.unmatchedRows + rep.invalidRows > 0 ? ` (пропущено: ${rep.unmatchedRows + rep.invalidRows})` : ""}</div>
+      <div style="margin-top:3px;">Сумма чеков: <b>${fmt(rep.totalActualRub)} ₽</b> vs расчёт конструктора (Росстат): <b>${fmt(rep.totalRosstatRub)} ₽</b> · Итого дельта: <b>${fmtDelta(rep.totalDeltaRub)} ₽ (${fmtDelta(rep.totalDeltaPct)}%)</b> · ${gateBadge}</div>
+    </div>
+    <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));margin-top:0;">
+      <div class="fund-compare-card" style="background:#fff;">
+        <b>Расхождение по регионам</b>
+        <div style="margin-top:6px;font-size:12px;">${regRows}</div>
+      </div>
+      <div class="fund-compare-card" style="background:#fff;">
+        <b>Расхождение по позициям (топ-10 по |Δ%|)</b>
+        <div style="margin-top:6px;font-size:12px;">${prodRows}</div>
+      </div>
+    </div>
+  `;
+}
+
+function applyReceiptReconcileCsv(csvText: string, fileName: string) {
+  const out = document.getElementById("fund-reconcile-output");
+  const exportBtn = document.getElementById("btn-export-reconcile-csv") as HTMLButtonElement | null;
+  const rep = reconcileReceiptsCsv(csvText, fileName);
+  lastReconcileReport = rep;
+  if (out) out.innerHTML = renderReconcileReportHtml(rep);
+  if (exportBtn) exportBtn.style.display = rep.matchedRows > 0 ? "inline-flex" : "none";
+}
+
+document.getElementById("btn-dl-reconcile-template")?.addEventListener("click", () => {
+  const csv = buildEmptyReceiptReconcileTemplateCsv();
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "pilot-receipts-template.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Пустой шаблон CSV (0 строк, 0-PII) скачан");
+  playSfx("click");
+});
+
+document.getElementById("btn-load-reconcile-demo")?.addEventListener("click", () => {
+  applyReceiptReconcileCsv(buildDemoReceiptReconcileCsv(), "DEMO-5555-reconcile.csv");
+  showToast("Загружен синтетический пример ДЕМО (5555)");
+  playSfx("click");
+});
+
+document.getElementById("fund-reconcile-file")?.addEventListener("change", async (ev) => {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  if (file.size > MAX_RECONCILE_CSV_BYTES) {
+    lastReconcileReport = null;
+    const out = document.getElementById("fund-reconcile-output");
+    const exportBtn = document.getElementById("btn-export-reconcile-csv") as HTMLButtonElement | null;
+    if (out) {
+      out.innerHTML = `<div style="padding:8px 10px;border-radius:9px;background:#fdecec;border:1px solid #f5c2c2;color:#991b1b;font-size:12px;">CSV чеков слишком большой (лимит 256 КБ) — разбейте файл на части.</div>`;
+    }
+    if (exportBtn) exportBtn.style.display = "none";
+    showToast("CSV чеков слишком большой (лимит 256 КБ)");
+    input.value = "";
+    return;
+  }
+  try {
+    const text = await file.text();
+    applyReceiptReconcileCsv(text, file.name);
+    showToast(`Сверка чеков выполнена: ${lastReconcileReport?.fileName || "receipts.csv"}`);
+  } catch {
+    showToast("Не удалось прочитать CSV-файл");
+  } finally {
+    input.value = "";
+  }
+});
+
+document.getElementById("btn-export-reconcile-csv")?.addEventListener("click", () => {
+  if (!lastReconcileReport || lastReconcileReport.matchedRows === 0) return;
+  const csv = exportReconcileReportCsv(lastReconcileReport);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "x5-receipt-reconcile-report-0pii.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Отчёт сверки (0-PII CSV) скачан");
   playSfx("click");
 });
 

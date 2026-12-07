@@ -1584,6 +1584,29 @@
             </div>
             <ol id="fund-pilot-survey-list" class="fund-list" style="margin-top:4px;font-size:12.5px;"></ol>
           </div>
+
+          <div id="fund-receipt-reconcile" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#f7faf7;border:1px solid #cde4cb;overflow-wrap:anywhere;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1 1 240px;">
+                <b style="font-size:14px;">Сверка реальных чеков с расчётом конструктора (CSV, 0-PII, локально)</b>
+                <div class="x5-sub" style="margin-top:3px;line-height:1.45;">
+                  Реальных чеков в репозитории пока нет — инструмент готов для полевой проверки Gate 0 (<code>≤ 10%</code> расхождения). 1) Скачайте пустой шаблон <code>docs/pilot-receipts-template.csv</code>; 2) Заполните <code>receipt_id, region_id, product_id, actual_price_rub, qty</code> без ФИО/телефонов; 3) Загрузите CSV — файл разбирается только в вашем браузере.
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <label class="btn-primary" style="padding:6px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить CSV чеков
+                  <input type="file" id="fund-reconcile-file" accept=".csv,text/csv" style="display:none;" />
+                </label>
+                <button type="button" class="btn-secondary" id="btn-dl-reconcile-template" style="padding:6px 10px;font-size:12px;">Пустой шаблон CSV</button>
+                <button type="button" class="btn-secondary" id="btn-load-reconcile-demo" style="padding:6px 10px;font-size:12px;">Пример ДЕМО (5555)</button>
+                <button type="button" class="btn-secondary" id="btn-export-reconcile-csv" style="padding:6px 10px;font-size:12px;display:none;">Скачать отчёт CSV</button>
+              </div>
+            </div>
+            <div id="fund-reconcile-output" style="margin-top:10px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere;">
+              <span class="x5-sub">Загрузите CSV реальных чеков координатора или нажмите «Пример ДЕМО (5555)», чтобы посмотреть формат отчёта по регионам и позициям.</span>
+            </div>
+          </div>
         </section>
 
         <!-- 6в. Тестовый стенд интеграции ОФД / X5 API (FundCore OpenAPI) -->

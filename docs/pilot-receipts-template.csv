@@ -1,0 +1,3 @@
+# Шаблон сверки реальных чеков БФ «Выручаем» (0-PII: не указывайте ФИО, телефон, email или номер карты)
+# Колонки: receipt_id (обезличенный код чека), region_id (например mow, ta, sa, mo, chu), product_id (chicken, potato, eggs, milk, buckwheat...), actual_price_rub (цена за 1 уп. в чеке), qty (шт, по умолчанию 1), chain (5ka/perekrestok/chizhik/other), date (YYYY-MM-DD)
+receipt_id,region_id,product_id,actual_price_rub,qty,chain,date
