@@ -44,7 +44,7 @@ import {
   VALID_ROUNDING_STEPS,
 } from "./rounding";
 import { INITIAL_COMMUNITIES } from "../data/campaigns";
-import { stripPiiFromText } from "./sanitize";
+import { isValidOperationId, stripPiiFromText } from "./sanitize";
 import type {
   AchievementDef,
   AdminDateRange,
@@ -1388,7 +1388,7 @@ export function dispatchX5Action(
       };
     }
     const trimmedOpId = body.operationId.trim();
-    if (trimmedOpId.length > 0 && !/^[\w:.-]{1,128}$/.test(trimmedOpId)) {
+    if (trimmedOpId.length > 0 && !isValidOperationId(trimmedOpId)) {
       return {
         state: prevState,
         ...fail("Некорректный формат operationId (допустимы латиница, цифры и _ : . - до 128 символов)"),

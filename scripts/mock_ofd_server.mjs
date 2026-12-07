@@ -12,6 +12,13 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  escapeCsvCell,
+  isValidOperationId,
+  isValidReceiptHash,
+  sanitizeRegionId,
+  stripPiiFromText,
+} from "../src/core/sanitizeCore.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -31,8 +38,6 @@ const ALLOWED_TELEMETRY = new Set([
   "qr_revoked",
   "qr_blocked_410",
 ]);
-const RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$/;
-const OP_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
 const REGION_IDS = new Set(REGIONS_DATA.regions.map((r) => r.id));
 const FOOD_SET_UNIT_RUB = 300;
 const EDLP_FACTOR = 0.86;
@@ -42,35 +47,6 @@ const STATUS_LABELS = {
   issued: "Сертификат выдан семье",
   redeemed: "Погашен на кассе (тестовый стенд ОФД)",
 };
-
-function normalizeFullwidth(raw) {
-  return String(raw || "")
-    .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/\uFF0B/g, "+")
-    .replace(/\uFF0D/g, "-");
-}
-
-function stripPii(raw) {
-  return normalizeFullwidth(raw)
-    .replace(/<[^>]*>/g, "")
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/(?:\+7|8)\s*[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g, "[redacted]")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted]")
-    .replace(/\b(?:\d[\s-]*){13,19}\b/g, "[redacted]")
-    .trim()
-    .slice(0, 120);
-}
-
-function escapeCsvCell(val) {
-  let s = String(val ?? "").replace(/[\r\n]+/g, " ");
-  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-}
-
-function sanitizeRegionId(raw) {
-  return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 16);
-}
 
 function trimMap(map, limit = MAX_MAP_ENTRIES) {
   while (map.size > limit) {
@@ -442,16 +418,27 @@ export function createMockOfdHandler() {
       }
       const rawOpId = body.operationId;
       let opId = "";
-      if (rawOpId !== undefined && rawOpId !== null && rawOpId !== "") {
-        if (typeof rawOpId !== "string" || !OP_ID_RE.test(rawOpId.trim())) {
+      if (rawOpId !== undefined && rawOpId !== null) {
+        if (typeof rawOpId !== "string") {
           sendJson(res, 400, {
             success: false,
-            error: "Invalid operationId format (allowed: [A-Za-z0-9._:-], max 64 chars)",
+            error: "Invalid operationId format (allowed: [A-Za-z0-9_.:-], max 128 chars)",
             data: { status: 400 },
           });
           return;
         }
-        opId = rawOpId.trim();
+        const trimmedOp = rawOpId.trim();
+        if (trimmedOp.length > 0) {
+          if (!isValidOperationId(trimmedOp)) {
+            sendJson(res, 400, {
+              success: false,
+              error: "Invalid operationId format (allowed: [A-Za-z0-9_.:-], max 128 chars)",
+              data: { status: 400 },
+            });
+            return;
+          }
+          opId = trimmedOp;
+        }
       }
       if (opId && seenOpIds.has(opId)) {
         const prev = seenOpIds.get(opId);
@@ -487,7 +474,7 @@ export function createMockOfdHandler() {
         receiptHash,
         date: new Date().toISOString(),
         chain,
-        source: stripPii(body.source) || "Тестовый стенд ОФД (5555)",
+        source: stripPiiFromText(body.source).slice(0, 120) || "Тестовый стенд ОФД (5555)",
         amountRub,
         basketsEq: Math.floor(amountRub / FOOD_SET_UNIT_RUB),
         cityName: region.name,
@@ -551,7 +538,7 @@ export function createMockOfdHandler() {
 
     if (req.method === "POST" && pathname === "/x5/charity/impact/simulate-step") {
       const hash = String(body.receiptHash || "").trim().toUpperCase();
-      if (!RECEIPT_HASH_RE.test(hash)) {
+      if (!isValidReceiptHash(hash)) {
         sendJson(res, 400, { success: false, error: "Invalid receiptHash", data: { status: 400 } });
         return;
       }
@@ -601,7 +588,7 @@ export function createMockOfdHandler() {
 
     if (req.method === "GET" && pathname.startsWith("/x5/charity/impact/")) {
       const hash = pathname.slice("/x5/charity/impact/".length).trim().toUpperCase();
-      if (!RECEIPT_HASH_RE.test(hash)) {
+      if (!isValidReceiptHash(hash)) {
         sendJson(res, 400, { success: false, error: "Invalid receiptHash", data: { status: 400 } });
         return;
       }

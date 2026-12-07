@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import habr from "../docs/HABR_SUBMISSION.md?raw";
+import openapiCore from "../docs/openapi-core.yaml?raw";
+import rolloutDoc from "../docs/ROLLOUT_180_DAYS.md?raw";
 import indexHtml from "../index.html?raw";
 import readme from "../README.md?raw";
 import { buildPilotSimulationAnalytics } from "../src/core/analytics";
@@ -137,5 +139,35 @@ describe("Documentation & UI numeric parity (within 0.1 tolerance)", () => {
     expect(Number(habrTotal![1])).toBe(Number(habrTotal![2]));
     expect(Number(readmeTotal![1])).toBe(Number(habrTotal![1]));
     expect(Number(readmeCliComment![1])).toBe(Number(readmeTotal![1]));
+  });
+
+  it("syncs docs/openapi-core.yaml route count (11) across README.md, HABR_SUBMISSION.md, and ROLLOUT_180_DAYS.md", () => {
+    const corePaths = openapiCore.match(/^  \/x5\/[^\s:]+:/gm) ?? [];
+    expect(corePaths.length).toBe(11);
+
+    for (const [label, doc] of [
+      ["README.md", readme],
+      ["docs/HABR_SUBMISSION.md", habr],
+      ["docs/ROLLOUT_180_DAYS.md", rolloutDoc],
+    ] as const) {
+      expect(doc, `${label} must reference docs/openapi-core.yaml`).toContain("openapi-core.yaml");
+      expect(doc, `${label} must declare 11 FundCore routes`).toMatch(/\b11\s+маршрут/);
+    }
+  });
+
+  it("syncs hero X5-only costs and 60-second tour label across README.md, HABR_SUBMISSION.md, and index.html", () => {
+    const impact = computeFundRegionalImpact(1_000_000);
+    const byId = new Map(impact.allRegions.map((r) => [r.regionId, r]));
+    const fmt = (n: number) => `${Math.floor(n / 1000)} ${String(n % 1000).padStart(3, "0")}`;
+
+    for (const regionId of ["mo", "pri", "sa", "chu"]) {
+      const costStr = fmt(byId.get(regionId)!.fullTableCostRub);
+      expect(readme, `README.md missing ${regionId} cost ${costStr}`).toContain(costStr);
+      expect(habr, `HABR_SUBMISSION.md missing ${regionId} cost ${costStr}`).toContain(costStr);
+    }
+
+    expect(indexHtml).toContain("Тур за 60 секунд");
+    expect(readme).not.toContain("Проверка за 2 минуты");
+    expect(readme).toContain("60 секунд");
   });
 });

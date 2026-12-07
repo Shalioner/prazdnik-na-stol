@@ -547,6 +547,7 @@ export function buildHolidayApiResponse(req: HolidayBasketRequest): HolidayBaske
     x5CharityDiscount: req.x5CharityDiscount ?? false,
     diet: derivedDiet,
     excludedIds: req.excludedIds,
+    customPrices: null,
   });
 
   return {

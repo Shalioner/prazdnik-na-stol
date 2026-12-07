@@ -1,3 +1,4 @@
+import { RECEIPT_HASH_RE } from "./sanitize";
 import { LocalBrowserStoreClient } from "./transport";
 import type { TransportClient } from "./types";
 
@@ -33,7 +34,6 @@ export interface OfdStandRunReport {
 }
 
 const JTI_RE = /^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/;
-const RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$/;
 const CASE_CODE_RE = /^X5F-[A-Z0-9-]+$/;
 let standOpSeq = 0;
 
@@ -113,6 +113,12 @@ export async function runOfdIntegrationStand(
       settlement: "city",
       budget: amountRub,
       x5CharityDiscount: false,
+      diet: {
+        household: "family_kids",
+        noSugar: false,
+        gentleDiet: false,
+        noOven: false,
+      },
     });
     const dur = Math.max(0.1, Number((nowPerfMs() - t0).toFixed(1)));
     const basket = (res.data?.basket ?? res.data) as Record<string, unknown> | undefined;

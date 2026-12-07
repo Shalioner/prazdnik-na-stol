@@ -18,12 +18,11 @@
   - **3D-стол вклада и дом Пятёрика (опциональный слой удержания):** [`room.html`](room.html)
 - **Соответствие требованиям статики и 152-ФЗ:** работает полностью автономно в браузере (zero-backend на `LocalStorage`), без внешних сетевых запросов в рантайме и без сбора ПДн в реестре (`0-PII`, только обезличенные 67.2-битные SHA-256 коды `X5D-*`; демо-привязка карты в браузере использует локальную псевдонимизацию SHA-256 без отправки на сервер).
 
-## Проверка за 2 минуты (4 маршрута)
+## Проверка за 60 секунд (основной маршрут FundCore)
 
-1. **Реальные цены Росстата (октябрь 2026) + «До / После» + QR-чек-лист ([`index.html`](index.html) или `index.html?tour=1`):** сравните с. Моревка и г. Якутск на 5 000 ₽, посмотрите блок **«До / После»** (животный белок, доля белка в ккал и свежие овощи/молочка по МР 2.3.1.0253-21), раскройте пошаговые рецепты или отметьте аллергию и откройте **«В магазине (чек-лист)»** — ссылка и QR переносят диеты, аллергии, «Есть дома» и замены.
-2. **Пульт организатора, «Трек помощи» 0-PII и 85 регионов ([`fund.html`](fund.html) + `holiday.html?embed=1`):** выберите бюджет 500 тыс. / 1 млн / 5 млн ₽ для расчёта охвата семей по **чистым ценам Росстата** (без демо-скидок), откройте **Пульт организатора** (локальная телеметрия демо-сессии, 0-backend объединение JSON-отчётов координаторов, симуляция пилота, 0-PII «Трек помощи» `X5F-*`), план на 180 дней и встраиваемый виджет `holiday.html?embed=1`.
-3. **3D-стол вклада ([`room.html`](room.html)):** округления чеков («Пятёрочка» / «Перекрёсток» / «Чижик») зажигают 6 праздничных блюд на 3D-столе и пишут обезличенный код `X5D-*` в реестр.
-4. **Обучение и «Ревизор полки» ([`learn.html`](learn.html)):** короткие интерактивные шаги по нормам питания (МР 2.3.1.0253-21) и чтению этикеток (ТР ТС / ГОСТ) с мини-игрой.
+1. **Конструктор семьи, «До / После» и офлайн-чеклист ([`index.html`](index.html), тур `?tour=1` за 60 секунд):** сравните стоимость полного стола из 25 позиций в **Мордовии (3 864 ₽)**, **Приморье (6 242 ₽)** и **Якутии (7 357 ₽)**, проверьте замены «Нет на полке», печать A4/A5, крупный шрифт (`A+`) и офлайн-чеклист `#checklist`.
+2. **Карта 85 регионов, калькулятор доплаты, сверка чеков и тест ОФД ([`fund.html`](fund.html) + `holiday.html?embed=1`):** первый экран открывается с офлайн-картограммы 85 регионов и расчёта доплаты на `N` семей / бюджет 1 млн ₽ по **чистым ценам Росстата**; ниже — загрузка прайса 1 магазина (`docs/store-price-template.csv`), сверка реальных чеков (`docs/pilot-receipts-template.csv`), 5-шаговый тестовый стенд касс/ОФД (`docs/openapi-core.yaml`, 11 маршрутов) и генератор `iframe`.
+3. **Опциональный Этап 2 (удержание доноров X5 Клуба, строго вне ядра `FundCore`):** [`room.html`](room.html) (3D-стол вклада), [`learn.html`](learn.html) («Школа покупок») и [`games.html`](games.html) — вынесены отдельно и полностью исключаются при сборке `npm run build:fundcore`.
 
 ## Разделение на Этап 1 (MVP за 180 дней) и Этап 2 (игровой слой)
 
@@ -40,7 +39,7 @@
 <summary>Техническая начинка пульта X5 Tech и структура доменного ядра</summary>
 
 - **Аналитический стек пульта (`src/core/analytics.ts`, `analyticsStats.ts`, `timeWindow.ts`, `impactTrail.ts`):** 9 пресетов периода (`1 ч`–`1 год`) и календарь МСК (`UTC+3`), 1D-сравнение медиан 85 регионов Росстата (72 с X5 vs 13 без X5), контрольная карта Шухарта `I-MR` ($\hat{\sigma}_{MR} = \overline{MR}/1.128$, `±2σ / ±3σ`, адаптивное `MA`), кривые удержания (`Wilson 95% CI`, обрезанные по выбранному горизонту), A/B Forest Plot с z-тестом и калькулятор `CUPED / MDE`.
-- **Доменное ядро [`src/core/`](src/core/):** чистые TypeScript-модули (`types.ts`, `catalogs.ts`, `pricing.ts`, `recipes.ts`, `priceOverride.ts`, `nutrition.ts`, `rounding.ts`, `leagues.ts`, `analyticsStats.ts`, `timeWindow.ts`, `impactTrail.ts`, `analytics.ts`, `qrToken.ts`, `engine.ts`, `sanitize.ts`, `cardLink.ts`, `transport.ts`), спецификация [`docs/openapi.yaml`](docs/openapi.yaml) (`OpenAPI 3.1.0`, 46 маршрутов: 23 ядра `FundCore`/`Holiday`/`State` + 23 опциональных игровых, `securitySchemes.X5IdOAuth`).
+- **Доменное ядро [`src/core/`](src/core/):** чистые TypeScript-модули (`types.ts`, `catalogs.ts`, `pricing.ts`, `recipes.ts`, `priceOverride.ts`, `nutrition.ts`, `rounding.ts`, `leagues.ts`, `analyticsStats.ts`, `timeWindow.ts`, `impactTrail.ts`, `analytics.ts`, `qrToken.ts`, `engine.ts`, `sanitizeCore.mjs`/`sanitize.ts`, `cardLink.ts`, `transport.ts`), выделенная спецификация ядра [`docs/openapi-core.yaml`](docs/openapi-core.yaml) (`OpenAPI 3.1.0`, **11 маршрутов FundCore** без игр) и полный контракт [`docs/openapi.yaml`](docs/openapi.yaml) с опциональным Этапом 2 (`securitySchemes.X5IdOAuth`).
 - **Реальные данные Росстата (`scripts/update_rosstat_prices.py`) и география X5:** парсер официального Excel [`sred_potreb_cen_10-2026.xlsx`](https://rosstat.gov.ru/statistics/price) на stdlib Python (0 внешних зависимостей) обновляет `src/data/regions.json` по всем 85 субъектам РФ одной командой: `python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx`. Матрица присутствия сетей X5 (72 субъекта с X5 / 13 без X5) — **оценка по открытым данным** (сайты сетей и пресс-релизы X5, срез декабрь 2026), в боевом внедрении подменяется официальным справочником магазинов X5.
 - **Дуальный транспорт [`src/core/transport.ts`](src/core/transport.ts):** по умолчанию работает локальный `LocalBrowserStoreClient` с идемпотентностью `operationId` (`400` на невалидный формат) и нулевыми сетевыми запросами; при подключении backend переключается на `HttpApiClient`.
 - **Чистота IP и лицензий:** оригинальные 3D-модели в `public/assets/x5/*.glb` (`meshoptimizer` + WebP), перечень сторонних компонентов — в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), автоматический контроль — `scripts/check_ip_cleanliness.mjs`.
@@ -54,7 +53,7 @@ npm install
 npm run dev          # локальный сервер разработки Vite
 npm run check:ip     # проверка отсутствия стороннего IP, секретов и личных путей
 npx tsc --noEmit     # строгая проверка типов TypeScript
-npm test             # 182 unit-теста ядра, Росстата, картограммы, сверки чеков, OpenAPI-стенда, нутрициологии, меню дня, QR/HTTP, аналитики, паритета и безопасности (Vitest)
+npm test             # 187 unit-тестов ядра, Росстата, картограммы, сверки чеков, OpenAPI-стенда, нутрициологии, меню дня, QR/HTTP, аналитики, паритета и безопасности (Vitest)
 npm run build        # production-сборка 8 страниц в dist/ (base: './')
 npm run build:fundcore # изолированная сборка ядра FundCore (index/holiday/fund в dist-fundcore/, 0 чанков three.js и 0 GLB)
 npm run verify:pages # локальная проверка GitHub Pages под префиксом /x5/ одной командой (/, ?tour=1, #checklist, fund.html, room.html, ?embed=1)
@@ -68,7 +67,7 @@ npm run verify:e2e   # живой Playwright E2E прогон всех стра�
 | :--- | :--- | :--- |
 | Чистота IP (`check:ip`) | `npm run check:ip` | `IP_GATE_OK`, 0 нарушений (включая `x5-grechka-submission/`) |
 | Типы TypeScript | `npx tsc --noEmit` | 0 ошибок |
-| Unit-тесты (Vitest) | `npm test` | 182 / 182 пройдено (20 файлов тестов) |
+| Unit-тесты (Vitest) | `npm test` | 187 / 187 пройдено (20 файлов тестов) |
 | Production-сборка | `npm run build` | `dist/` собран за ~1.5 с (8 HTML-точек входа; `holiday.html` — тонкий редирект 0.98 кБ на `index.html`) |
 | Изолированное ядро (`FundCore`) | `npm run build:fundcore` | `dist-fundcore/` (`~1.0 МБ`, только `index.html`, `holiday.html`, `fund.html`; `0` чанков `three.js` и `0` `.glb`) |
 | Проверка Pages (`/x5/`) | `npm run verify:pages` | `PAGES_VERIFY_OK`: HTTP 200 на `/x5/`, `?tour=1`, `#checklist`, `fund.html`, `room.html`, `holiday.html?embed=1`; `0` ошибок, `0` утечек за `/x5/`, `0` перелива на `390px` |

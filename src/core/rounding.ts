@@ -131,10 +131,11 @@ function sha256FirstThreeWords(raw: string): [number, number, number] {
 }
 
 /**
- * Единый паттерн валидации 0-PII кодов квитанций (синхронизирован с docs/openapi.yaml).
+ * Единый паттерн валидации 0-PII кодов квитанций (реэкспорт из src/core/sanitizeCore.mjs).
  * Принимает как исторические 6-символьные демо-сиды (X5D-7K2M-9P), так и 67-битные / ≥64-битные серверные коды.
  */
-export const RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$/;
+import { RECEIPT_HASH_RE } from "./sanitize";
+export { RECEIPT_HASH_RE };
 
 /**
  * Детерминированный 0-PII идентификатор квитанции на 67.2 бита энтропии SHA-256

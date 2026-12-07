@@ -243,7 +243,8 @@ describe("OpenAPI FundCore contract & OFD/X5 mock stand", () => {
       expect(csvStr).not.toContain("4276");
       expect(csvStr).not.toContain("４２７６");
       expect(csvStr).not.toContain("test@example.com");
-      expect(csvStr).not.toContain('"=CMD');
+      expect(csvStr).not.toContain(",=CMD");
+      expect(csvStr).toContain("'=CMD");
 
       // Validate strict regionId, operationId, EDLP 0.86 & multi-basket parity
       const badRegionTok = await httpClient.post<Record<string, unknown>>("/x5/charity/qr-token", {

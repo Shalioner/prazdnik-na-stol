@@ -63,6 +63,17 @@ export interface ReceiptReconcileReport {
 
 export const MAX_RECONCILE_CSV_BYTES = 256 * 1024;
 const MAX_RECONCILE_ROWS = 5000;
+const AMBIGUOUS_GENERIC_TERMS = new Set([
+  "масло",
+  "филе",
+  "рыба",
+  "мясо",
+  "фрукты",
+  "овощи",
+  "молочка",
+  "сладости",
+  "напиток",
+]);
 
 function splitCsvLine(line: string, sep: string): string[] {
   const out: string[] = [];
@@ -250,7 +261,9 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
         const subMatches = REGIONS_DATASET.products.filter((p) =>
           p.name.toLowerCase().includes(rawProduct),
         );
-        if (subMatches.length === 1) {
+        if (AMBIGUOUS_GENERIC_TERMS.has(rawProduct)) {
+          ambiguousProductCandidates = subMatches.map((p) => p.id);
+        } else if (subMatches.length === 1) {
           product = subMatches[0];
         } else if (subMatches.length > 1) {
           ambiguousProductCandidates = subMatches.map((p) => p.id);
@@ -260,15 +273,21 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       if (!region || !product) {
         unmatchedRows += 1;
         if (errors.length < 5) {
-          const safeVal = stripPiiFromText(!region ? cells[idxRegion] || "" : cells[idxProduct] || "").slice(0, 40);
-          if (ambiguousProductCandidates) {
+          if (!region) {
+            const safeReg = stripPiiFromText(cells[idxRegion] || "").slice(0, 40);
+            errors.push(`Строка ${i + 1}: не найден регион "${safeReg}".`);
+          } else if (ambiguousProductCandidates) {
+            const safeProd = stripPiiFromText(cells[idxProduct] || "").slice(0, 40);
+            const hint =
+              ambiguousProductCandidates.length > 0
+                ? `(${ambiguousProductCandidates.join(", ")})`
+                : "из шаблона CSV";
             errors.push(
-              `Строка ${i + 1}: неоднозначный товар "${safeVal}" — укажите точный product_id (${ambiguousProductCandidates.join(", ")}).`,
+              `Строка ${i + 1}: неоднозначный товар "${safeProd}" — укажите точный product_id ${hint}.`,
             );
           } else {
-            errors.push(
-              `Строка ${i + 1}: не найден ${!region ? `регион "${safeVal}"` : `продукт "${safeVal}"`}.`,
-            );
+            const safeProd = stripPiiFromText(cells[idxProduct] || "").slice(0, 40);
+            errors.push(`Строка ${i + 1}: не найден продукт "${safeProd}".`);
           }
         }
         continue;
@@ -285,7 +304,10 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       const rawDeltaPct = rosstatTotalRub > 0 ? (deltaRub / rosstatTotalRub) * 100 : 0;
       rawAbsPctSum += Math.abs(rawDeltaPct);
       const deltaPct = Number(rawDeltaPct.toFixed(1));
-      const isDemoRow = /\b(DEMO|ДЕМО)\b|DEMO-?5555|^5555\b/i.test(receiptId);
+      const isDemoRow =
+        /(?:^|[^\p{L}\p{N}])(DEMO|ДЕМО)(?=$|[^\p{L}\p{N}])|(?:DEMO|ДЕМО)-?5555|^5555(?=$|[^\p{L}\p{N}])/iu.test(
+          receiptId,
+        );
       if (isDemoRow) hasDemoRows = true;
 
       receiptIds.add(receiptId);

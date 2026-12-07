@@ -1,92 +1,15 @@
 /**
  * Shared XSS, 0-PII (152-ФЗ), and CSV formula-injection sanitization utilities.
+ * Re-exported from the single pure-ESM source of truth (sanitizeCore.mjs)
+ * also imported directly by scripts/mock_ofd_server.mjs.
  */
-
-const HTML_ESCAPE_MAP: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-  "`": "&#96;",
-};
-
-export function escapeHtml(raw: unknown): string {
-  return String(raw ?? "").replace(/[&<>"'`]/g, (ch) => HTML_ESCAPE_MAP[ch] ?? ch);
-}
-
-/**
- * Strips potential personal data (Russian/international phones, emails, card numbers)
- * from free-text strings before storing or exporting to public 0-PII ledgers (152-ФЗ).
- */
-export function stripPiiFromText(raw: unknown): string {
-  // 1. Strip control chars, zero-width obfuscators, normalize fullwidth ASCII ([\uFF01-\uFF5E], \u3000)
-  //    without NFKC-mangling symbols like "№" or "½", then strip HTML-like tags and stray angle brackets
-  //    FIRST so tags between digits (e.g. "+7 912 <b>345</b> 67 89") cannot bypass redaction.
-  let text = String(raw ?? "")
-    .replace(/[\u0000-\u001F\u007F]/g, " ")
-    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
-    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-    .replace(/\u3000/g, " ")
-    .replace(/[\u00A0\u2007\u202F]/g, " ")
-    .replace(/<\/?[a-zA-Z!][^>]*>/g, "")
-    .replace(/[<>]/g, "")
-    .trim();
-  if (!text) return "";
-
-  // 2. Email addresses (including Cyrillic / IDN domains)
-  text = text.replace(
-    /[^\s@<>()[\],;:!?"]+@[^\s@<>()[\],;:!?"]+\.[^\s@<>()[\],;:.!?"]{2,}/g,
-    "[email-redacted]",
-  );
-
-  // 3. Protect calendar dates (DD.MM.YYYY[ HH:MM], DD.MM.YY, YYYY-MM-DD[ T]HH:MM) from phone/card redaction
-  const preservedDates: string[] = [];
-  text = text.replace(
-    /(?<!\d)(?:(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.(?:\d{2}|\d{4})(?:\s+(?:[01]?\d|2[0-3]):[0-5]\d)?|(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?)(?!\d)/g,
-    (match) => {
-      const idx = preservedDates.push(match) - 1;
-      const tag = idx
-        .toString(16)
-        .replace(/[0-9]/g, (d) => String.fromCharCode(103 + Number(d)));
-      return `\uE000DATE_${tag}\uE001`;
-    },
-  );
-
-  // 4. Payment / loyalty card numbers (13-19 digits with spaces, dashes, en/em dash, /, _, (, ), .)
-  text = text.replace(
-    /(?<!\d)\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){12,18}(?!\d)/g,
-    "[card-redacted]",
-  );
-
-  // 5. Russian and international phone numbers (+7..., 8 (9XX)..., 10-12 digits with normalized separators)
-  text = text.replace(
-    /(?<!\d)(?:\+\s*)?\(?\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){9,11}\)?(?!\d)/g,
-    "[phone-redacted]",
-  );
-
-  if (preservedDates.length) {
-    text = text.replace(/\uE000DATE_([a-p]+)\uE001/g, (_, tag: string) => {
-      const hex = tag.replace(/[g-p]/g, (ch) => String(ch.charCodeAt(0) - 103));
-      const idx = parseInt(hex, 16);
-      return preservedDates[idx] ?? "";
-    });
-  }
-
-  return text.replace(/\s+/g, " ").trim();
-}
-
-/**
- * Neutralizes spreadsheet formula injection (CWE-1236) in CSV cells
- * while preserving RFC-4180 quoting.
- */
-export function escapeCsvCell(value: string | number): string {
-  let str = String(value ?? "");
-  if (/^[\s]*[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
+export {
+  escapeCsvCell,
+  escapeHtml,
+  isValidOperationId,
+  isValidReceiptHash,
+  OP_ID_RE,
+  RECEIPT_HASH_RE,
+  sanitizeRegionId,
+  stripPiiFromText,
+} from "./sanitizeCore.mjs";
