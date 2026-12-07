@@ -1346,6 +1346,39 @@ async function main() {
     await page.waitForTimeout(250);
     const bathroomMobileOverflow = await checkMobileNoOverflow(page, "bathroom.html");
 
+    // 6b. Mobile 390x844 bathroom.html -> verify compact portrait layout + chibi-tracking action camera
+    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
+    await page.click("#btn-toggle-care");
+    await page.click("#act-teeth");
+    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", null, { timeout: 60000 });
+    await page.waitForTimeout(650);
+    const mobileTeethDebug = await page.evaluate(() => window.__x5TeethDebug);
+    if (
+      !mobileTeethDebug ||
+      !(mobileTeethDebug.rearCapDistToPalm < 0.055) ||
+      !(mobileTeethDebug.bristleY < mobileTeethDebug.eyeY - 0.06) ||
+      !(mobileTeethDebug.bristleDistToMouth < 0.05) ||
+      !(mobileTeethDebug.screenX >= 70 && mobileTeethDebug.screenX <= 330)
+    ) {
+      throw new Error(`Mobile bathroom teeth tracking/geometry check failed: ${JSON.stringify(mobileTeethDebug)}`);
+    }
+
+    await page.goto(`${BASE_URL}/bathroom.html`, { waitUntil: "networkidle", timeout: 60000 });
+    await page.waitForFunction(() => typeof window.__x5Ready === "function" && window.__x5Ready(), null, { timeout: 60000 });
+    await page.click("#btn-toggle-care");
+    await page.click("#act-shower");
+    await page.waitForFunction(() => window.__x5BathDebug?.().phase === "perform", null, { timeout: 60000 });
+    await page.waitForTimeout(650);
+    const mobileShowerDebug = await page.evaluate(() => window.__x5ShowerDebug);
+    if (
+      !mobileShowerDebug ||
+      !mobileShowerDebug.handsVisibleOutsideHead ||
+      !(mobileShowerDebug.screenX >= 80 && mobileShowerDebug.screenX <= 310)
+    ) {
+      throw new Error(`Mobile bathroom shower tracking/geometry check failed: ${JSON.stringify(mobileShowerDebug)}`);
+    }
+
     // 7. Real browser XSS test: inject payload into city project and family member in state, open games.html & profile/family modals
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => {

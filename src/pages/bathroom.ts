@@ -42,9 +42,9 @@ function getCameraMetrics() {
   return {
     aspect,
     portrait,
-    fov: 35 + portrait * 13,
-    baseZ: CAM_BASE.z + portrait * 1.15,
-    maxPanX: 0.45 + portrait * 1.95,
+    fov: 35 + portrait * 21.5,
+    baseZ: CAM_BASE.z + portrait * 1.60,
+    maxPanX: 0.45 + portrait * 0.95,
   };
 }
 let camMetrics = getCameraMetrics();
@@ -63,6 +63,10 @@ const camPan = {
   zoomTarget: 0,
   yOffsetCurrent: 0,
   yOffsetTarget: 0,
+  lookXCurrent: 0,
+  lookXTarget: 0,
+  lookZCurrent: 0,
+  lookZTarget: 0,
 };
 const clampPan = (v: any) => Math.max(-camMetrics.maxPanX, Math.min(camMetrics.maxPanX, v));
 
@@ -308,11 +312,11 @@ function makeBraidedRugTex() {
 const wallMaps = makeLargeTileMaps("#e5d7c1", "#cfc0a8", 2, 4, 2.8, 1.8);
 const wallMat = new THREE.MeshStandardMaterial({ map: wallMaps.map, bumpMap: wallMaps.bump, bumpScale: 0.012, roughness: 0.72 });
 
-const floorMaps = makeLargeTileMaps("#ddd2c0", "#c4b8a5", 2, 2, 4.2, 3.2);
+const floorMaps = makeLargeTileMaps("#ddd2c0", "#c4b8a5", 2, 2, 4.2, 5.6);
 const floorMat = new THREE.MeshStandardMaterial({ map: floorMaps.map, bumpMap: floorMaps.bump, bumpScale: 0.014, roughness: 0.52 });
 
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 7.2), floorMat);
-floor.rotation.x = -Math.PI / 2; (floor as any).receiveShadow = true; scene.add(floor);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 12.6), floorMat);
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 2.7); (floor as any).receiveShadow = true; scene.add(floor);
 
 const backWall = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3.6), wallMat);
 backWall.position.set(0, 1.8, -2.25); (backWall as any).receiveShadow = true; scene.add(backWall);
@@ -320,32 +324,35 @@ backWall.position.set(0, 1.8, -2.25); (backWall as any).receiveShadow = true; sc
 const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 3.6), wallMat);
 leftWall.rotation.y = Math.PI / 2; leftWall.position.set(-3.25, 1.8, 1.0); (leftWall as any).receiveShadow = true; scene.add(leftWall);
 
+const rightWallGroup = new THREE.Group();
+scene.add(rightWallGroup);
+
 // Right wall (exact aligned spans — ZERO crack under window!)
 const rTop = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.95), wallMat);
-rTop.rotation.y = -Math.PI / 2; rTop.position.set(3.2, 3.125, 1.0); (rTop as any).receiveShadow = true; scene.add(rTop);
+rTop.rotation.y = -Math.PI / 2; rTop.position.set(3.2, 3.125, 1.0); (rTop as any).receiveShadow = true; rightWallGroup.add(rTop);
 const rBot = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.25), wallMat);
-rBot.rotation.y = -Math.PI / 2; rBot.position.set(3.2, 0.625, 1.0); (rBot as any).receiveShadow = true; scene.add(rBot);
+rBot.rotation.y = -Math.PI / 2; rBot.position.set(3.2, 0.625, 1.0); (rBot as any).receiveShadow = true; rightWallGroup.add(rBot);
 const rBack = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.40), wallMat);
-rBack.rotation.y = -Math.PI / 2; rBack.position.set(3.2, 1.95, -1.20); (rBack as any).receiveShadow = true; scene.add(rBack);
+rBack.rotation.y = -Math.PI / 2; rBack.position.set(3.2, 1.95, -1.20); (rBack as any).receiveShadow = true; rightWallGroup.add(rBack);
 const rFront = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 1.40), wallMat);
-rFront.rotation.y = -Math.PI / 2; rFront.position.set(3.2, 1.95, 2.825); (rFront as any).receiveShadow = true; scene.add(rFront);
+rFront.rotation.y = -Math.PI / 2; rFront.position.set(3.2, 1.95, 2.825); (rFront as any).receiveShadow = true; rightWallGroup.add(rFront);
 
 // Full recessed right bathroom window (casings, mullion, handle, frosted gradient glass)
 const winFrameMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ed, roughness: 0.35 });
 const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), new THREE.MeshBasicMaterial({ map: makeFrostedWindowTex() }));
-winGlass.rotation.y = -Math.PI / 2; winGlass.position.set(3.36, 1.95, 0.55); scene.add(winGlass);
+winGlass.rotation.y = -Math.PI / 2; winGlass.position.set(3.36, 1.95, 0.55); rightWallGroup.add(winGlass);
 const winSill = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 1.48), winFrameMat);
-winSill.position.set(3.26, 1.25, 0.55); scene.add(winSill);
+winSill.position.set(3.26, 1.25, 0.55); rightWallGroup.add(winSill);
 const winHead = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 1.48), winFrameMat);
-winHead.position.set(3.26, 2.65, 0.55); scene.add(winHead);
+winHead.position.set(3.26, 2.65, 0.55); rightWallGroup.add(winHead);
 const winJambL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.46, 0.055), winFrameMat);
-winJambL.position.set(3.26, 1.95, -0.17); scene.add(winJambL);
+winJambL.position.set(3.26, 1.95, -0.17); rightWallGroup.add(winJambL);
 const winJambR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.46, 0.055), winFrameMat);
-winJambR.position.set(3.26, 1.95, 1.27); scene.add(winJambR);
+winJambR.position.set(3.26, 1.95, 1.27); rightWallGroup.add(winJambR);
 const winMullion = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.38, 0.045), winFrameMat);
-winMullion.position.set(3.32, 1.95, 0.55); scene.add(winMullion);
+winMullion.position.set(3.32, 1.95, 0.55); rightWallGroup.add(winMullion);
 const winHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.11, 0.018), new THREE.MeshStandardMaterial({ color: 0xcfd4d8, metalness: 0.9, roughness: 0.18 }));
-winHandle.position.set(3.28, 1.90, 0.51); scene.add(winHandle);
+winHandle.position.set(3.28, 1.90, 0.51); rightWallGroup.add(winHandle);
 
 // Architectural Baseboards & Ceiling Cornice + 3 Recessed Downlights
 const trimMat = new THREE.MeshStandardMaterial({ color: 0xeee7dc, roughness: 0.55 });
@@ -354,29 +361,31 @@ bbBack.position.set(-0.67, 0.045, -2.24); scene.add(bbBack);
 const bbLeft = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.09, 6.8), trimMat);
 bbLeft.position.set(-3.24, 0.045, 1.0); scene.add(bbLeft);
 const bbRight = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.09, 5.4), trimMat);
-bbRight.position.set(3.19, 0.045, 1.5); scene.add(bbRight);
+bbRight.position.set(3.19, 0.045, 1.5); rightWallGroup.add(bbRight);
 const corniceBack = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.05, 0.04), trimMat);
 corniceBack.position.set(0, 3.525, -2.23); scene.add(corniceBack);
 
 // P0.5 FIX: Warm softly lit ceiling (eliminates dark gray top bar!) + gentle vanity light
 const ceiling = new THREE.Mesh(
-  new THREE.PlaneGeometry(8.6, 7.2),
+  new THREE.PlaneGeometry(8.6, 12.6),
   new THREE.MeshStandardMaterial({ color: 0xf4ece0, emissive: 0xf4ece0, emissiveIntensity: 0.28, roughness: 0.90 }),
 );
-ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 3.55; scene.add(ceiling);
+ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, 3.55, 2.7); scene.add(ceiling);
 const vanityLight = new THREE.PointLight(0xffe9c2, 1.05, 4.6, 1.6);
 vanityLight.position.set(-2.72, 2.18, -0.55);
 scene.add(vanityLight);
-for (const [lx, lz] of [[-1.6, -0.6], [0.4, -0.6], [2.4, -1.4]]) {
+const ceilingLights: Array<{ ring: THREE.Mesh; bulb: THREE.Mesh; baseX: number; shiftMode: "left" | "center" | "right" }> = [];
+for (const [lx, lz, shiftMode] of [[-1.6, -0.6, "left"], [0.4, -0.6, "center"], [2.4, -1.4, "right"]] as const) {
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.012, 24), new THREE.MeshStandardMaterial({ color: 0xd0d4d8, metalness: 0.85, roughness: 0.2 }));
   ring.position.set(lx, 3.544, lz); scene.add(ring);
   const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.014, 24), new THREE.MeshBasicMaterial({ color: 0xfff8e6 }));
   bulb.position.set(lx, 3.541, lz); scene.add(bulb);
+  ceilingLights.push({ ring, bulb, baseX: lx, shiftMode });
 }
 
 // Floating oak wall shelf above bathtub with candles & trailing eucalyptus (P2.4)
+const bathShelf = new THREE.Group();
 {
-  const bathShelf = new THREE.Group();
   bathShelf.position.set(-1.38, 2.08, -2.14);
   const shWood = new THREE.MeshStandardMaterial({ color: 0xc99c6b, roughness: 0.5 });
   const plank = new THREE.Mesh(new RoundedBoxGeometry(1.16, 0.048, 0.20, 2, 0.01), shWood);
@@ -628,6 +637,7 @@ if (renderer) loader.load("./assets/x5/X5_Bathroom_Kit.glb", (gltf) => {
     kitParts[name] = grp;
     scene.add(grp);
   }
+  applyMobileBathroomLayout(camMetrics.portrait);
   applyTier(bathTier);
 });
 
@@ -886,7 +896,95 @@ window.__x5BathDebug = () => ({
   mascotY: Number(mascotPivot.position.y.toFixed(2)),
   doorAngle: Number(showerDoorAngle.toFixed(3)),
   stoolPos: vanityStepStool.position.toArray().map((v) => Number(v.toFixed(2))),
+  portrait: Number(camMetrics.portrait.toFixed(2)),
+  camPos: camera.position.toArray().map((v) => Number(v.toFixed(2))),
 });
+
+// Compact portrait bathroom staging: pull side walls & fixtures inward on mobile portrait so the whole bathroom is visible at once without overlaps, while keeping desktop (portrait === 0) pixel-identical.
+function applyMobileBathroomLayout(portrait: number) {
+  const p = Math.max(0, Math.min(1, portrait));
+  const leftShift = 1.15 * p;
+  const rightShift = 1.10 * p;
+  const tubShift = 0.49 * p;
+  const toiletShift = -0.56 * p;
+  const plantShiftX = 0.87 * p;
+  const plantShiftZ = -0.04 * p;
+  const plantScale = 1 - 0.20 * p;
+  const stoolShiftX = 0.56 * p;
+  const basketShiftX = -0.94 * p;
+  const rugScale = 1 - 0.24 * p;
+
+  // Architectural walls, baseboards, cornice & lighting
+  leftWall.position.x = -3.25 + leftShift;
+  bbLeft.position.x = -3.24 + leftShift;
+  rightWallGroup.position.x = -rightShift;
+
+  const bbLeftX = -3.245 + leftShift;
+  const bbRightX = 1.905 - rightShift;
+  const bbSpan = Math.max(0.5, bbRightX - bbLeftX);
+  bbBack.scale.x = bbSpan / 5.15;
+  bbBack.position.x = (bbLeftX + bbRightX) * 0.5;
+
+  const corniceSpan = Math.max(0.5, (3.25 - rightShift) - (-3.25 + leftShift));
+  corniceBack.scale.x = corniceSpan / 6.5;
+  corniceBack.position.x = (leftShift - rightShift) * 0.5;
+
+  vanityLight.position.set(-2.72 + leftShift, 2.18, -0.55);
+  for (const cl of ceilingLights) {
+    const x = cl.shiftMode === "left"
+      ? cl.baseX + leftShift * 0.45
+      : cl.shiftMode === "right"
+        ? cl.baseX - rightShift
+        : cl.baseX - rightShift * 0.20;
+    cl.ring.position.x = x;
+    cl.bulb.position.x = x;
+  }
+
+  // Procedural props & water/rain FX
+  bathShelf.position.x = -1.38 + tubShift;
+  rug.scale.set(rugScale, 1, rugScale);
+  showerMat.position.x = 2.48 - rightShift;
+  faucetWaterGroup.position.x = leftShift;
+  rainGroup.position.x = 2.50 - rightShift;
+
+  // Step-stool endpoints & immediate placement
+  STOOL_PARKED.set(-2.90 + leftShift, 0.0, 0.18);
+  STOOL_ACTIVE.set(-2.42 + leftShift, 0.0, -0.55);
+  const sEase = stoolSlideT * stoolSlideT * (3 - 2 * stoolSlideT);
+  vanityStepStool.position.lerpVectors(STOOL_PARKED, STOOL_ACTIVE, sEase);
+  vanityStepStool.position.y = Math.sin(stoolSlideT * Math.PI) * 0.025;
+
+  // Mascot animation waypoints (mutated in-place so active proc.waypoints stay synced)
+  POS_SINK_APPROACH.set(-2.02 + leftShift, 0.0, -0.55);
+  POS_SINK_STOOL.set(-2.47 + leftShift, 0.46, -0.55);
+  POS_SHOWER_ENTRY.set(2.34 - rightShift, 0.015, -0.70);
+  POS_SHOWER_IN.set(2.50 - rightShift, 0.08, -1.72);
+
+  // Loaded GLB bathroom kit parts (Bath_Shower carries ShowerDoorPivot, Bath_Tub carries caddyProps)
+  if (kitParts.Bath_Vanity) kitParts.Bath_Vanity.position.set(-3.23 + leftShift, 0.0, -0.55);
+  if (kitParts.Bath_Plant) {
+    kitParts.Bath_Plant.position.set(-2.68 + plantShiftX, 0.0, -1.92 + plantShiftZ);
+    kitParts.Bath_Plant.scale.setScalar(plantScale);
+  }
+  if (kitParts.Bath_Toilet) kitParts.Bath_Toilet.position.set(0.82 + toiletShift, 0.0, -2.23);
+  if (kitParts.Bath_Shower) kitParts.Bath_Shower.position.set(2.54 - rightShift, 0.0, -2.23);
+  if (kitParts.Bath_TowelRail) kitParts.Bath_TowelRail.position.set(3.16 - rightShift, 1.52, -0.68);
+  if (kitParts.Bath_Tub) kitParts.Bath_Tub.position.set(-1.38 + tubShift, 0.0, -1.58);
+  if (kitParts.Bath_Stool) kitParts.Bath_Stool.position.set(-1.88 + stoolShiftX, 0.0, 1.24);
+  if (kitParts.Bath_Basket) kitParts.Bath_Basket.position.set(2.58 + basketShiftX, 0.0, 0.72);
+
+  // Keep mascot anchored to active station if viewport resizes mid-perform/celebrate
+  if (proc.active && (proc.phase === "perform" || proc.phase === "celebrate")) {
+    if (proc.kind === "foam" || proc.kind === "teeth") {
+      mascotPivot.position.x = POS_SINK_STOOL.x;
+      mascotPivot.position.z = POS_SINK_STOOL.z;
+    } else if (proc.kind === "shower") {
+      mascotPivot.position.x = POS_SHOWER_IN.x;
+      mascotPivot.position.z = POS_SHOWER_IN.z;
+    }
+  }
+}
+applyMobileBathroomLayout(camMetrics.portrait);
 let x5State: any = { cleanliness: 100, mood: 85 };
 
 let bathTier = safeStorageGet("x5_bath3d_tier") || "base";
@@ -1488,20 +1586,72 @@ function animate() {
     }
   }
 
-  if (proc.active && ["walk_to", "door_open", "step_up", "perform", "celebrate", "step_down", "door_exit"].includes(proc.phase)) {
-    if (proc.kind === "foam" || proc.kind === "teeth") {
-      camPan.target = -1.25;
-      camPan.zoomTarget = -0.82;
-      camPan.yOffsetTarget = 0.30;
-    } else if (proc.kind === "shower") {
-      camPan.target = 1.15;
-      camPan.zoomTarget = -0.45;
-      camPan.yOffsetTarget = 0.08;
+  const p = camMetrics.portrait;
+  if (proc.active) {
+    const isStationOrApproach = ["walk_to", "door_open", "step_up", "perform", "celebrate", "step_down", "door_exit"].includes(proc.phase);
+    let deskPan = 0;
+    let deskZoom = 0;
+    let deskYOff = 0;
+    if (isStationOrApproach) {
+      if (proc.kind === "foam" || proc.kind === "teeth") {
+        deskPan = -1.25;
+        deskZoom = -0.82;
+        deskYOff = 0.30;
+      } else if (proc.kind === "shower") {
+        deskPan = 1.15;
+        deskZoom = -0.45;
+        deskYOff = 0.08;
+      }
     }
+
+    let mobPan = 0;
+    let mobLookX = 0;
+    let mobLookZ = CAM_TARGET.z;
+    let mobZoom = 0;
+    let mobYOff = 0;
+
+    if (proc.phase === "walk_to") {
+      const biasX = proc.kind === "shower" ? 0.06 : -0.10;
+      mobLookX = mascotPivot.position.x + biasX;
+      mobPan = mobLookX * 0.84;
+      mobLookZ = THREE.MathUtils.lerp(CAM_TARGET.z, mascotPivot.position.z, 0.75);
+      mobZoom = proc.kind === "shower" ? -1.85 : -1.95;
+      mobYOff = proc.kind === "shower" ? 0.06 : 0.22;
+    } else if (proc.phase === "walk_back") {
+      const distHome = Math.hypot(mascotPivot.position.x - POS_HOME.x, mascotPivot.position.z - POS_HOME.z);
+      const backW = Math.min(1, distHome / 1.4);
+      mobLookX = mascotPivot.position.x * backW;
+      mobPan = mobLookX * 0.84;
+      mobLookZ = THREE.MathUtils.lerp(CAM_TARGET.z, mascotPivot.position.z, backW * 0.6);
+      mobZoom = -1.60 * backW;
+      mobYOff = 0.10 * backW;
+    } else if (proc.kind === "foam" || proc.kind === "teeth") {
+      const stationX = POS_SINK_STOOL.x - 0.12;
+      mobLookX = THREE.MathUtils.lerp(mascotPivot.position.x - 0.12, stationX, 0.7);
+      mobPan = mobLookX * 0.82;
+      mobLookZ = POS_SINK_STOOL.z;
+      mobZoom = -3.05;
+      mobYOff = 0.42;
+    } else if (proc.kind === "shower") {
+      const stationX = POS_SHOWER_IN.x;
+      mobLookX = THREE.MathUtils.lerp(mascotPivot.position.x, stationX, 0.7);
+      mobPan = mobLookX * 0.85;
+      mobLookZ = POS_SHOWER_IN.z;
+      mobZoom = -2.95;
+      mobYOff = 0.10;
+    }
+
+    camPan.target = THREE.MathUtils.lerp(deskPan, mobPan, p);
+    camPan.zoomTarget = THREE.MathUtils.lerp(deskZoom, mobZoom, p);
+    camPan.yOffsetTarget = THREE.MathUtils.lerp(deskYOff, mobYOff, p);
+    camPan.lookXTarget = (mobLookX - (CAM_TARGET.x + mobPan * 0.92)) * p;
+    camPan.lookZTarget = (mobLookZ - CAM_TARGET.z) * p;
   } else if (!camPan.dragging) {
     camPan.target = 0;
     camPan.zoomTarget = 0;
     camPan.yOffsetTarget = 0;
+    camPan.lookXTarget = 0;
+    camPan.lookZTarget = 0;
     if (Math.abs(camPan.vel) > 0.0004) {
       camPan.target = clampPan(camPan.target + camPan.vel);
       camPan.vel *= Math.pow(0.08, dt * 3.0);
@@ -1510,6 +1660,8 @@ function animate() {
   camPan.current += (camPan.target - camPan.current) * Math.min(1, dt * 5.2);
   camPan.zoomCurrent += (camPan.zoomTarget - camPan.zoomCurrent) * Math.min(1, dt * 5.0);
   camPan.yOffsetCurrent += (camPan.yOffsetTarget - camPan.yOffsetCurrent) * Math.min(1, dt * 5.0);
+  camPan.lookXCurrent += (camPan.lookXTarget - camPan.lookXCurrent) * Math.min(1, dt * 5.2);
+  camPan.lookZCurrent += (camPan.lookZTarget - camPan.lookZCurrent) * Math.min(1, dt * 5.0);
 
   const desiredX = CAM_BASE.x + camPan.current + pointer.nx * 0.08;
   const desiredY = CAM_BASE.y - pointer.ny * 0.04 + camPan.yOffsetCurrent * 0.35;
@@ -1517,13 +1669,18 @@ function animate() {
   camera.position.x += (desiredX - camera.position.x) * Math.min(1, dt * 5.0);
   camera.position.y += (desiredY - camera.position.y) * Math.min(1, dt * 3.5);
   camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 5.0);
-  camera.lookAt(CAM_TARGET.x + camPan.current * 0.92, CAM_TARGET.y + camPan.yOffsetCurrent * 0.25, CAM_TARGET.z);
+  camera.lookAt(
+    CAM_TARGET.x + camPan.current * 0.92 + camPan.lookXCurrent,
+    CAM_TARGET.y + camPan.yOffsetCurrent * 0.25,
+    CAM_TARGET.z + camPan.lookZCurrent,
+  );
 
   renderer?.render(scene, camera);
 }
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
+  applyMobileBathroomLayout(camMetrics.portrait);
   camPan.target = clampPan(camPan.target);
   camera.fov = camMetrics.fov;
   camera.aspect = window.innerWidth / window.innerHeight;
