@@ -1192,9 +1192,8 @@ function renderConstructor() {
     const rawTotalC = Math.round(nut.totalCarbsG * packCount);
     const rawBagsLine = `Справочно — сумма всех сырых упаковок корзины (${packCount > 1 ? `${packCount} наб.` : "1 наб."}): <b>${totalRawKcalAllPacks.toLocaleString("ru-RU")} ккал</b> (~${totalRawKgAllPacks.toLocaleString("ru-RU")} кг съедобной части; Б ${rawTotalP.toLocaleString("ru-RU")} г · Ж ${rawTotalF.toLocaleString("ru-RU")} г · У ${rawTotalC.toLocaleString("ru-RU")} г).`;
     const oilLine = nut.pantryReserveNote ? `<div style="margin-top:4px;">${escapeHtml(nut.pantryReserveNote)}</div>` : "";
-    const learnLink = import.meta.env.VITE_FUNDCORE_ONLY === "1" ? "" : `<a href="./learn.html">Школа покупок →</a> · `;
     nutSourceEl.innerHTML =
-      `<div>${rawBagsLine}</div><div style="margin-top:4px;"><b>Оценка рациона:</b> ${escapeHtml(nut.balanceLabel)}. Цены: <b>${escapeHtml(REGIONS_DATASET.meta.dataPeriod || "октябрь 2026")}</b> (Росстат, 85 субъектов). ${learnLink}<a href="./fund.html#fund-sources">${escapeHtml(nut.source.code)}</a>.</div>${oilLine}`;
+      `<div>${rawBagsLine}</div><div style="margin-top:4px;"><b>Оценка рациона:</b> ${escapeHtml(nut.balanceLabel)}. Цены: <b>${escapeHtml(REGIONS_DATASET.meta.dataPeriod || "октябрь 2026")}</b> (Росстат, 85 субъектов). <a href="./fund.html#fund-sources">${escapeHtml(nut.source.code)}</a>.</div>${oilLine}`;
   }
 
   // Before / After comparison vs carb-heavy baseline on the same budget & identical effective prices
@@ -2721,7 +2720,7 @@ function hideStage2NodesInFundCore() {
   document.documentElement.classList.add("x5-fundcore-only");
   document
     .querySelectorAll<HTMLElement>(
-      '#c-secondary-3d-proof, .bridge-banner, #events-bridge-grid, #x5-btn-goto-wardrobe, [data-tab="achievements"], #tab-achievements, a[href*="room.html"], a[href*="learn.html"], a[href*="games.html"], a[href*="deeds.html"], a[href*="bathroom.html"]',
+      '[data-stage2-only], #c-secondary-3d-proof, .bridge-banner, #events-bridge-grid, #x5-btn-goto-wardrobe, [data-tab="achievements"], #tab-achievements, a[href*="room.html"], a[href*="learn.html"], a[href*="games.html"], a[href*="deeds.html"], a[href*="bathroom.html"]',
     )
     .forEach((el) => {
       el.style.display = "none";

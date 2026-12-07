@@ -1079,8 +1079,7 @@
             </p>
             <div class="hero-quick-links no-print">
               <button type="button" class="btn-primary" id="btn-start-tour" style="padding:7px 13px;font-size:12.5px;">Тур за 60 секунд</button>
-              <a href="./fund.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">Расчёт доплат для фонда →</a>
-              <a href="./learn.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">Школа покупок →</a>
+              <a href="./fund.html" class="btn-secondary" style="text-decoration:none;padding:7px 13px;font-size:12.5px;">Карта 85 регионов и доплата фонда →</a>
             </div>
           </div>
           <div class="hero-gap-grid" id="hero-regional-gap" aria-label="Сравнение стоимости стола в регионах с сетями X5 (Росстат, октябрь 2026)">
@@ -1417,11 +1416,6 @@
               </div>
             </div>
           </details>
-
-          <div class="secondary-proof-bar no-print" id="c-secondary-3d-proof">
-            <span><b>Опциональный слой X5 Клуба (Этап 2):</b> 3D-дом и тренажёр проверки свежести продуктов с оптической лупой для вовлечения доноров.</span>
-            <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:5px 11px;font-size:12px;white-space:nowrap;">Открыть 3D-стол →</a>
-          </div>
         </section>
 
         <!-- TAB 2: CHALLENGES & ACHIEVEMENTS HUB (100% X5 IDENTITY) -->
@@ -1529,18 +1523,19 @@
             <div id="donor-impact-panel" class="impact-trace-panel" hidden></div>
           </div>
 
-          <div class="bridge-banner">
-            <div>
-              <h2 style="margin:0 0 4px;font-size:17px;color:#fff;">3D-выезды волонтёров на седане X5</h2>
-              <p style="margin:0;font-size:12.5px;opacity:0.9;">Каждый порог округлений открывает новый выезд.</p>
+          <details class="card-panel no-print" data-stage2-only="1" style="padding:12px 14px;">
+            <summary style="cursor:pointer;font-weight:800;font-size:13px;color:var(--x5-secondary);">Локальные инициативы (Этап 2, опционально)</summary>
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">
+              <p class="x5-sub" style="margin:0;">Необязательный слой вовлечения доноров X5 Клуба — подключается отдельно от ядра фонда.</p>
+              <div class="ach-grid" id="events-bridge-grid"></div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <a class="btn-primary" href="./deeds.html" style="text-decoration:none;background:#fff;color:#1b4332;">3D-выезды добра</a>
-              <a class="btn-secondary" href="./games.html?tab=city" style="text-decoration:none;background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.35);">Гранты и проекты</a>
-            </div>
-          </div>
-          <div class="ach-grid" id="events-bridge-grid"></div>
+          </details>
         </section>
+
+        <div class="secondary-proof-bar no-print" id="c-secondary-3d-proof" data-stage2-only="1">
+          <span class="x5-sub"><b>Этап 2: удержание доноров (опционально)</b> — подключается отдельно после запуска ядра фонда и не требуется для конструктора корзины.</span>
+          <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:5px 11px;font-size:12px;white-space:nowrap;">Этап 2: удержание (опционально) →</a>
+        </div>
 
         <footer class="x5-site-footer no-print">
           <span class="x5-footer-fund-link"><a href="./fund.html">Для фонда и жюри</a> · </span><span>Конкурсный прототип (не является официальным сервисом X5 или публичной офертой · 0-PII, 152-ФЗ · расчёты КБЖУ справочные) · Названия и товарные знаки принадлежат их правообладателям; проект независимый и не аффилирован с X5</span>

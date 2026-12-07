@@ -106,11 +106,13 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
 
   const state: { gender: string; x5: any; promos: any[] } = { gender: "male", x5: null, promos: [] };
   const isFundCoreOnly = import.meta.env.VITE_FUNDCORE_ONLY === "1";
+  const isUtilityPage = activePage === "holiday" || activePage === "fund";
+  const useCoreDock = isFundCoreOnly || isUtilityPage;
 
   // Defer sibling route prefetch until idle after load so initial page load is never contended
   const schedulePrefetch = () => {
     const run = () => {
-      const prefetchUrls = isFundCoreOnly
+      const prefetchUrls = useCoreDock
         ? ["./index.html", "./fund.html"]
         : ["./index.html", "./room.html", "./bathroom.html", "./games.html", "./learn.html", "./fund.html"];
       for (const href of prefetchUrls) {
@@ -146,7 +148,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   });
 
   function navigateSeamless(url: string, targetDockIdx: number | null = null) {
-    const curDockIdx = isFundCoreOnly
+    const curDockIdx = useCoreDock
       ? activePage === "fund"
         ? 1
         : 0
@@ -178,7 +180,6 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
     headerEl.className = "game-top";
     document.body.prepend(headerEl);
   }
-  const isUtilityPage = activePage === "holiday" || activePage === "fund";
   const gameOnlyStyle = isUtilityPage ? ' style="display:none;"' : "";
   const utilityRegionHtml = isUtilityPage
     ? `<span class="hud-ghost" id="x5-hud-context-region" title="Активный регион расчёта">${activePage === "fund" ? "БФ «Выручаем» · 85 регионов" : "г. Москва"}</span>`
@@ -218,7 +219,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
   // --- 2. Build / Hydrate Unified Bottom Dock (only if page uses shared dock container #x5-dock-mount or replace existing .game-bottom) ---
   const dockWrap = document.getElementById("x5-unified-dock-wrap");
   if (dockWrap) {
-    const activeIdx = isFundCoreOnly
+    const activeIdx = useCoreDock
       ? activePage === "fund"
         ? 1
         : 0
@@ -231,11 +232,11 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       : isBathroom
         ? '<path d="M4.5 13h19v4a4 4 0 0 1-4 4h-11a4 4 0 0 1-4-4v-4Zm3-5.5a2.5 2.5 0 0 1 5 0V13M7 21v2m14-2v2"/>'
         : '<path d="M4 7.5 14 4l10 3.5L14 11 4 7.5Zm3 3.2v6.8c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6.8"/>';
-    const dockButtonsHtml = isFundCoreOnly
+    const dockButtonsHtml = useCoreDock
       ? `
             <button type="button" data-dock="0" id="x5-dock-holiday" ${activeIdx === 0 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="gift"><svg viewBox="0 0 28 28"><path d="M5 12h18v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 5 22V12Zm-1-3h20v3H4V9Zm10 0v14.5M14 9c-1.5-3-5.5-3.5-5.5-1S11.5 9 14 9Zm0 0c1.5-3 5.5-3.5 5.5-1S16.5 9 14 9Z"/></svg></i>
-              <span>Праздник</span>
+              <span>Семье</span>
             </button>
             <button type="button" data-dock="1" id="x5-dock-deeds" ${activeIdx === 1 ? 'aria-current="page"' : ""}>
               <i class="menu-glyph" data-icon="folder"><svg viewBox="0 0 28 28"><path d="M14 23s-7-4.5-9-9a5.5 5.5 0 0 1 9-6 5.5 5.5 0 0 1 9 6c-2 4.5-9 9-9 9z"/></svg></i>
@@ -268,7 +269,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
           <div class="dock-content" data-dock-content aria-live="polite">
             <i class="menu-glyph" data-icon="gift" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M5 12h18v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 5 22V12Zm-1-3h20v3H4V9Zm10 0v14.5M14 9c-1.5-3-5.5-3.5-5.5-1S11.5 9 14 9Zm0 0c1.5-3 5.5-3.5 5.5-1S16.5 9 14 9Z"/></svg></i>
             <h3>X5 Выручаем</h3>
-            <p>${isFundCoreOnly ? "Автономная сборка FundCore: конструктор корзины и кабинет БФ «Выручаем»." : "Праздник на стол, 3D-стол, обучение и кабинет фонда."}</p>
+            <p>${useCoreDock ? "Конструктор корзины семьи и расчёт региональных доплат БФ «Выручаем»." : "Праздник на стол, 3D-стол, обучение и кабинет фонда."}</p>
           </div>
           <nav class="bottom-dock" aria-label="Разделы приложения">
             <span class="dock-indicator" aria-hidden="true"></span>
@@ -314,7 +315,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       else if (activePage !== "learn") navigateSeamless("./learn.html", 3);
     });
     document.getElementById("x5-dock-deeds")?.addEventListener("click", () => {
-      if (activePage !== "fund") navigateSeamless("./fund.html", isFundCoreOnly ? 1 : 4);
+      if (activePage !== "fund") navigateSeamless("./fund.html", useCoreDock ? 1 : 4);
     });
   }
 
@@ -343,7 +344,17 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       return;
     }
     e.preventDefault();
-    const targetIdx = href.includes("holiday") || href.includes("achievements") ? 1 : href.includes("games") ? 2 : href.includes("deeds") ? 4 : 0;
+    const targetIdx = href.includes("fund")
+      ? useCoreDock
+        ? 1
+        : 4
+      : href.includes("holiday") || href.includes("achievements")
+        ? 0
+        : href.includes("games")
+          ? 2
+          : href.includes("deeds")
+            ? 4
+            : 0;
     navigateSeamless(href, targetIdx);
   });
 
@@ -358,7 +369,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
         <button type="button" class="modal-close" id="x5-prof-close">✕</button>
       </div>
 
-      <div class="x5-section-card">
+      <div class="x5-section-card" data-stage2-only="1"${gameOnlyStyle}>
         <div class="x5-card-title">
           <span>Персонаж</span>
           <button type="button" class="btn-secondary" id="x5-btn-goto-wardrobe">Открыть гардероб</button>
@@ -392,7 +403,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       <div class="x5-section-card">
         <div class="x5-card-title">
           <span>Регион поддержки</span>
-          <a href="./games.html?tab=city" class="btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">Проекты и гранты →</a>
+          <a href="./games.html?tab=city" class="btn-secondary" data-stage2-only="1" style="${useCoreDock ? "display:none;" : "display:inline-flex;"}text-decoration:none;align-items:center;">Проекты и гранты →</a>
         </div>
         <input type="search" class="x5-input" id="x5-prof-city-search" placeholder="Поиск города: Казань, Мышкин, Сочи..." style="margin-bottom:4px;" />
         <div class="x5-grid-2">
@@ -415,7 +426,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
         </div>
         <div class="x5-settings-row">
           <div>
-            <div style="font-size:13px;font-weight:700;color:var(--x5-ink);">Звуки интерфейса и игр</div>
+            <div style="font-size:13px;font-weight:700;color:var(--x5-ink);">${useCoreDock ? "Звуки интерфейса" : "Звуки интерфейса и игр"}</div>
             <div class="x5-sub" id="x5-sound-status-text">Единый переключатель для всего сайта</div>
           </div>
           <button type="button" class="x5-sound-switch" id="x5-sound-toggle" role="switch" aria-checked="true">
@@ -425,7 +436,7 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">
           <button type="button" class="btn-secondary" id="x5-btn-open-card-link">Демо авточеков (без ПДн)</button>
-          <a href="./learn.html" class="btn-secondary" id="x5-prof-learn-link" style="text-decoration:none;display:inline-flex;align-items:center;">Обучение →</a>
+          <a href="./learn.html" class="btn-secondary" id="x5-prof-learn-link" data-stage2-only="1" style="${useCoreDock ? "display:none;" : "display:inline-flex;"}text-decoration:none;align-items:center;">Обучение →</a>
         </div>
       </div>
 
