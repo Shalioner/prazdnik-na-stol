@@ -1,9 +1,9 @@
 {
-  "generatedAt": "2026-12-06T21:02:38.998Z",
-  "formula": "eaten = inputTokens (uncached) + outputTokens + cacheCreationTokens (cacheReadTokens excluded)",
+  "generatedAt": "2026-12-07T09:20:21.779Z",
+  "formula": "eaten = max(0, input - cache_read) + output + cache_creation",
   "contestRules": "1000 tokens = 1 virtual grechka pack; ceil(packs / 10) * 100 RUB; cap 2,000,000 RUB",
   "filters": {
-    "dir": ".",
+    "dir": "~/.t3/projects/x5",
     "project": "x5 благотворительность праздник на стол",
     "since": "2026-11-23",
     "until": "2026-12-07",
@@ -14,18 +14,18 @@
     ]
   },
   "summary": {
-    "totalTokens": 90695138,
-    "exactTokens": 90695138,
+    "totalTokens": 116819274,
+    "exactTokens": 116819274,
     "estimatedTokens": 0,
-    "inputTokens": 79657052,
-    "outputTokens": 11038086,
+    "inputTokens": 103996199,
+    "outputTokens": 12823075,
     "cacheCreationTokens": 0,
-    "cacheReadTokensExcluded": 1350793460,
-    "grechkaPacks": 90695,
-    "charityRealPacks": 9070,
-    "charityRub": 907000,
+    "cacheReadTokensExcluded": 1700792882,
+    "grechkaPacks": 116819,
+    "charityRealPacks": 11682,
+    "charityRub": 1168200,
     "capped": false,
-    "eventCount": 255,
+    "eventCount": 280,
     "duplicatesSkipped": 0,
     "byDate": [
       {
@@ -38,7 +38,7 @@
         "date": "2026-12-01",
         "tokens": 23422277,
         "grechkaPacks": 23422,
-        "events": 48
+        "events": 47
       },
       {
         "date": "2026-12-02",
@@ -50,7 +50,7 @@
         "date": "2026-12-03",
         "tokens": 10225757,
         "grechkaPacks": 10225,
-        "events": 34
+        "events": 29
       },
       {
         "date": "2026-12-04",
@@ -62,26 +62,26 @@
         "date": "2026-12-05",
         "tokens": 2094975,
         "grechkaPacks": 2094,
-        "events": 11
+        "events": 10
       },
       {
         "date": "2026-12-06",
         "tokens": 27323491,
         "grechkaPacks": 27323,
-        "events": 76
+        "events": 74
+      },
+      {
+        "date": "2026-12-07",
+        "tokens": 26124136,
+        "grechkaPacks": 26124,
+        "events": 34
       }
     ],
     "bySource": {
       "t3code:antigravity": {
-        "tokens": 90602041,
-        "grechkaPacks": 90602,
-        "events": 250,
-        "precision": "exact"
-      },
-      "t3code:claudeAgent": {
-        "tokens": 0,
-        "grechkaPacks": 0,
-        "events": 2,
+        "tokens": 116726177,
+        "grechkaPacks": 116726,
+        "events": 277,
         "precision": "exact"
       },
       "t3code:codex": {
@@ -102,25 +102,17 @@
         "tokens": 15084364,
         "events": 91
       },
-      "antigravity": {
-        "tokens": 0,
-        "events": 4
-      },
       "gemini-flash-worker-agy": {
-        "tokens": 28207127,
-        "events": 14
+        "tokens": 40037858,
+        "events": 20
       },
       "gemini-pro-orchestrator-neon": {
-        "tokens": 2174728,
-        "events": 12
+        "tokens": 3926612,
+        "events": 18
       },
       "gemini-4-neon-high": {
-        "tokens": 15757149,
-        "events": 78
-      },
-      "claudeAgent": {
-        "tokens": 0,
-        "events": 2
+        "tokens": 26255697,
+        "events": 92
       },
       "gpt-6-luna": {
         "tokens": 79914,
@@ -136,7 +128,7 @@
       },
       "gemini-4-hydrogen-high": {
         "tokens": 47501,
-        "events": 2
+        "events": 1
       },
       "gemini-4-neon-xhigh": {
         "tokens": 16771751,
@@ -147,8 +139,8 @@
         "events": 9
       },
       "claude-opus-5-5-high": {
-        "tokens": 4570281,
-        "events": 15
+        "tokens": 6613254,
+        "events": 21
       }
     }
   },
@@ -641,20 +633,6 @@
       "outputTokens": 10976,
       "cacheCreationTokens": 0,
       "cacheReadTokens": 3907055,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3A5bd709c2-6763-4aa2-b46c-2a7c76438c17%3Aturn%3A25",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "antigravity",
-      "date": "2026-12-01",
-      "timestamp": "2026-12-01T09:42:05.763Z",
-      "scope": "~/.t3/projects/x5",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
       "precision": "exact"
     },
     {
@@ -1988,20 +1966,6 @@
       "precision": "exact"
     },
     {
-      "dedupKey": "t3:provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253A47e82eba-09a4-45ca-bf74-38bbea43904c%253Aordinal%253A1%3Aattempt%3A1",
-      "source": "t3code",
-      "provider": "claudeAgent",
-      "model": "claudeAgent",
-      "date": "2026-12-03",
-      "timestamp": "2026-12-03T19:58:06.681Z",
-      "scope": "~/.t3/projects/x5",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
-      "precision": "exact"
-    },
-    {
       "dedupKey": "t3:provider-turn:provider:codex:native-turn:01a23d7c-70f6-7d83-ab22-1a2ab293bebc",
       "source": "t3code",
       "provider": "codex",
@@ -2067,62 +2031,6 @@
       "scope": "~/.t3/projects/x5",
       "inputTokens": 47615,
       "outputTokens": 90,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3Ab6de892c-5e42-47c1-8fa7-cdb1018956c8%3Aturn%3A1",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "antigravity",
-      "date": "2026-12-03",
-      "timestamp": "2026-12-03T20:04:30.972Z",
-      "scope": "~/.t3/worktrees/x5/exp-preview-c-impl-e127470b155b5931",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3A3c2e6fb2-e399-4a23-87cd-eaf961d4ca91%3Aturn%3A1",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "antigravity",
-      "date": "2026-12-03",
-      "timestamp": "2026-12-03T20:04:30.979Z",
-      "scope": "~/.t3/worktrees/x5/exp-preview-e-impl-96de7ae07819f7d3",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3A0ef493a2-b223-440e-b57c-4d1e77c6659a%3Aturn%3A1",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "gemini-4-neon-high",
-      "date": "2026-12-03",
-      "timestamp": "2026-12-03T20:05:11.291Z",
-      "scope": "~/.t3/worktrees/x5/exp-preview-a-impl-cacd6eeefb274db9",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3A268302c4-d74c-4132-a57b-8c5548a26a08%3Aturn%3A1",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "gemini-4-hydrogen-high",
-      "date": "2026-12-03",
-      "timestamp": "2026-12-03T20:05:11.343Z",
-      "scope": "~/.t3/worktrees/x5/exp-preview-b-impl-f45ff4abb1eaede0",
-      "inputTokens": 0,
-      "outputTokens": 0,
       "cacheCreationTokens": 0,
       "cacheReadTokens": 0,
       "precision": "exact"
@@ -2604,20 +2512,6 @@
       "precision": "exact"
     },
     {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3A65313c43-5120-420a-a11d-2171f9b16c89%3Aturn%3A2",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "antigravity",
-      "date": "2026-12-05",
-      "timestamp": "2026-12-05T18:46:28.672Z",
-      "scope": "~/.t3/projects/x5",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
-      "precision": "exact"
-    },
-    {
       "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity%3A0d76e47a-a557-4e59-9cfd-8c32562a6921%3Aturn%3A1",
       "source": "t3code",
       "provider": "antigravity",
@@ -2657,20 +2551,6 @@
       "outputTokens": 52419,
       "cacheCreationTokens": 0,
       "cacheReadTokens": 7164939,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:claudeAgent:native-turn:turn%3Arun-attempt%3Arun%3Arun%253Athread%253Amcp%25253A29677191-ce12-4cd0-88b5-75b3f2f768ff%253Aordinal%253A1%3Aattempt%3A1",
-      "source": "t3code",
-      "provider": "claudeAgent",
-      "model": "claudeAgent",
-      "date": "2026-12-06",
-      "timestamp": "2026-12-05T22:21:59.802Z",
-      "scope": "~/.t3/projects/x5",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
       "precision": "exact"
     },
     {
@@ -2895,20 +2775,6 @@
       "outputTokens": 53799,
       "cacheCreationTokens": 0,
       "cacheReadTokens": 7820272,
-      "precision": "exact"
-    },
-    {
-      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A95fef251-2512-42c2-861d-43cbb7604c61%3Aturn%3A2",
-      "source": "t3code",
-      "provider": "antigravity",
-      "model": "claude-opus-5-5-high",
-      "date": "2026-12-06",
-      "timestamp": "2026-12-06T01:44:45.846Z",
-      "scope": "~/.t3/projects/x5",
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "cacheCreationTokens": 0,
-      "cacheReadTokens": 0,
       "precision": "exact"
     },
     {
@@ -3721,6 +3587,482 @@
       "outputTokens": 1201,
       "cacheCreationTokens": 0,
       "cacheReadTokens": 189332,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A4",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T21:09:24.105Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1741649,
+      "outputTokens": 111354,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 27723856,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A5",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T21:30:09.357Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 959276,
+      "outputTokens": 44774,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 2601349,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A6",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T21:34:07.618Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 10165,
+      "outputTokens": 3660,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 229927,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A7",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T21:55:19.844Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 2504100,
+      "outputTokens": 125692,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 19729487,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A8",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T22:20:46.847Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1460653,
+      "outputTokens": 113095,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 6577613,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A9",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T22:43:55.171Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 460222,
+      "outputTokens": 12366,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 2171867,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A5f147377-de5c-4e52-82a1-f9f4c863971b%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T22:40:25.590Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 399881,
+      "outputTokens": 33002,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 8254714,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A10",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T22:53:53.545Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 649782,
+      "outputTokens": 18918,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 2985867,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A11",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-06T23:21:27.823Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1345390,
+      "outputTokens": 76244,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 20770097,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A12",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T01:10:40.205Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 3294096,
+      "outputTokens": 200121,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 58152090,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A0bf0d1f5-3d6b-42f1-a652-dbdb74e6ba76%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T00:30:40.637Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 238680,
+      "outputTokens": 31734,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 5575200,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A16e15f11-cc12-47f1-be8c-7b450268e819%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T00:55:01.897Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 236888,
+      "outputTokens": 26967,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 5018725,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A13",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T02:43:41.649Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1125640,
+      "outputTokens": 159500,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 42166437,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3Af6579252-fe5b-44d0-af73-3b02ee9b6498%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T02:31:26.264Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 210892,
+      "outputTokens": 22143,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 4047653,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A7593ebbf-9929-4bbf-8029-eab7441afe03%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T02:50:53.488Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 234920,
+      "outputTokens": 27516,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 5140812,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A14",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T02:51:57.465Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 290537,
+      "outputTokens": 5093,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 678290,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A15",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T04:01:11.159Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 420828,
+      "outputTokens": 121135,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 19680118,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A8b79e093-b282-49f6-9de2-663b15e00630%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T03:59:18.950Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 299953,
+      "outputTokens": 23684,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 4200201,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A16",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T04:53:08.917Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 559825,
+      "outputTokens": 66795,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 20947448,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A2ca55322-b478-4e69-9a76-e2254e4da275%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "claude-opus-5-5-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T04:49:25.644Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 229662,
+      "outputTokens": 27051,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 4961042,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A17",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T05:49:57.746Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 57279,
+      "outputTokens": 1328,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 429958,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A18",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T05:52:40.440Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 3352,
+      "outputTokens": 1374,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 487238,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A19",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T06:07:08.710Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 257754,
+      "outputTokens": 21673,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 7256954,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A20",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T06:30:55.354Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 270900,
+      "outputTokens": 25411,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 6928160,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A326f271f-a858-4758-b405-7fd653e5e845%3Aturn%3A21",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T06:40:41.215Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 52530,
+      "outputTokens": 13595,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 3372377,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A35146b13-d7ed-4a2b-af1b-093472e71549%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T06:52:42.260Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 295927,
+      "outputTokens": 16165,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 3517612,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3Af246cb8e-d412-47db-8f49-923b96f99336%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T07:24:55.201Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 610319,
+      "outputTokens": 64449,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 10098305,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A236aba81-d8d7-4eb7-a54b-011ae7b81655%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T07:27:30.536Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 187242,
+      "outputTokens": 24643,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 918040,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A236aba81-d8d7-4eb7-a54b-011ae7b81655%3Aturn%3A2",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T07:48:09.654Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1831912,
+      "outputTokens": 128787,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 16957854,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A236aba81-d8d7-4eb7-a54b-011ae7b81655%3Aturn%3A3",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T08:20:46.988Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 2257206,
+      "outputTokens": 99213,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 12731772,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A15cd5c08-be79-486a-b6ae-983be6e43b05%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T08:36:58.201Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 243959,
+      "outputTokens": 59750,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 4425415,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A15cd5c08-be79-486a-b6ae-983be6e43b05%3Aturn%3A2",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T08:57:07.697Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1415071,
+      "outputTokens": 41999,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 13469242,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A15cd5c08-be79-486a-b6ae-983be6e43b05%3Aturn%3A3",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T09:03:09.513Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 117961,
+      "outputTokens": 12381,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 2365159,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A15cd5c08-be79-486a-b6ae-983be6e43b05%3Aturn%3A4",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T09:10:38.663Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 64696,
+      "outputTokens": 23377,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 5428543,
       "precision": "exact"
     }
   ]

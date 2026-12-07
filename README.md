@@ -4,18 +4,20 @@
 
 ![Демо маршрута Праздник на стол](docs/demo.gif)
 
-- **Адрес GitHub Pages** (публикация через [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) при релизе в `main`): `https://shalioner.github.io/x5/`
+- **Живое демо (GitHub Pages):** https://shalioner.github.io/x5/ (автодеплой через [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) из `main`).
+- **Воспроизводимый аудит виджета «Гречка»:** [`x5-grechka-submission/`](x5-grechka-submission/receipt.txt) — снят открытым адаптером [`Shalioner/x5-grechka-t3`](https://github.com/Shalioner/x5-grechka-t3) (сопровождающий инструмент верификации токенов к этой заявке по п. 4.1б/4.6 Правил, не отдельная заявка).
+- **Права и передача при победе:** открытый исходный код под лицензией [MIT](LICENSE); сторонние зависимости и права на прототипные компоненты UI зафиксированы в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (при победе передача исключительных прав по отдельному договору согласно п. 8.3 Правил).
 - **Локальная проверка одной командой (аналог GitHub Pages `/x5/` для жюри):**
   ```bash
   npm run verify:pages
   ```
   Команда собирает `dist/`, поднимает `vite preview --base /x5/` и в реальном Chromium проверяет `HTTP 200`, `0` консольных/сетевых/внешних ошибок и адаптив `390px` на `/x5/`, `/x5/?tour=1`, `/x5/#checklist`, `/x5/fund.html` (включая картограмму 85 регионов и 5-шаговый тестовый стенд ОФД), `/x5/room.html` и `/x5/holiday.html?embed=1`.
-- **Быстрые ссылки для проверки (работают сразу после публикации и локально на `vite preview --base /x5/`):**
-  - **Тур для жюри за 60 секунд (5 шагов: тезис 5 000 ₽ → карта 85 рег. → доплата → чек-лист семьи → тест интеграции ОФД; 3D строго добровольно):** [`index.html?tour=1`](index.html?tour=1)
-  - **Контраст 5 000 ₽ Якутия vs Краснодар:** [`index.html?r=sa&s=city&b=5000&h=family_kids`](index.html?r=sa&s=city&b=5000&h=family_kids)
-  - **Офлайн QR-чек-лист в магазине + памятка на кассе:** [`index.html?r=sa&b=5000#checklist`](index.html?r=sa&b=5000#checklist)
-  - **Кабинет БФ «Выручаем» (расчёт 1 млн ₽ по 85 регионам, локальная 0-PII телеметрия демо-сессии и симуляция пилота, план 180 дней, `?embed=1`):** [`fund.html`](fund.html)
-  - **3D-стол вклада и дом Пятёрика (опциональный слой удержания):** [`room.html`](room.html)
+- **Быстрые ссылки для проверки (открываются прямо на GitHub Pages):**
+  - **Тур для жюри за 60 секунд (5 шагов: тезис 5 000 ₽ → карта 85 рег. → доплата → чек-лист семьи → тест интеграции ОФД; 3D строго добровольно):** https://shalioner.github.io/x5/?tour=1 ([локально `index.html?tour=1`](index.html?tour=1))
+  - **Контраст 5 000 ₽ Якутия vs Краснодар:** https://shalioner.github.io/x5/?r=sa&s=city&b=5000&h=family_kids ([`index.html?r=sa&s=city&b=5000&h=family_kids`](index.html?r=sa&s=city&b=5000&h=family_kids))
+  - **Офлайн QR-чек-лист в магазине + памятка на кассе:** https://shalioner.github.io/x5/?r=sa&b=5000#checklist ([`index.html?r=sa&b=5000#checklist`](index.html?r=sa&b=5000#checklist))
+  - **Кабинет БФ «Выручаем» (расчёт 1 млн ₽ по 85 регионам, локальная 0-PII телеметрия демо-сессии и симуляция пилота, план 180 дней, `?embed=1`):** https://shalioner.github.io/x5/fund.html ([`fund.html`](fund.html))
+  - **3D-стол вклада и дом Пятёрика (опциональный слой удержания):** https://shalioner.github.io/x5/room.html ([`room.html`](room.html))
 - **Соответствие требованиям статики и 152-ФЗ:** работает полностью автономно в браузере (zero-backend на `LocalStorage`), без внешних сетевых запросов в рантайме и без сбора ПДн в реестре (`0-PII`, только обезличенные 67.2-битные SHA-256 коды `X5D-*`; демо-привязка карты в браузере использует локальную псевдонимизацию SHA-256 без отправки на сервер).
 
 ## Проверка за 60 секунд (основной маршрут FundCore)
