@@ -866,6 +866,184 @@
         align-items: flex-start;
         gap: 8px;
       }
+      /* Offline 85-region Russia tile-grid cartogram (Task G) */
+      #fund-region-cartogram {
+        padding: 14px;
+        border-radius: 14px;
+        background: #f8fbf8;
+        border: 1px solid #d5e6d3;
+        margin-bottom: 12px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .cg-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .cg-sort-group,
+      .cg-filters,
+      .cg-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .cg-legend {
+        font-size: 11.5px;
+        color: var(--x5-secondary);
+        margin-bottom: 8px;
+      }
+      .cg-leg-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .cg-swatch {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        border: 1px solid transparent;
+      }
+      .cg-nox5-dot {
+        display: inline-block;
+        font-weight: 900;
+        color: #7f1d1d;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .cg-filters {
+        margin-bottom: 10px;
+      }
+      .cg-chip {
+        border: 1px solid #c7d9c6;
+        background: #ffffff;
+        color: var(--x5-ink);
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .cg-chip.active {
+        background: #2e8b22;
+        border-color: #2e8b22;
+        color: #ffffff;
+      }
+      .cg-selected-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 9px 11px;
+        border-radius: 11px;
+        background: #ffffff;
+        border: 1px solid #b7dfb4;
+        margin-bottom: 10px;
+        font-size: 12.5px;
+      }
+      .cg-geo-grid {
+        display: grid;
+        grid-template-columns: repeat(17, minmax(0, 1fr));
+        gap: 4px;
+        width: 100%;
+      }
+      .cg-list-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+        gap: 5px;
+        width: 100%;
+      }
+      .cg-tile {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        padding: 4px 2px;
+        min-height: 40px;
+        min-width: 0;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+      }
+      .cg-tile:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 3px 10px rgba(15, 29, 18, 0.12);
+      }
+      .cg-tile.is-selected {
+        outline: 2.5px solid #162119;
+        outline-offset: 1px;
+        box-shadow: 0 0 0 4px rgba(46, 139, 34, 0.25);
+        z-index: 2;
+      }
+      .cg-tile.is-dimmed {
+        opacity: 0.35;
+      }
+      .cg-code {
+        font-size: 10px;
+        font-weight: 900;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .cg-val {
+        font-size: 9.5px;
+        font-weight: 700;
+        line-height: 1.05;
+        white-space: nowrap;
+      }
+      .cg-nox5 {
+        margin-left: 1px;
+        font-weight: 900;
+        color: #7f1d1d;
+      }
+      .cg-tier-ok {
+        background: #dcfce7;
+        border-color: #4ade80;
+        color: #14532d;
+      }
+      .cg-tier-mid {
+        background: #fef3c7;
+        border-color: #f59e0b;
+        color: #78350f;
+      }
+      .cg-tier-high {
+        background: #ffedd5;
+        border-color: #ea580c;
+        color: #7c2d12;
+      }
+      .cg-tier-critical {
+        background: #fee2e2;
+        border-color: #dc2626;
+        color: #7f1d1d;
+      }
+      @media (max-width: 780px) {
+        .cg-geo-grid {
+          grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+        }
+        .cg-geo-grid .cg-tile {
+          grid-column: auto !important;
+          grid-row: auto !important;
+          min-height: 44px;
+        }
+        .cg-geo-grid .cg-tile.is-dimmed {
+          display: none;
+        }
+        .cg-code {
+          font-size: 10.5px;
+        }
+        .cg-val {
+          font-size: 10px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1302,6 +1480,8 @@
                 <button type="button" class="btn-secondary" id="btn-export-fund-impact-csv" style="padding:5px 10px;font-size:12px;">Скачать CSV (85 рег.)</button>
               </div>
             </div>
+
+            <div id="fund-region-cartogram" role="region" aria-label="Интерактивная картограмма 85 регионов РФ по доплате"></div>
 
             <div id="fund-topup-calculator" style="padding:14px;border-radius:14px;background:#f8fbf8;border:1px solid #d5e6d3;margin-bottom:12px;">
               <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;">

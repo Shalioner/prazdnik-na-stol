@@ -14,6 +14,7 @@ import {
 } from "../components/analyticsCharts";
 import { renderImpactStatusBadge, renderImpactTrailCard } from "../components/impactTrailView";
 import { mountCardLinkWidget } from "../components/cardLinkWidget";
+import { renderRegionCartogramHtml } from "../components/regionCartogram";
 import { startInteractiveTour } from "../components/tour";
 import {
   buildDemoCoordinatorPack,
@@ -120,6 +121,21 @@ renderFundRegionComparisons();
 let activeFundBudget = 1_000_000;
 let activeTopUpRegionId = "sa";
 let activeTopUpFamilies = 100;
+let activeCartogramDistrict = "all";
+let activeCartogramSort: "geo" | "topup" = "geo";
+let latestRegionalImpactRows = computeFundRegionalImpact(1_000_000).allRegions;
+
+function renderRegionalCartogram() {
+  const host = document.getElementById("fund-region-cartogram");
+  if (!host) return;
+  host.innerHTML = renderRegionCartogramHtml({
+    rows: latestRegionalImpactRows,
+    selectedRegionId: activeTopUpRegionId,
+    districtFilter: activeCartogramDistrict,
+    sortMode: activeCartogramSort,
+    nominalRub: 5000,
+  });
+}
 
 function initTopUpRegionOptions() {
   const sel = document.getElementById("fund-topup-region") as HTMLSelectElement | null;
@@ -212,14 +228,57 @@ function renderFundImpact(budgetRub: number) {
     const val = Number(btn.dataset.fundBudget || 0);
     btn.className = val === budgetRub ? "btn-primary" : "btn-secondary";
   });
+  latestRegionalImpactRows = summary.allRegions;
+  renderRegionalCartogram();
   renderRegionalTopUpCalculator();
 }
 renderFundImpact(1_000_000);
+
+document.getElementById("fund-region-cartogram")?.addEventListener("click", (ev) => {
+  const host = document.getElementById("fund-region-cartogram");
+  const target = ev.target as HTMLElement | null;
+  if (!target || !host) return;
+
+  const restoreFocus = (selector: string) => {
+    const el = host.querySelector<HTMLElement>(selector);
+    if (el) el.focus({ preventScroll: true });
+  };
+
+  const regionBtn = target.closest<HTMLButtonElement>("[data-cartogram-region]");
+  if (regionBtn?.dataset.cartogramRegion) {
+    activeTopUpRegionId = regionBtn.dataset.cartogramRegion;
+    const sel = document.getElementById("fund-topup-region") as HTMLSelectElement | null;
+    if (sel) sel.value = activeTopUpRegionId;
+    renderRegionalCartogram();
+    renderRegionalTopUpCalculator();
+    restoreFocus(`[data-cartogram-region="${CSS.escape(activeTopUpRegionId)}"]`);
+    playSfx("click");
+    return;
+  }
+
+  const distBtn = target.closest<HTMLButtonElement>("[data-cg-district]");
+  if (distBtn?.dataset.cgDistrict) {
+    activeCartogramDistrict = distBtn.dataset.cgDistrict;
+    renderRegionalCartogram();
+    restoreFocus(`[data-cg-district="${CSS.escape(activeCartogramDistrict)}"]`);
+    playSfx("click");
+    return;
+  }
+
+  const sortBtn = target.closest<HTMLButtonElement>("[data-cg-sort]");
+  if (sortBtn?.dataset.cgSort === "geo" || sortBtn?.dataset.cgSort === "topup") {
+    activeCartogramSort = sortBtn.dataset.cgSort;
+    renderRegionalCartogram();
+    restoreFocus(`[data-cg-sort="${CSS.escape(activeCartogramSort)}"]`);
+    playSfx("click");
+  }
+});
 
 document.getElementById("fund-topup-region")?.addEventListener("change", (ev) => {
   const val = (ev.target as HTMLSelectElement).value;
   if (val) {
     activeTopUpRegionId = val;
+    renderRegionalCartogram();
     renderRegionalTopUpCalculator();
     playSfx("click");
   }
