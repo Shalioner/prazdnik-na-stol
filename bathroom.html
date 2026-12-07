@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>X5 · Выручаем — Санузел</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="preload" as="fetch" crossorigin href="./assets/x5/X5_Bathroom_Kit.glb" />
+    <style id="x5-fouc-guard">
+      html, body { margin: 0; background: #f2f7f1; }
+      .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
+      .edge-tab svg { width: 22px; height: 22px; }
+    </style>
+    <link rel="stylesheet" href="/src/styles/x5-ui.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./sl-ui/dock-navigation/buttons.css" />
+    <script src="./sl-ui/dock-navigation/buttons.js" defer></script>
+  </head>
+  <body>
+    <div id="scene-wrap"></div>
+    <div class="speech-bubble" id="speech-bubble">Выбери уход справа</div>
+
+    <!-- Unified Shell Top HUD & Modals injected by x5-shell.js -->
+    <span style="display:none">
+      <span id="stat-clean-bar"></span>
+      <button id="btn-male"></button><button id="btn-female"></button>
+      <button id="btn-profile-bath"></button><button id="bath-prof-close"></button>
+      <div id="bath-profile-modal"></div><button id="btn-dirty"></button>
+    </span>
+
+    <!-- Iconic X5 Green Side Edge Tabs -->
+    <a class="edge-tab left" href="./room.html" title="Вернуться в гостиную">
+      <svg width="22" height="22" class="edge-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 18l-6-6 6-6"/></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="10" width="18" height="7" rx="2"/><path d="M5 10V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M5 17v2m14-2v2"/></svg>
+    </a>
+
+    <button class="edge-tab right" id="btn-toggle-care" title="Процедуры ухода">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8"/><path d="M9 10h.01M15 10h.01M9 15a4 4 0 0 0 6 0"/></svg>
+      <svg width="22" height="22" class="edge-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+
+    <!-- Collapsible Care Popover (hidden by default so scene breathes!) -->
+    <div class="care-popover" id="care-popover">
+      <button class="care-item" id="act-foam">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="14" r="4"/><circle cx="16.5" cy="9.5" r="2.5"/><circle cx="14" cy="17.5" r="1.5"/></svg>
+        <span>Умыться у раковины</span>
+      </button>
+      <button class="care-item" id="act-shower">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 11h16M7 11a5 5 0 0 1 10 0M8 15v2m4-2v3m4-3v2"/></svg>
+        <span>Тропический душ</span>
+      </button>
+      <button class="care-item" id="act-teeth">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"/></svg>
+        <span>Почистить зубы</span>
+      </button>
+    </div>
+
+    <!-- Hidden legacy profile placeholders -->
+    <div style="display:none"><button id="bath-prof-close-x"></button></div>
+
+    <!-- Clean Status Pill & Unified Bottom Dock + Collapsible Bathroom Tier Drawer -->
+    <div class="game-bottom">
+      <div class="x5-drawer" id="bath-tier-drawer" style="width:auto;">
+        <div class="variants-row">
+          <button class="var-card is-active" id="tier-base">Ур. 1 · Базовая</button>
+          <button class="var-card" id="tier-cozy">Ур. 2 · Уютная</button>
+          <button class="var-card" id="tier-full">Ур. 3 · С ванной</button>
+        </div>
+      </div>
+      <div class="mini-status-pill">
+        <span class="dot" id="stat-clean-dot"></span>
+        <span>Чистота <b id="stat-clean-val">100%</b></span>
+      </div>
+      <div id="x5-unified-dock-wrap"></div>
+    </div>
+
+    <footer class="x5-hud-footer"><a href="./fund.html">Для фонда и жюри</a> · <span>Конкурсный прототип (не оферта · 0-PII, 152-ФЗ) · Названия и товарные знаки принадлежат их правообладателям; проект независимый и не аффилирован с X5</span></footer>
+
+    <script type="module" src="/src/pages/bathroom.ts"></script>
+  </body>
+</html>

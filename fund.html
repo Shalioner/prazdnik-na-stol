@@ -1,0 +1,2108 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Кабинет БФ «Выручаем» — карта 85 регионов и доплата до равного стола</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <style id="x5-fouc-guard">
+      html, body { margin: 0; background: #f2f7f1; }
+      .modal-backdrop:not(.open), .x5-drawer:not(.open), .care-popover:not(.open), .speech-bubble:not(.show), .city-roster-drop:not(.open) { display: none; }
+      .edge-tab svg { width: 22px; height: 22px; }
+    </style>
+    <link rel="stylesheet" href="/src/styles/x5-ui.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./sl-ui/dock-navigation/buttons.css" />
+    <script src="./sl-ui/dock-navigation/buttons.js" defer></script>
+    <style>
+      html, body {
+        overflow: hidden;
+        background: #f3f6f1;
+      }
+      .fund-scroll-shell {
+        position: fixed;
+        inset: 58px 0 90px 0;
+        overflow-y: auto;
+        padding: 6px 18px 22px;
+      }
+      @media (max-width: 640px) {
+        .fund-scroll-shell {
+          inset: 106px 0 96px 0;
+          padding: 8px 12px 24px;
+        }
+      }
+      .fund-page {
+        max-width: 1120px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .fund-page > .ach-hero {
+        padding: 9px 15px;
+        gap: 6px;
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .fund-hero-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .fund-page > .ach-hero h1 {
+        font-size: 18px;
+        line-height: 1.2;
+        margin: 0;
+      }
+      .fund-page > .ach-hero p {
+        font-size: 12px;
+        line-height: 1.3;
+        margin: 0;
+        max-width: none;
+      }
+      .card-panel {
+        background: #fff;
+        border: 1px solid var(--x5-rule);
+        border-radius: 18px;
+        padding: 13px 16px;
+        box-shadow: 0 4px 16px rgba(25, 48, 34, 0.05);
+      }
+      .fund-kicker {
+        display: inline-block;
+        font-size: 10.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #246e1d;
+        background: #eaf6e8;
+        border: 1px solid rgba(63, 165, 53, 0.3);
+        border-radius: 999px;
+        padding: 1px 9px;
+        margin-bottom: 4px;
+      }
+      .fund-toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 2px;
+      }
+      .fund-toc a {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--x5-ink);
+        background: var(--x5-sage-paper);
+        border: 1px solid var(--x5-rule);
+        border-radius: 999px;
+        padding: 3px 8px;
+        text-decoration: none;
+      }
+      .fund-toc a:hover {
+        border-color: #3fa535;
+        color: #246e1d;
+      }
+      .fund-section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .fund-section-head h2,
+      .card-panel > h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
+        font-weight: 800;
+        color: var(--x5-ink);
+      }
+      .fund-section-head h2 { margin-bottom: 0; }
+      .fund-list {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--x5-secondary);
+      }
+      .fund-list li { margin-bottom: 5px; }
+      .fund-list b { color: var(--x5-ink); }
+      .contrast-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 12px;
+      }
+      .fund-compare-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .fund-compare-card {
+        border: 1px solid var(--x5-rule);
+        border-radius: 14px;
+        padding: 12px 13px;
+        background: var(--x5-sage-paper);
+      }
+      .fund-compare-card b { font-size: 13px; color: var(--x5-ink); }
+      .fund-compare-val { font-size: 13px; font-weight: 800; color: #246e1d; margin-top: 4px; }
+      .fund-compare-sub { font-size: 12px; color: var(--x5-secondary); margin-top: 3px; line-height: 1.4; }
+      .fund-sources-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 10px;
+      }
+      .fund-source-item {
+        border: 1px solid var(--x5-rule);
+        border-radius: 13px;
+        padding: 11px 13px;
+        background: #fbfdfb;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--x5-secondary);
+      }
+      .fund-source-item a {
+        color: #246e1d;
+        font-weight: 800;
+        text-decoration: underline;
+      }
+      .code-pre {
+        background: #14221a;
+        color: #dcfce7;
+        padding: 12px;
+        border-radius: 12px;
+        font-size: 11.5px;
+        overflow-x: auto;
+        margin: 0;
+      }
+      .fund-toast {
+        position: fixed;
+        bottom: 112px;
+        left: 50%;
+        transform: translateX(-50%) translateY(8px);
+        z-index: 40;
+        background: rgba(25, 48, 34, 0.94);
+        color: #fff;
+        padding: 9px 16px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 700;
+        box-shadow: 0 10px 26px rgba(15, 36, 23, 0.25);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s, transform 0.2s;
+      }
+      .fund-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+      .admin-controls-stack {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        margin: 10px 0 12px;
+      }
+      .admin-view-tabs,
+      .admin-mode-bar {
+        display: inline-flex;
+        flex-wrap: nowrap;
+        max-width: 100%;
+      }
+      .admin-view-tabs .seg-btn,
+      .admin-mode-bar .seg-btn {
+        font-size: 12px;
+        font-weight: 700;
+        padding: 0 10px;
+        height: 30px;
+        font-variant-numeric: tabular-nums;
+      }
+      .admin-period-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        margin: 0 0 10px;
+        padding: 7px 10px;
+        border-radius: 12px;
+        border: 1px solid var(--x5-rule);
+        background: #f8fbf7;
+      }
+      .admin-period-presets {
+        display: inline-flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 4px;
+        max-width: 100%;
+      }
+      .admin-period-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--x5-secondary);
+        font-size: 11.5px;
+        font-weight: 800;
+        line-height: 1;
+        padding: 6px 9px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        transition: background 0.14s, color 0.14s, border-color 0.14s, box-shadow 0.14s;
+      }
+      .admin-period-btn:hover {
+        background: #eaf5e8;
+        color: var(--x5-ink);
+      }
+      .admin-period-btn.active {
+        background: #24842a;
+        color: #fff;
+        border-color: #1f6f24;
+        box-shadow: 0 2px 6px rgba(36, 132, 42, 0.22);
+      }
+      .admin-date-range {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: nowrap;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--x5-secondary);
+      }
+      .admin-date-range label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+      .admin-date-range input[type="date"] {
+        font-size: 11.5px;
+        padding: 4px 7px;
+        border-radius: 8px;
+        border: 1px solid var(--x5-rule);
+        background: #fff;
+        color: var(--x5-ink);
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 640px) {
+        .admin-period-bar {
+          padding: 8px;
+          gap: 7px;
+        }
+        .admin-period-presets {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 4px;
+          width: 100%;
+        }
+        .admin-period-btn {
+          text-align: center;
+          padding: 6px 2px;
+          font-size: 11px;
+        }
+        .admin-date-range {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+          width: 100%;
+        }
+        .admin-date-range label {
+          justify-content: space-between;
+        }
+        .admin-date-range input[type="date"] {
+          width: 100%;
+          min-width: 0;
+        }
+      }
+      @media (max-width: 780px) {
+        .admin-view-tabs,
+        .admin-mode-bar {
+          flex-wrap: wrap;
+          width: 100%;
+        }
+        .admin-view-tabs .x5-pill-slider,
+        .admin-mode-bar .x5-pill-slider {
+          display: none !important;
+        }
+        .admin-view-tabs .seg-btn.active,
+        .admin-mode-bar .seg-btn.active {
+          background: #fff !important;
+          color: var(--x5-ink) !important;
+          box-shadow: 0 2px 6px rgba(25, 48, 34, 0.12) !important;
+        }
+        .admin-view-tabs .seg-btn,
+        .admin-mode-bar .seg-btn {
+          white-space: normal;
+          height: auto;
+          min-height: 30px;
+          padding: 5px 10px;
+          text-align: left;
+        }
+      }
+      .admin-banner {
+        border-radius: 12px;
+        padding: 10px 13px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        margin-bottom: 12px;
+        border: 1px solid #cde4cb;
+        background: #f4faf3;
+        color: #1c3a22;
+      }
+      .admin-banner.is-sim {
+        border-color: #f5c26b;
+        background: #fffbeb;
+        color: #78350f;
+      }
+      .admin-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      @media (max-width: 640px) {
+        .admin-kpi-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .admin-kpi-card {
+          padding: 10px;
+        }
+        .admin-kpi-val {
+          font-size: 17px;
+        }
+      }
+      .admin-details-panel {
+        border: 1px solid var(--x5-rule);
+        border-radius: 14px;
+        background: #fbfdfb;
+        margin-bottom: 12px;
+      }
+      .admin-details-summary {
+        cursor: pointer;
+        list-style: none;
+        padding: 10px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px 12px;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--x5-ink);
+      }
+      .admin-details-summary::-webkit-details-marker {
+        display: none;
+      }
+      .admin-details-body {
+        padding: 0 14px 14px;
+        border-top: 1px solid #edf2ec;
+      }
+      .admin-details-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .admin-kpi-card {
+        border: 1px solid var(--x5-rule);
+        border-radius: 14px;
+        padding: 12px 14px;
+        background: #fbfdfb;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .admin-kpi-label {
+        font-size: 11px;
+        font-weight: 800;
+        color: var(--x5-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .admin-kpi-val {
+        font-size: 22px;
+        font-weight: 900;
+        color: #164e1f;
+        margin: 4px 0 3px;
+        line-height: 1.15;
+        word-break: break-word;
+        font-variant-numeric: tabular-nums;
+      }
+      .admin-kpi-sub {
+        font-size: 12px;
+        color: var(--x5-secondary);
+        line-height: 1.4;
+      }
+      .admin-viz-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .admin-viz-box {
+        border: 1px solid var(--x5-rule);
+        border-radius: 14px;
+        padding: 14px 15px;
+        background: #fff;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .admin-viz-box h3 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        font-weight: 900;
+        color: var(--x5-ink);
+      }
+      .admin-chart-svg,
+      .admin-sparkline-svg {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+      .admin-chart-svg {
+        width: 100%;
+      }
+      .admin-sparkline-svg {
+        width: 88px;
+        height: 26px;
+        flex-shrink: 0;
+      }
+      .admin-checklist {
+        list-style: none;
+        margin: 4px 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .admin-check-step {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--x5-rule);
+        background: var(--x5-sage-paper);
+        font-size: 12px;
+      }
+      .admin-check-step.is-done {
+        border-color: #bfe0bc;
+        background: #f2fbf1;
+      }
+      .admin-check-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
+        background: #e9efe9;
+        color: var(--x5-secondary);
+      }
+      .admin-check-step.is-done .admin-check-badge {
+        background: #dff3dd;
+        color: #1c6218;
+      }
+      .admin-bar-row {
+        margin-bottom: 7px;
+      }
+      .admin-bar-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        margin-bottom: 3px;
+      }
+      .admin-bar-track {
+        height: 7px;
+        border-radius: 999px;
+        background: #eaf1e8;
+        overflow: hidden;
+      }
+      .admin-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: #3fa535;
+      }
+      .admin-cohort-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 10px;
+        margin-top: 8px;
+      }
+      .admin-cohort-card {
+        border-radius: 12px;
+        padding: 11px 12px;
+        border: 1px solid #d5e6d3;
+        background: #f5fbf4;
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+      .admin-cohort-card.baseline {
+        border-color: var(--x5-rule);
+        background: #f8faf8;
+      }
+      .admin-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      .admin-filter-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .admin-filter-row select,
+      .admin-filter-row input[type="search"] {
+        font-size: 12px;
+        padding: 5px 9px;
+        border-radius: 10px;
+        border: 1px solid var(--x5-rule);
+        background: #fff;
+        color: var(--x5-ink);
+        max-width: 100%;
+      }
+      .admin-filter-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid #2d8625;
+        background: #eaf6e8;
+        color: #193022;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .admin-filter-chip[hidden] {
+        display: none !important;
+      }
+      .admin-table-wrap {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto;
+        border: 1px solid var(--x5-rule);
+        border-radius: 12px;
+      }
+      .admin-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        min-width: 540px;
+        font-variant-numeric: tabular-nums;
+      }
+      .admin-table th,
+      .admin-table td {
+        padding: 7px 9px;
+        text-align: left;
+        border-bottom: 1px solid #edf2ec;
+      }
+      .admin-table th {
+        background: #f5f9f4;
+        font-weight: 800;
+        color: var(--x5-ink);
+        white-space: nowrap;
+      }
+      .admin-pill-tag {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        background: #eaf6e8;
+        color: #1f6219;
+      }
+      .admin-pill-tag.info {
+        background: #e0f2fe;
+        color: #075985;
+      }
+      .admin-pill-tag.warn {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .admin-pill-tag.danger {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .admin-table tbody tr.is-selectable {
+        cursor: pointer;
+        transition: background 0.12s;
+      }
+      .admin-table tbody tr.is-selectable:hover {
+        background: #f3faf2;
+      }
+      .admin-table tbody tr.is-selected {
+        background: #eaf6e8;
+      }
+      .hash-pill {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 7px;
+        background: #eef5ed;
+        border: 1px solid #cfe2cb;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        color: #193022;
+        white-space: nowrap;
+      }
+      .impact-trace-panel {
+        margin-top: 12px;
+        padding: 13px 14px;
+        border-radius: 12px;
+        border: 1px solid #bfe0bc;
+        background: #f7fbf6;
+      }
+      .impact-trace-panel[hidden] {
+        display: none !important;
+      }
+      .impact-trace-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .impact-steps-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      @media (max-width: 640px) {
+        .impact-steps-row {
+          grid-template-columns: 1fr;
+        }
+      }
+      .impact-step {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 9px;
+        border-radius: 10px;
+        border: 1px solid var(--x5-rule);
+        background: #fff;
+        font-size: 11.5px;
+        color: var(--x5-secondary);
+      }
+      .impact-step span {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 999px;
+        background: #edf2ec;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+      .impact-step.is-done {
+        border-color: #bfe0bc;
+        background: #f1faf0;
+        color: #193022;
+      }
+      .impact-step.is-done span {
+        background: #24842a;
+        color: #fff;
+      }
+      .impact-step.is-current {
+        box-shadow: 0 0 0 1px #24842a inset;
+      }
+      .impact-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 10px;
+      }
+      .impact-meta-box {
+        padding: 10px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--x5-rule);
+        background: #fff;
+        font-size: 12px;
+      }
+      .impact-cat-row {
+        margin-bottom: 6px;
+      }
+      .impact-cat-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 11.5px;
+        margin-bottom: 3px;
+      }
+      .impact-pool-box {
+        margin-top: 8px;
+        padding-top: 7px;
+        border-top: 1px dashed #d5e6d3;
+      }
+      .impact-items-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .impact-item-chip {
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #fff;
+        border: 1px solid var(--x5-rule);
+        color: var(--x5-ink);
+      }
+      .impact-honesty-foot {
+        margin-top: 10px;
+        padding-top: 9px;
+        border-top: 1px dashed #cfe2cb;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 11.5px;
+      }
+      .admin-import-panel {
+        border: 1px dashed #69a962;
+        background: #f4faf3;
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+      }
+      .admin-games-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .admin-games-chips span {
+        font-size: 11.5px;
+        font-weight: 700;
+        background: #f1f6f0;
+        border: 1px solid var(--x5-rule);
+        border-radius: 999px;
+        padding: 3px 9px;
+        color: var(--x5-ink);
+      }
+      .admin-chart-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        margin-top: 6px;
+        font-size: 11px;
+        color: #4b6354;
+        align-items: center;
+      }
+      .admin-chart-meta span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .admin-chart-meta i {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        flex-shrink: 0;
+      }
+      .admin-tip-target {
+        cursor: pointer;
+      }
+      .admin-chart-tooltip {
+        position: fixed;
+        z-index: 90;
+        pointer-events: none;
+        max-width: 290px;
+        background: rgba(20, 38, 27, 0.96);
+        color: #f3faf4;
+        border: 1px solid rgba(114, 209, 104, 0.35);
+        border-radius: 10px;
+        padding: 7px 10px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        box-shadow: 0 10px 26px rgba(10, 26, 16, 0.32);
+        opacity: 0;
+        transition: opacity 0.12s ease;
+      }
+      .admin-chart-tooltip.is-visible,
+      .admin-chart-tooltip.show {
+        opacity: 1;
+      }
+      .admin-chart-tooltip[hidden] {
+        display: none !important;
+      }
+      .admin-bar-btn {
+        display: block;
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        padding: 4px 6px;
+        margin: 0 0 4px;
+        cursor: pointer;
+        transition: background 0.14s, border-color 0.14s;
+      }
+      .admin-bar-btn:hover {
+        background: #f3faf2;
+        border-color: #cde4cb;
+      }
+      .admin-bar-btn.is-filtered {
+        background: #eaf6e8;
+        border-color: #24842a;
+      }
+      .admin-cuped-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #f5faf4;
+        border: 1px solid #d5e6d3;
+        font-size: 12px;
+      }
+      .admin-cuped-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-weight: 700;
+        color: var(--x5-ink);
+      }
+      .admin-cuped-result {
+        grid-column: 1 / -1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        padding-top: 6px;
+        border-top: 1px dashed #c2d9c0;
+        font-size: 12px;
+      }
+      .admin-kpi-head-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      /* Offline 85-region Russia tile-grid cartogram (Task G) */
+      #fund-region-cartogram {
+        padding: 14px;
+        border-radius: 14px;
+        background: #f8fbf8;
+        border: 1px solid #d5e6d3;
+        margin-bottom: 12px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .cg-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 5px;
+      }
+      .cg-sort-group,
+      .cg-filters,
+      .cg-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        align-items: center;
+      }
+      .cg-legend {
+        font-size: 11px;
+        color: var(--x5-secondary);
+        margin-bottom: 5px;
+      }
+      .cg-leg-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .cg-swatch {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        border: 1px solid transparent;
+      }
+      .cg-nox5-dot {
+        display: inline-block;
+        font-weight: 900;
+        color: #7f1d1d;
+        font-size: 14px;
+        line-height: 1;
+      }
+      .cg-filters {
+        margin-bottom: 6px;
+      }
+      .cg-chip {
+        border: 1px solid #c7d9c6;
+        background: #ffffff;
+        color: var(--x5-ink);
+        border-radius: 999px;
+        padding: 3px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .cg-chip.active {
+        background: #2e8b22;
+        border-color: #2e8b22;
+        color: #ffffff;
+      }
+      .cg-selected-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: #ffffff;
+        border: 1px solid #b7dfb4;
+        margin-bottom: 7px;
+        font-size: 12px;
+      }
+      .cg-geo-grid {
+        display: grid;
+        grid-template-columns: repeat(17, minmax(0, 1fr));
+        gap: 3px;
+        width: 100%;
+      }
+      .cg-list-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+        gap: 5px;
+        width: 100%;
+      }
+      .cg-tile {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        padding: 3px 2px;
+        min-height: 34px;
+        min-width: 0;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform 0.12s ease, box-shadow 0.12s ease;
+      }
+      .cg-tile:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 3px 10px rgba(15, 29, 18, 0.12);
+      }
+      .cg-tile.is-selected {
+        outline: 2.5px solid #162119;
+        outline-offset: 1px;
+        box-shadow: 0 0 0 4px rgba(46, 139, 34, 0.25);
+        z-index: 2;
+      }
+      .cg-tile.is-dimmed {
+        opacity: 0.35;
+      }
+      .cg-code {
+        font-size: 10px;
+        font-weight: 900;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .cg-val {
+        font-size: 9.5px;
+        font-weight: 700;
+        line-height: 1.05;
+        white-space: nowrap;
+      }
+      .cg-nox5 {
+        margin-left: 1px;
+        font-weight: 900;
+        color: #7f1d1d;
+      }
+      .cg-tier-ok {
+        background: #dcfce7;
+        border-color: #4ade80;
+        color: #14532d;
+      }
+      .cg-tier-mid {
+        background: #fef3c7;
+        border-color: #f59e0b;
+        color: #78350f;
+      }
+      .cg-tier-high {
+        background: #ffedd5;
+        border-color: #ea580c;
+        color: #7c2d12;
+      }
+      .cg-tier-critical {
+        background: #fee2e2;
+        border-color: #dc2626;
+        color: #7f1d1d;
+      }
+      @media (max-width: 780px) {
+        .cg-geo-grid {
+          grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+        }
+        .cg-geo-grid .cg-tile {
+          grid-column: auto !important;
+          grid-row: auto !important;
+          min-height: 44px;
+        }
+        .cg-geo-grid .cg-tile.is-dimmed {
+          display: none;
+        }
+        .cg-code {
+          font-size: 10.5px;
+        }
+        .cg-val {
+          font-size: 10px;
+        }
+      }
+      .fund-soft-details {
+        border: 1px solid #d5e6d3;
+        border-radius: 12px;
+        background: #f8fbf8;
+        margin-top: 10px;
+      }
+      .fund-soft-details > summary {
+        cursor: pointer;
+        list-style: none;
+        padding: 9px 12px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px 10px;
+        min-width: 0;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--x5-ink);
+      }
+      .fund-soft-details > summary::-webkit-details-marker {
+        display: none;
+      }
+      .fund-soft-details > summary::after {
+        content: "▾";
+        font-size: 12px;
+        color: #1f6618;
+        margin-left: auto;
+        transition: transform 0.2s ease;
+      }
+      .fund-soft-details[open] > summary::after {
+        transform: rotate(180deg);
+      }
+      .fund-soft-details-body {
+        padding: 10px 12px 12px;
+        border-top: 1px solid #e4efe3;
+        overflow-wrap: anywhere;
+      }
+      .fund-soft-details-body code {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .fund-soft-details-body .fund-matrix-table {
+        min-width: 520px;
+      }
+      .fund-soft-details-body .fund-matrix-table th {
+        white-space: nowrap;
+      }
+      .fund-value-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+        gap: 10px;
+      }
+      .fund-value-card {
+        padding: 11px 13px;
+        border-radius: 13px;
+        border: 1px solid var(--x5-rule);
+        background: #f8fbf8;
+      }
+      .fund-value-card b {
+        display: block;
+        font-size: 13px;
+        color: var(--x5-ink);
+        margin-bottom: 4px;
+      }
+      .fund-value-card p {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.42;
+        color: var(--x5-secondary);
+      }
+      .fund-roadmap-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .fund-roadmap-step {
+        padding: 9px 11px;
+        border-radius: 11px;
+        border: 1px solid #d5e6d3;
+        background: #fbfdfb;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--x5-secondary);
+      }
+      .fund-roadmap-step b {
+        display: block;
+        color: var(--x5-ink);
+        margin-bottom: 2px;
+      }
+      .fund-boundary-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid #d5e6d3;
+        background: #fbfdfb;
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+      .fund-boundary-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 8px;
+      }
+      abbr[title] {
+        text-decoration: underline dotted var(--x5-secondary);
+        text-underline-offset: 2px;
+        cursor: help;
+      }
+      @media print {
+        @page {
+          size: A4 portrait;
+          margin: 10mm;
+        }
+        html,
+        body {
+          width: 100% !important;
+          max-width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          overflow: visible !important;
+          height: auto !important;
+          background: #ffffff !important;
+          color: #111111 !important;
+          font-size: 9pt !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        #x5-unified-top,
+        #x5-unified-dock-wrap,
+        #fund-toast,
+        #admin-chart-tooltip,
+        .fund-toc,
+        .no-print,
+        .fund-hero-actions,
+        .admin-toolbar,
+        .admin-controls-stack,
+        .admin-period-bar,
+        .btn-primary,
+        .btn-secondary,
+        .cg-filters,
+        .cg-mode-switch,
+        .cg-selected-bar a,
+        .cg-selected-bar button,
+        #fund-iframe-section,
+        .x5-drawer,
+        .modal-backdrop {
+          display: none !important;
+        }
+        .fund-scroll-shell {
+          position: static !important;
+          inset: auto !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          overflow: visible !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          height: auto !important;
+        }
+        .fund-page {
+          width: 100% !important;
+          max-width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          gap: 7pt !important;
+        }
+        .card-panel,
+        .fund-page > .ach-hero {
+          width: 100% !important;
+          max-width: 100% !important;
+          box-shadow: none !important;
+          border: 0.75pt solid #cfd9cf !important;
+          border-radius: 5pt !important;
+          padding: 8pt 10pt !important;
+          break-inside: auto !important;
+          overflow: visible !important;
+        }
+        .card-panel > h2,
+        .fund-section-head {
+          break-after: avoid !important;
+          font-size: 12pt !important;
+        }
+        .contrast-grid,
+        .fund-compare-grid,
+        .fund-sources-grid,
+        .admin-viz-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          gap: 6pt !important;
+        }
+        .cg-geo-grid {
+          grid-template-columns: repeat(17, minmax(0, 1fr)) !important;
+          gap: 1.5pt !important;
+          width: 100% !important;
+        }
+        .cg-tile {
+          display: flex !important;
+          min-height: 22pt !important;
+          padding: 1.5pt 1pt !important;
+          border-radius: 3pt !important;
+        }
+        .cg-code {
+          font-size: 6pt !important;
+        }
+        .cg-val {
+          font-size: 5.5pt !important;
+        }
+        .code-pre {
+          white-space: pre-wrap !important;
+          word-break: break-word !important;
+          font-size: 7.5pt !important;
+          overflow: visible !important;
+        }
+        table,
+        .admin-table {
+          width: 100% !important;
+          min-width: 0 !important;
+          table-layout: fixed !important;
+          font-size: 7.8pt !important;
+        }
+        th,
+        td {
+          white-space: normal !important;
+          word-break: break-word !important;
+          padding: 3pt 4pt !important;
+        }
+        svg {
+          max-width: 100% !important;
+          height: auto !important;
+        }
+        .fund-compare-card,
+        .admin-kpi,
+        .admin-chart-card,
+        .fund-source-item,
+        #fund-region-cartogram,
+        #fund-topup-calculator {
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="x5-unified-top" class="game-top"></div>
+    <div id="fund-toast" class="fund-toast" role="status" aria-live="polite"></div>
+    <div id="admin-chart-tooltip" class="admin-chart-tooltip" role="tooltip" aria-hidden="true" hidden></div>
+
+    <main class="fund-scroll-shell" id="fund-main-shell">
+      <div class="fund-page">
+        <section class="ach-hero">
+          <div class="fund-hero-top">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h1>БФ «Выручаем»: доплата по 85 регионам и инструменты фонда</h1>
+              <span class="fund-kicker" style="margin-bottom:0;">85 субъектов · <abbr title="0-PII, 152-ФЗ: персональные данные не собираются">без ПДн</abbr></span>
+            </div>
+            <div class="fund-hero-actions" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <a class="btn-primary" href="./index.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:5px 11px;font-size:12px;white-space:nowrap;">Семье (корзина)</a>
+              <a class="btn-secondary" href="./room.html" data-stage2-only="1" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:5px 10px;font-size:12px;white-space:nowrap;">3D-тамагочи</a>
+              <button type="button" class="btn-secondary" id="btn-fund-print-pdf" style="padding:5px 10px;font-size:12px;white-space:nowrap;">Печать / PDF</button>
+            </div>
+          </div>
+          <p>
+            Кликните регион на карте, чтобы рассчитать доплату к 5&nbsp;000&nbsp;₽ на <code>N</code> семей, сверить чеки CSV или проверить стенд касс/ОФД.
+          </p>
+          <nav class="fund-toc" aria-label="Разделы страницы">
+            <a href="#fund-rosstat">1. Карта и доплата</a>
+            <a href="#fund-verify-pilot">2. Сверка чеков</a>
+            <a href="#fund-integration-stand">3. Стенд касс/ОФД</a>
+            <a href="#fund-roadmap-section">4. Интеграция и границы</a>
+            <a href="#fund-admin-monitor">5. Пульт и iframe</a>
+          </nav>
+        </section>
+
+        <!-- 1. Карта 85 регионов и калькулятор доплаты до равного стола (Первый экран для руководителя фонда) -->
+        <section class="card-panel" id="fund-rosstat">
+          <div id="fund-impact-section">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0 0 4px;">1. Карта 85 регионов и доплата фонда до равного стола</h2>
+                <div class="x5-sub" id="fund-impact-median-note">Медианная стоимость полной корзины (25 поз., официальные цены Росстата без демо-скидок) по 85 субъектам РФ без локальных правок CSV</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn-secondary" data-fund-budget="500000" style="padding:5px 10px;font-size:12px;">500 тыс. ₽</button>
+                <button type="button" class="btn-primary" data-fund-budget="1000000" style="padding:5px 10px;font-size:12px;">1 млн ₽</button>
+                <button type="button" class="btn-secondary" data-fund-budget="5000000" style="padding:5px 10px;font-size:12px;">5 млн ₽</button>
+                <button type="button" class="btn-secondary" id="btn-export-fund-impact-csv" style="padding:5px 10px;font-size:12px;">Скачать CSV (85 рег.)</button>
+              </div>
+            </div>
+
+            <div id="fund-region-cartogram" role="region" aria-label="Интерактивная картограмма 85 регионов РФ по доплате"></div>
+
+            <div id="fund-topup-calculator" style="padding:14px;border-radius:14px;background:#f8fbf8;border:1px solid #d5e6d3;margin-bottom:12px;">
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;">
+                <label style="flex:1 1 240px;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+                  Регион РФ (85 субъектов)
+                  <select id="fund-topup-region" style="width:100%;max-width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:13px;font-weight:700;color:var(--x5-ink);"></select>
+                </label>
+                <div style="display:flex;flex-direction:column;gap:4px;max-width:100%;">
+                  <span style="font-size:12px;font-weight:800;color:var(--x5-secondary);">Количество семей (N)</span>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <input id="fund-topup-families" type="number" min="1" max="100000" step="1" value="100" aria-label="Количество семей" style="width:84px;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:13px;font-weight:800;" />
+                    <button type="button" class="btn-secondary" data-topup-families="10" style="padding:5px 9px;font-size:12px;">10</button>
+                    <button type="button" class="btn-secondary" data-topup-families="50" style="padding:5px 9px;font-size:12px;">50</button>
+                    <button type="button" class="btn-primary" data-topup-families="100" style="padding:5px 9px;font-size:12px;">100</button>
+                    <button type="button" class="btn-secondary" data-topup-families="200" style="padding:5px 9px;font-size:12px;">200</button>
+                  </div>
+                </div>
+              </div>
+              <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));margin-top:0;">
+                <div class="fund-compare-card" style="background:#fffdf7;border-color:#f3d29c;">
+                  <b style="color:#9a5b08;">Без доплаты · фиксированный сертификат 5&nbsp;000&nbsp;₽</b>
+                  <div id="fund-topup-without" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+                </div>
+                <div class="fund-compare-card" style="background:#f4fbf3;border-color:#b7dfb4;">
+                  <b style="color:#15803d;">С региональной доплатой до равного стола (25 поз.)</b>
+                  <div id="fund-topup-with" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+                </div>
+              </div>
+              <div id="fund-stress-test-box" style="margin-top:10px;padding:10px 12px;border-radius:12px;background:#ffffff;border:1px solid #d5e6d3;">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+                  <b style="font-size:12.5px;color:var(--x5-ink);">Стресс-тест устойчивости бюджета (офлайн, Росстат):</b>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <button type="button" class="btn-primary" data-stress-preset="base" style="padding:4px 9px;font-size:11.5px;">База (Росстат)</button>
+                    <button type="button" class="btn-secondary" data-stress-preset="shock10" style="padding:4px 9px;font-size:11.5px;">Рост цен +10%</button>
+                    <button type="button" class="btn-secondary" data-stress-preset="shock20" style="padding:4px 9px;font-size:11.5px;">Рост цен +20%</button>
+                    <button type="button" class="btn-secondary" data-stress-preset="no_chicken" style="padding:4px 9px;font-size:11.5px;">Нет курицы (замена на индейку)</button>
+                  </div>
+                </div>
+                <div id="fund-stress-result" style="margin-top:8px;font-size:12px;line-height:1.5;color:var(--x5-secondary);display:flex;flex-direction:column;gap:3px;"></div>
+              </div>
+            </div>
+
+            <div class="fund-compare-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));">
+              <div class="fund-compare-card">
+                <b style="color:#15803d;">Доплата не нужна · Топ-5 доступных регионов (по себест. стола)</b>
+                <div id="fund-impact-affordable" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+              </div>
+              <div class="fund-compare-card">
+                <b style="color:#b91c1c;">Максимальная доплата до равного стола · Топ-5 регионов</b>
+                <div id="fund-impact-expensive" style="margin-top:8px;font-size:12.5px;line-height:1.55;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="fund-custom-csv-box" style="margin-top:12px;padding:10px 14px;border-radius:12px;background:#f4faf3;border:1px solid #cde4cb;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1 1 240px;">
+                <b style="font-size:13.5px;color:var(--x5-ink);">Свой прайс 1 магазина (CSV, локально)</b>
+                <div class="x5-sub" id="fund-csv-status" style="margin-top:2px;font-weight:700;">Активны цены Росстата (окт. 2026). Свой CSV пересчитает конструктор, не меняя карту 85 регионов.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <label class="btn-primary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить CSV
+                  <input type="file" id="fund-csv-file" accept=".csv,text/csv" style="display:none;" />
+                </label>
+                <button type="button" class="btn-secondary" id="btn-dl-csv-template" style="padding:5px 10px;font-size:12px;">Шаблон CSV (Excel ;)</button>
+                <button type="button" class="btn-secondary" id="btn-load-demo-csv" style="padding:5px 11px;font-size:12px;">Демо-прайс (−12%)</button>
+                <button type="button" class="btn-secondary" id="btn-reset-custom-csv" style="padding:5px 10px;font-size:12px;display:none;">Сбросить на Росстат</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="x5-sub" style="margin-top:8px;">Росстат, окт. 2026 · 85 субъектов (23 прямые + 2 индексные позиции).</div>
+
+          <details class="fund-soft-details">
+            <summary>Методика цен Росстата и сравнение 3 типовых регионов</summary>
+            <div class="fund-soft-details-body">
+              <div class="fund-compare-grid" id="fund-rosstat-compare" style="margin-top:0;">
+                <div class="fund-compare-card">
+                  <b>Краснодарский край · с. Моревка (5 000 ₽)</b>
+                  <div class="fund-compare-val" id="fund-cmp-south">—</div>
+                  <div class="fund-compare-sub" id="fund-cmp-south-edlp">—</div>
+                </div>
+                <div class="fund-compare-card">
+                  <b>Якутия · г. Якутск · «Пятёрочка» (5 000 ₽)</b>
+                  <div class="fund-compare-val" id="fund-cmp-north" style="color:#b91c1c;">—</div>
+                  <div class="fund-compare-sub" id="fund-cmp-north-edlp">—</div>
+                </div>
+                <div class="fund-compare-card">
+                  <b>Москва · мегаполис (5 000 ₽)</b>
+                  <div class="fund-compare-val" id="fund-cmp-mow">—</div>
+                  <div class="fund-compare-sub" id="fund-cmp-mow-edlp">—</div>
+                </div>
+              </div>
+              <ul class="fund-list" style="margin-top:10px;">
+                <li><b>Источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены (окт. 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>) по 85 субъектам (23 прямые + 2 индексные позиции).</li>
+                <li><b>Сети X5:</b> <span id="fund-chains-source-note">Оценка присутствия по открытым данным (декабрь 2026); в продакшне заменяется реестром магазинов.</span> Сравнение с «Чижик» (оценочно −14%) и тумблер скидки −5% — расчётный ориентир, не оферта.</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- Полоска ценности (строго НИЖЕ карты 85 регионов) -->
+        <section class="card-panel" id="fund-about">
+          <h2>Почему это практичнее обычного калькулятора</h2>
+          <div class="fund-value-grid">
+            <div class="fund-value-card">
+              <b>Адресная доплата по 85 регионам</b>
+              <p>Реальные цены Росстата (3&nbsp;864 – 11&nbsp;302&nbsp;₽) вместо средней по РФ + стресс-тест роста цен +10%/+20%.</p>
+            </div>
+            <div class="fund-value-card">
+              <b>Контроль скрытого голода</b>
+              <p>Животный белок и 5 микронутриентов (Ca, Fe, C, A, клетчатка) по МР 2.3.1.0253-21, а не только калории.</p>
+            </div>
+            <div class="fund-value-card">
+              <b>3 канала без ПДн для всех семей</b>
+              <p>QR «Апельсин», SMS для кнопочного телефона, памятка A4 (145%) и несгораемый остаток сертификата.</p>
+            </div>
+            <div class="fund-value-card">
+              <b>Запуск без бэкенда за 1 день</b>
+              <p>Автономный <code>iframe</code>, локальная сверка чеков CSV, строгий 0-PII (152-ФЗ) и контракт касс/ОФД (11 маршрутов).</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Сверка реальных чеков (CSV) -->
+        <section class="card-panel" id="fund-verify-pilot">
+          <div id="fund-receipt-reconcile">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1 1 240px;">
+                <h2 style="margin-bottom:4px;">2. Сверка реальных чеков (CSV, без ПДн)</h2>
+                <div class="x5-sub" style="line-height:1.45;">
+                  Сравните чеки магазина с расчётом конструктора локально в браузере (<abbr title="Контрольный порог пилота">допуск ≤ 10%</abbr>). Реальных чеков в демо нет — нажмите «Пример ДЕМО (5555)».
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <label class="btn-primary" style="padding:6px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить CSV чеков
+                  <input type="file" id="fund-reconcile-file" accept=".csv,text/csv" style="display:none;" />
+                </label>
+                <button type="button" class="btn-secondary" id="btn-dl-reconcile-template" style="padding:6px 10px;font-size:12px;">Пустой шаблон</button>
+                <button type="button" class="btn-secondary" id="btn-load-reconcile-demo" style="padding:6px 10px;font-size:12px;">Пример ДЕМО (5555)</button>
+                <button type="button" class="btn-secondary" id="btn-export-reconcile-csv" style="padding:6px 10px;font-size:12px;display:none;">Скачать отчёт</button>
+              </div>
+            </div>
+            <div id="fund-reconcile-output" style="margin-top:8px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere;">
+              <span class="x5-sub">Загрузите CSV координатора или откройте «Пример ДЕМО (5555)» для просмотра отчёта по регионам и позициям.</span>
+            </div>
+          </div>
+
+          <details id="fund-reconcile-sku-ref" class="fund-soft-details">
+            <summary>Справочник кодов и фасовок (25 товаров)</summary>
+            <div class="fund-soft-details-body">
+              <div id="fund-reconcile-sku-ref-list" style="line-height:1.5;font-size:12px;color:var(--x5-ink);"></div>
+            </div>
+          </details>
+
+          <details class="fund-soft-details">
+            <summary>Для координатора и техпроверки: анкета пилота (5 вопросов, без ПДн) и пересборка цен</summary>
+            <div class="fund-soft-details-body">
+              <div id="fund-pilot-honest-notice" style="padding:8px 10px;border-radius:9px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-size:12.5px;font-weight:700;"></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0 6px;">
+                <b style="font-size:13px;">Анкета полевого пилота (5 вопросов, без ПДн)</b>
+                <button type="button" class="btn-secondary" id="btn-fund-copy-pilot-survey" style="padding:5px 10px;font-size:12px;">Скопировать анкету</button>
+              </div>
+              <ol id="fund-pilot-survey-list" class="fund-list" style="font-size:12.5px;"></ol>
+              <ul class="fund-list" style="margin-top:8px;font-size:12px;">
+                <li><b>Пересборка цен Росстата:</b> <code>python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx</code> (проверка цифр — <code>tests/docParity.test.ts</code>).</li>
+                <li><b>Сборка без 3D и игр (FundCore):</b> <code>npm run build:fundcore</code> (<code>dist-fundcore/</code>: 0 чанков <code>three.js</code>, 0 <code>.glb</code>).</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- 3. Стенд касс и ОФД -->
+        <section class="card-panel" id="fund-integration-stand">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1 1 240px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <h2 style="margin:0;">3. Стенд касс и ОФД</h2>
+                <span style="padding:2px 8px;border-radius:999px;background:#fff4dc;border:1px solid #ecc67b;color:#784a0c;font-weight:800;font-size:11px;">ТЕСТОВЫЙ СТЕНД · ДЕМО-ОФД (5555)</span>
+              </div>
+              <p class="x5-sub" style="margin:0;line-height:1.45;">
+                Прогон 5 шагов OpenAPI за 1 клик: корзина → одноразовый QR → касса (<code>403</code>/<code>410</code>) → чек <code>X5D-*</code> без ПДн → трек помощи <code>X5F-*</code>.
+              </p>
+            </div>
+            <button type="button" class="btn-primary" id="btn-run-ofd-stand" style="padding:8px 14px;font-size:13px;white-space:nowrap;">Проверить интеграцию</button>
+          </div>
+          <div id="fund-ofd-stand-output" style="margin-top:10px;padding:11px 12px;border-radius:12px;background:#f7faf7;border:1px solid #d5e6d3;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere;">
+            Нажмите «Проверить интеграцию», чтобы увидеть ответы всех 5 шагов на изолированном стенде.
+          </div>
+          <details class="fund-soft-details">
+            <summary>Контракт OpenAPI (11 маршрутов) и локальный HTTP-стенд</summary>
+            <div class="fund-soft-details-body">
+              <div class="x5-sub" style="font-size:12px;line-height:1.45;">
+                Контракт ядра описан в <code>docs/openapi-core.yaml</code> (11 маршрутов FundCore; стоп-лист алкоголя/табака 54-ФЗ подключается на боевой кассе). Локальный HTTP-сервер: <code>npm run mock:ofd</code>, тест: <code>tests/openapiContract.test.ts</code>.
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- 4. Интеграция с X5 и границы прототипа -->
+        <section class="card-panel" id="fund-roadmap-section">
+          <h2>4. Интеграция с X5 и границы прототипа</h2>
+          <div class="fund-roadmap-strip">
+            <div class="fund-roadmap-step">
+              <b>День 1 · Автономный запуск</b>
+              Встраивание <code>embed=1</code> через <code>iframe</code> — 0 изменений бэкенда X5, 0 ПДн.
+            </div>
+            <div class="fund-roadmap-step">
+              <b>Дни 1–60 · Полевой пилот</b>
+              Сверка реальных чеков в 2–3 регионах (порог ≤ 10%) и сетка доплат на 85 субъектов.
+            </div>
+            <div class="fund-roadmap-step">
+              <b>Дни 61–180 · Боевой контур</b>
+              Подключение X5 ID OAuth и касс/ОФД по контракту OpenAPI (11 маршрутов, стоп-лист 54-ФЗ).
+            </div>
+          </div>
+
+          <div class="fund-arch-box" id="fund-integration-schema" style="margin-top:0;">
+            <div class="fund-arch-head" style="margin-bottom:8px;">
+              <b>Целевой поток данных в проде (без хранения карты и телефона в браузере)</b>
+            </div>
+            <div class="fund-arch-flow">
+              <div class="fund-arch-step">
+                <div class="fund-arch-num">1</div>
+                <div>
+                  <b>Согласие 152-ФЗ</b>
+                  <p>Оферта и согласие без ПДн на стороне витрины.</p>
+                </div>
+              </div>
+              <div class="fund-arch-step">
+                <div class="fund-arch-num">2</div>
+                <div>
+                  <b>X5 ID OAuth</b>
+                  <p>Внутренний токен вместо номера карты/телефона.</p>
+                </div>
+              </div>
+              <div class="fund-arch-step">
+                <div class="fund-arch-num">3</div>
+                <div>
+                  <b>Касса / ОФД 54-ФЗ</b>
+                  <p>Одноразовый QR (<code>403</code>/<code>410</code>) и стоп-лист.</p>
+                </div>
+              </div>
+              <div class="fund-arch-step">
+                <div class="fund-arch-num">4</div>
+                <div>
+                  <b>Реестр <code>X5D-*</code></b>
+                  <p>Обезличенный учёт и трек помощи <code>X5F-*</code>.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fund-boundary-bar">
+            <div class="fund-boundary-row">
+              <span class="fund-badge-real">Реально в коде</span>
+              <span>цены Росстата (85 субъектов), расчёт КБЖУ и доплаты, стресс-тест, CSV-сверка, офлайн-чеклист и реестр <code>X5D-*</code> без ПДн.</span>
+            </div>
+            <div class="fund-boundary-row">
+              <span class="fund-badge-sim">Демо / Симуляция</span>
+              <span>оплата и списания на кассе, авточеки<span data-stage2-only="1">, лиги городов и 3D-слой</span><span data-fundcore-only="1" hidden> (в сборке FundCore отключены игры и 3D)</span>.</span>
+            </div>
+          </div>
+
+          <details id="fund-matrix-section" class="fund-soft-details">
+            <summary>Подробная матрица модулей: что реально в коде, а что симулировано (9 контуров)</summary>
+            <div class="fund-soft-details-body">
+              <div class="x5-sub" style="margin-bottom:8px;">Публичного API у X5 нет, реальных списаний и передачи данных во внешние системы нет.</div>
+              <div style="overflow-x:auto;max-width:100%;">
+                <table class="fund-matrix-table">
+                  <thead>
+                    <tr>
+                      <th>Контур</th>
+                      <th>Статус</th>
+                      <th>Как устроено сейчас в коде</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><b>Региональные цены (85 субъектов, 25 товаров)</b></td>
+                      <td><span class="fund-badge-real">Официальные данные</span></td>
+                      <td>Росстат (окт. 2026, 85 субъектов: 23 прямые + 2 индексные позиции) в <code>src/data/regions.json</code>. Свой CSV изолирован от карты.</td>
+                    </tr>
+                    <tr>
+                      <td><b>Скидка −5%, остаток и КБЖУ / микронутриенты</b></td>
+                      <td><span class="fund-badge-real">Реальный расчёт</span></td>
+                      <td>Детерминированные расчёты <code>pricing.ts</code> и <code>nutrition.ts</code> (МР 2.3.1.0253-21, Скурихин), покрыты тестами Vitest.</td>
+                    </tr>
+                    <tr>
+                      <td><b>3 канала выдачи: Апельсин / SMS / Памятка A4</b></td>
+                      <td><span class="fund-badge-real">3 канала · без ПДн</span></td>
+                      <td>QR TTL 8/24 ч (<code>410 Gone</code>), синтетический SMS-демо (<code>5555-5555</code>) + несгораемый остаток и печать A4. В проде подписывает X5 ID / НКО.</td>
+                    </tr>
+                    <tr>
+                      <td><b>Привязка карты и 152-ФЗ (антифишинг)</b></td>
+                      <td><span class="fund-badge-sim">Демо-стенд</span></td>
+                      <td>Ручной ввод телефонов и карт отключён; пресеты в <code>cardLink.ts</code> солятся SHA-256. В проде — X5 ID OAuth + серверная токенизация.</td>
+                    </tr>
+                    <tr>
+                      <td><b>Пульт фонда, импорт JSON и статметодика</b></td>
+                      <td><span class="fund-badge-real">Живая сессия + импорт</span></td>
+                      <td>Синхронизация <code>BroadcastChannel</code> + дедупликация JSON по <code>X5D-*</code>; сворачиваемая методика (Boxplot, SPC, Wilson CI, CUPED).</td>
+                    </tr>
+                    <tr>
+                      <td><b>Обезличенный реестр и экспорт JSON / CSV</b></td>
+                      <td><span class="fund-badge-real">Локальный реестр</span></td>
+                      <td>Коды <code>X5D-XXXXXXXX-XXXXX</code> (SHA-256) в <code>localStorage</code> без ПДн; в проде доподписываются сервером (HMAC).</td>
+                    </tr>
+                    <tr>
+                      <td><b>Трек помощи семье (<code>X5F-*</code>)</b></td>
+                      <td><span class="fund-badge-real">Детерминированный маршрут</span></td>
+                      <td>Обезличенный профиль <code>impactTrail.ts</code> (k-анонимизация малых НП). Статусы в демо симулируются, в проде идут через webhook касс.</td>
+                    </tr>
+                    <tr>
+                      <td><b>Автоподтягивание чеков и 1% в виджете</b></td>
+                      <td><span class="fund-badge-sim">Симуляция</span></td>
+                      <td>Демо-чек генерируется локально, 1% — условный параметр демо-режима.</td>
+                    </tr>
+                    <tr>
+                      <td><b><span data-stage2-only="1">Округление на КСО, эквайринг, логистика и лиги</span><span data-fundcore-only="1" hidden>Округление на КСО и эквайринг</span></b></td>
+                      <td><span class="fund-badge-sim">Симуляция</span></td>
+                      <td><span data-stage2-only="1">Формула округления реальная, списаний нет; лиги городов, баланс баллов и 3D-выезды работают на демо-состоянии.</span><span data-fundcore-only="1" hidden>Формула округления реальная, списаний нет (сборка FundCore).</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details id="fund-rollout-details" class="fund-soft-details">
+            <summary>Подробная дорожная карта пилота и внедрения (полный документ — docs/ROLLOUT_180_DAYS.md)</summary>
+            <div class="fund-soft-details-body">
+              <div class="contrast-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));">
+                <div class="card-panel" style="padding:10px 12px;">
+                  <b>Этап 0 (дни 1–30) · Пилот без бэкенда</b>
+                  <p class="x5-sub" style="margin:4px 0 0;">Сборка <code>build:fundcore</code> + <code>embed=1</code>, сверка 25–35 SKU в 2–3 регионах, проверка порога ≤ 10% и анкеты без ПДн.</p>
+                </div>
+                <div class="card-panel" style="padding:10px 12px;">
+                  <b>Этап 1 (дни 31–60) · Регламент на 85 регионов</b>
+                  <p class="x5-sub" style="margin:4px 0 0;">Регулярное обновление <code>regions.json</code> из Росстата и средних цен сетей, утверждение сетки доплат.</p>
+                </div>
+                <div class="card-panel" style="padding:10px 12px;">
+                  <b>Этап 2 (дни 61–120) · Backend, X5 ID и ОФД</b>
+                  <p class="x5-sub" style="margin:4px 0 0;">Переключение <code>transport.ts</code> на REST OpenAPI, X5 ID OAuth, одноразовый QR списания со стоп-листом 54-ФЗ.</p>
+                </div>
+                <div class="card-panel" style="padding:10px 12px;">
+                  <b>Этап 3 (дни 121–180, опц.) · КСО и удержание</b>
+                  <p class="x5-sub" style="margin:4px 0 0;">Округление на кассах самообслуживания, отчётность для правления и A/B-слой вовлечения.</p>
+                </div>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- 5. Пульт мониторинга -->
+        <section class="card-panel" id="fund-admin-monitor">
+          <div class="fund-section-head">
+            <div>
+              <span class="fund-kicker">Живая сессия и симуляция · <abbr title="0-PII, 152-ФЗ">без ПДн</abbr></span>
+              <h2 style="margin:0;">5. Пульт мониторинга БФ «Выручаем» × X5 Tech</h2>
+            </div>
+            <div class="admin-toolbar" style="margin-bottom:0;">
+              <button type="button" class="btn-secondary" id="btn-admin-export-csv" style="padding:5px 10px;font-size:12px;">Отчёт CSV</button>
+              <button type="button" class="btn-secondary" id="btn-admin-export-json" style="padding:5px 10px;font-size:12px;">Отчёт JSON</button>
+              <button type="button" class="btn-secondary" id="btn-admin-print-pdf" style="padding:5px 10px;font-size:12px;">Печать / PDF</button>
+            </div>
+          </div>
+
+          <div class="admin-controls-stack">
+            <div class="seg-switch x5-pill-group admin-view-tabs" role="tablist" aria-label="Режим отображения пульта">
+              <button type="button" class="seg-btn active" data-admin-view="fund" role="tab" aria-selected="true">Пульт фонда</button>
+              <button type="button" class="seg-btn" data-admin-view="analyst" role="tab" aria-selected="false">Отчёт и аналитика</button>
+            </div>
+
+            <div class="seg-switch x5-pill-group admin-mode-bar" role="tablist" aria-label="Источник данных мониторинга">
+              <button type="button" class="seg-btn admin-mode-btn active" data-admin-mode="live" role="tab" aria-selected="true">Живая сессия</button>
+              <button type="button" class="seg-btn admin-mode-btn" data-admin-mode="pilot_sim" role="tab" aria-selected="false">Модель пилота (симуляция)</button>
+              <button type="button" class="seg-btn admin-mode-btn" data-admin-mode="imported" role="tab" aria-selected="false">Импорт JSON</button>
+            </div>
+          </div>
+
+          <div class="admin-period-bar" role="region" aria-label="Временной диапазон и гранулярность">
+            <div class="admin-period-presets" id="admin-period-presets" role="group" aria-label="Быстрый выбор периода">
+              <button type="button" class="admin-period-btn" data-admin-preset="1h" aria-pressed="false">1 ч</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="24h" aria-pressed="false">24 ч</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="3d" aria-pressed="false">3 д</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="7d" aria-pressed="false">7 д</button>
+              <button type="button" class="admin-period-btn active" data-admin-preset="1m" aria-pressed="true">1 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="3m" aria-pressed="false">3 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="6m" aria-pressed="false">6 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="9m" aria-pressed="false">9 мес</button>
+              <button type="button" class="admin-period-btn" data-admin-preset="1y" aria-pressed="false">1 год</button>
+            </div>
+            <div class="admin-date-range">
+              <label><span>с</span><input type="date" id="admin-date-from" aria-label="Дата начала периода (МСК)" /></label>
+              <label><span>по</span><input type="date" id="admin-date-to" aria-label="Дата окончания периода (МСК)" /></label>
+            </div>
+          </div>
+
+          <div id="admin-source-banner" class="admin-banner">Загрузка телеметрии…</div>
+
+          <div id="admin-import-panel" class="admin-import-panel" style="display:none;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <b style="font-size:13px;">Сводная агрегация отчётов координаторов без сервера (дедупликация по <code>X5D-*</code>)</b>
+                <div class="x5-sub" id="admin-import-status">Загрузите один или несколько JSON-отчётов из браузера — данные объединяются локально без сервера.</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <button type="button" class="btn-primary" id="btn-admin-load-demo-pack" style="padding:5px 11px;font-size:12px;">Демо-пакет 3 регионов (1 клик)</button>
+                <label class="btn-secondary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить JSON
+                  <input type="file" id="admin-json-files" accept=".json,application/json" multiple style="display:none;" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-toolbar" id="admin-live-actions">
+            <span class="x5-sub" style="font-weight:700;">Проверить живую связность «Покупатель → Пульт фонда»:</span>
+            <button type="button" class="btn-primary" id="btn-admin-sim-rounding" style="padding:5px 10px;font-size:12px;">+1 округление чека (Пятёрочка)</button>
+            <button type="button" class="btn-secondary" id="btn-admin-refresh" style="padding:5px 10px;font-size:12px;">Обновить срез</button>
+          </div>
+
+          <!-- Вкладка 1: Оперативный пульт фонда (понятный язык без DS/ML-жаргона) -->
+          <div id="admin-view-fund">
+            <div class="admin-kpi-grid" id="admin-kpi-grid"></div>
+
+            <details id="admin-tamagotchi-details" class="admin-details-panel" data-stage2-only="1">
+              <summary class="admin-details-summary">
+                <span id="admin-tamagotchi-summary-title">Вовлечение (Этап 2, опционально): 3D-стол, мини-игры и Школа питания</span>
+                <span class="x5-sub" id="admin-tamagotchi-summary-metrics">Раскрыть детальную сводку ▾</span>
+              </summary>
+              <div class="admin-details-body" id="admin-tamagotchi-details-mount"></div>
+            </details>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3 id="admin-fund-primary-title">Маршрут текущей сессии</h3>
+                <div class="x5-sub" id="admin-fund-primary-sub" style="margin-bottom:8px;"></div>
+                <div id="admin-fund-primary-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Структура взносов: операции vs ₽</h3>
+                <div class="x5-sub" style="margin-bottom:8px;">4 ступени: от мелкого округления до сертификатов.</div>
+                <div id="admin-tiers-mount"></div>
+              </div>
+            </div>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3>Разрез по сетям X5, каналам и городам</h3>
+                <div class="x5-sub" style="margin-bottom:8px;">Клик по полосе фильтрует реестр ниже.</div>
+                <div id="admin-funnel-mount" style="margin-bottom:10px;"></div>
+                <div id="admin-breakdown-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Защита от повторов QR и 152-ФЗ</h3>
+                <div class="x5-sub" style="margin-bottom:8px;">Одноразовый QR (HTTP 410 Gone) и контроль 0-PII.</div>
+                <div id="admin-antifraud-mount"></div>
+              </div>
+            </div>
+
+            <div class="admin-viz-box" style="margin-bottom:0;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+                <h3 style="margin:0;">Обезличенный реестр операций (<abbr title="0-PII, 152-ФЗ">без персональных данных</abbr>)</h3>
+                <button type="button" id="admin-active-filter-chip" class="admin-filter-chip" hidden></button>
+              </div>
+              <div class="admin-filter-row">
+                <select id="admin-filter-chain" aria-label="Фильтр по сети X5">
+                  <option value="all">Все сети X5</option>
+                  <option value="5ka">Пятёрочка</option>
+                  <option value="perekrestok">Перекрёсток</option>
+                  <option value="chizhik">Чижик</option>
+                </select>
+                <select id="admin-filter-channel" aria-label="Фильтр по каналу">
+                  <option value="all">Все каналы</option>
+                  <option value="rounding">Округление чеков</option>
+                  <option value="shelf">Полка добра</option>
+                  <option value="brand">Челленджи СТМ</option>
+                  <option value="direct">Прямой взнос / сертификат</option>
+                  <option value="auto_receipt">Авточек (демо)</option>
+                </select>
+                <select id="admin-filter-impact-status" aria-label="Фильтр по статусу помощи">
+                  <option value="all">Все статусы помощи</option>
+                  <option value="pooled">В пуле сбора</option>
+                  <option value="issued">Сертификат выдан семье</option>
+                  <option value="redeemed">Погашен на кассе ✓</option>
+                </select>
+                <input type="search" id="admin-filter-query" placeholder="Код X5D-* или город" aria-label="Поиск по коду X5D или городу" />
+                <label style="font-size:11.5px;display:inline-flex;align-items:center;gap:4px;color:var(--x5-secondary);cursor:pointer;">
+                  <input type="checkbox" id="admin-filter-show-demo" />
+                  Демо-сиды
+                </label>
+              </div>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Код операции</th>
+                      <th>Дата</th>
+                      <th>Сеть</th>
+                      <th>Источник</th>
+                      <th>Город</th>
+                      <th>Сумма</th>
+                      <th>Получатель (без ПДн)</th>
+                      <th>Статус / Трек</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admin-ledger-tbody"></tbody>
+                </table>
+              </div>
+              <div id="admin-trace-panel" class="impact-trace-panel" hidden></div>
+            </div>
+          </div>
+
+          <!-- Вкладка 2: Понятный отчёт для руководства и совета директоров + сворачиваемая методика X5 Tech -->
+          <div id="admin-view-analyst" hidden>
+            <div class="admin-kpi-grid" id="admin-exec-kpi-grid" style="margin-bottom:12px;"></div>
+
+            <div class="admin-viz-grid">
+              <div class="admin-viz-box">
+                <h3>Рост помощи нарастающим итогом</h3>
+                <div class="x5-sub" id="admin-exec-cum-sub" style="margin-bottom:6px;">Накопленная сумма и закрытые семьи.</div>
+                <div id="admin-exec-cumulative-mount"></div>
+              </div>
+              <div class="admin-viz-box">
+                <h3>Сборы по периодам</h3>
+                <div class="x5-sub" id="admin-exec-bars-sub" style="margin-bottom:6px;">Динамика поступлений и средняя периода.</div>
+                <div id="admin-exec-bars-mount"></div>
+              </div>
+            </div>
+
+            <div class="admin-viz-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));">
+              <div class="admin-viz-box">
+                <h3>Сколько семей закроет 1 млн ₽ по регионам РФ</h3>
+                <div class="x5-sub" style="margin-bottom:6px;">Цены Росстата (окт. 2026, 85 субъектов): регионы с X5 и без.</div>
+                <div id="admin-exec-rosstat-mount"></div>
+              </div>
+              <div class="admin-viz-box" data-stage2-only="1">
+                <h3>Эффект вовлечения (Этап 2, опционально)</h3>
+                <div class="x5-sub" id="admin-exec-impact-sub" style="margin-bottom:6px;">Повторная помощь vs базовый сценарий (гипотеза пилота).</div>
+                <div id="admin-exec-impact-mount"></div>
+              </div>
+            </div>
+
+            <details id="admin-tech-methodology" class="admin-details-panel" style="margin-top:4px;margin-bottom:0;">
+              <summary class="admin-details-summary">
+                <span>Для аналитиков X5 Tech: детальная методика и статтесты</span>
+                <span class="x5-sub">Boxplot 85 регионов · SPC Шухарта I-MR · Wilson 95% CI · Forest Plot · CUPED ▾</span>
+              </summary>
+              <div class="admin-details-body" style="padding-top:12px;">
+                <div class="admin-viz-grid">
+                  <div class="admin-viz-box">
+                    <h3>Стоимость стола в 85 регионах Росстата: сети X5 (72) vs без X5 (13)</h3>
+                    <div class="x5-sub" style="margin-bottom:6px;">Реальные данные Росстата (окт. 2026, без демо-скидок): на 1 млн ₽ фонда в 72 регионах присутствия X5 закрывается больше семей из-за более низких региональных цен, чем в 13 отдалённых субъектах без X5.</div>
+                    <div id="admin-rosstat-comp-mount"></div>
+                  </div>
+                  <div class="admin-viz-box">
+                    <h3>Контрольная карта Шухарта (SPC · I-MR μ ± 2σ / 3σ)</h3>
+                    <div class="x5-sub" style="margin-bottom:6px;">Оценка разброса по скользящим размахам I-MR (d₂ = 1.128) и скользящее среднее MA под шаг периода (|z| ≥ 3σ — аномалия, |z| ≥ 2σ — сигнал; неполные краевые интервалы не считаются аномалией).</div>
+                    <div id="admin-spc-mount"></div>
+                  </div>
+                </div>
+
+                <div id="admin-cohort-box" class="admin-viz-box" data-stage2-only="1" style="margin-bottom:0;">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+                    <h3 style="margin:0;">A/B-эксперимент (Этап 2 удержание vs контроль): Wilson 95% CI, z-тест и калькулятор CUPED / MDE</h3>
+                    <span class="admin-pill-tag warn" id="admin-ab-badge">Гипотеза пилота + калькулятор мощности</span>
+                  </div>
+                  <div id="admin-cohort-mount"></div>
+                  <div class="admin-cuped-grid" id="admin-cuped-calc">
+                    <label>
+                      Ожидаемый MDE (отн.): <span id="cuped-mde-val">20%</span>
+                      <input type="range" id="cuped-mde-slider" min="5" max="50" step="1" value="20" />
+                    </label>
+                    <label>
+                      Ковариата CUPED ρ: <span id="cuped-rho-val">0.60</span>
+                      <input type="range" id="cuped-rho-slider" min="0" max="0.85" step="0.05" value="0.60" />
+                    </label>
+                    <label>
+                      Мощность (1 − β):
+                      <select id="cuped-power-select" style="padding:4px 8px;border-radius:8px;border:1px solid var(--x5-rule);">
+                        <option value="0.8" selected>80% (α = 0.05)</option>
+                        <option value="0.9">90% (α = 0.05)</option>
+                      </select>
+                    </label>
+                    <div class="admin-cuped-result" id="admin-cuped-result"></div>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 6. Подключение на сайт (iframe), демо карты и техсправка -->
+        <section class="card-panel" id="fund-iframe-section">
+          <div class="fund-section-head">
+            <div>
+              <h2 style="margin-bottom:4px;">6. Встраивание виджета на сайт (iframe)</h2>
+              <p class="x5-sub" style="margin:0;line-height:1.45;">
+                Скопируйте тег на страницу акции — <code>embed=1</code> оставит чистый конструктор корзины без лишней навигации.
+              </p>
+            </div>
+            <button type="button" class="btn-primary" id="btn-copy-iframe" style="white-space:nowrap;">Скопировать iframe</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0;">
+            <label style="flex:1 1 200px;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              <span>Регион по умолчанию (<code>r</code>, 85 субъектов)</span>
+              <select id="fund-iframe-region" style="width:100%;max-width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;color:var(--x5-ink);"></select>
+            </label>
+            <label style="flex:0 1 130px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              <span>Номинал (<code>b</code>, ₽)</span>
+              <input id="fund-iframe-budget" type="number" min="100" max="500000" step="1" value="5000" style="width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;" />
+            </label>
+            <label style="flex:0 1 180px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              <span>Режим (<code>mode</code>)</span>
+              <select id="fund-iframe-mode" style="width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;color:var(--x5-ink);">
+                <option value="beneficiary" selected>Семье (по сертификату)</option>
+                <option value="donor">Донору (подарить стол)</option>
+              </select>
+            </label>
+            <label style="flex:1 1 220px;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              <span>Базовый URL хостинга / CDN</span>
+              <input id="fund-iframe-base-url" type="url" value="https://shalioner.github.io/x5" placeholder="https://cdn.vyruchaem.ru/prazdnik" style="width:100%;max-width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;" />
+            </label>
+          </div>
+          <pre class="code-pre" id="fund-iframe-code"></pre>
+          <details class="fund-soft-details">
+            <summary>Параметры embed-ссылки и размеры блока (5 параметров)</summary>
+            <div class="fund-soft-details-body">
+              <div style="overflow-x:auto;max-width:100%;">
+                <table class="fund-matrix-table">
+                  <thead>
+                    <tr>
+                      <th>Параметр / размер</th>
+                      <th>Значение</th>
+                      <th>Назначение</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>embed=1</code></td>
+                      <td>обязательно</td>
+                      <td>Скрывает шапку, док и лишние вкладки — остаётся только конструктор.</td>
+                    </tr>
+                    <tr>
+                      <td><code>r=&lt;id&gt;</code></td>
+                      <td><code>mow</code>, <code>ta</code>, <code>sa</code>, <code>pri</code>…</td>
+                      <td>Предвыбор любого из 85 субъектов (<code>src/data/regions.json</code>).</td>
+                    </tr>
+                    <tr>
+                      <td><code>b=&lt;руб&gt;</code></td>
+                      <td><code>5000</code> (100..500000)</td>
+                      <td>Номинал сертификата или бюджет с доплатой (напр. <code>7357</code>).</td>
+                    </tr>
+                    <tr>
+                      <td><code>mode</code> и <code>s</code></td>
+                      <td><code>beneficiary|donor</code>, <code>megapolis|city|town|village</code></td>
+                      <td>Сценарий (семье/донору) и тип населённого пункта.</td>
+                    </tr>
+                    <tr>
+                      <td>Размеры блока</td>
+                      <td><code>width="100%"</code>, <code>height="760"</code></td>
+                      <td>Адаптивно от <code>320px</code> без горизонтальной прокрутки.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="card-panel" id="fund-card-link-section">
+          <div class="fund-section-head">
+            <h2>Демо: привязка тест-карты и авточек (0-PII)</h2>
+            <span class="x5-sub">Синтетический стенд · <code>cardLink.ts</code></span>
+          </div>
+          <div id="fund-card-link-mount"></div>
+        </section>
+
+        <section class="card-panel">
+          <h2 style="margin-bottom:4px;">Техсправка: JSON-конфиг и источники норм</h2>
+          <details class="fund-soft-details" style="margin-top:6px;">
+            <summary>Конфиг кампании (JSON)</summary>
+            <div class="fund-soft-details-body">
+              <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+                <button type="button" class="btn-secondary" id="btn-copy-campaign-json">Скопировать JSON</button>
+              </div>
+              <pre class="code-pre" id="fund-campaign-json"></pre>
+            </div>
+          </details>
+
+          <details id="fund-sources" class="fund-soft-details">
+            <summary>Источники норм: МР 2.3.1.0253-21, ТР ТС 022/033/034, ГОСТ 32951/33673, Скурихин</summary>
+            <div class="fund-soft-details-body">
+              <div class="fund-sources-grid">
+                <div class="fund-source-item">
+                  <a href="https://docs.cntd.ru/document/727392660" target="_blank" rel="noopener noreferrer">МР 2.3.1.0253-21 (Роспотребнадзор, 2021)</a>
+                  <div>Нормы энергии, БЖУ и микронутриентов (Ca, Fe, C, A, пищевые волокна) для взрослых и детей.</div>
+                </div>
+                <div class="fund-source-item">
+                  <b>И.М. Скурихин, В.А. Тутельян (2008)</b>
+                  <div>Таблицы химического состава для 25 продуктов в <code>src/core/nutrition.ts</code> (позиции с оценкой отмечены <code>estimated: true</code>).</div>
+                </div>
+                <div class="fund-source-item">
+                  <a href="https://docs.cntd.ru/document/902320347" target="_blank" rel="noopener noreferrer">ТР ТС 022/2011</a> ·
+                  <a href="https://docs.cntd.ru/document/499050562" target="_blank" rel="noopener noreferrer">ТР ТС 033/2013</a> ·
+                  <a href="https://docs.cntd.ru/document/499050560" target="_blank" rel="noopener noreferrer">ТР ТС 034/2013</a>
+                  <div>Маркировка состава по убыванию массы, идентификация ЗМЖ в молоке и категорий мясных изделий.</div>
+                </div>
+                <div class="fund-source-item">
+                  <a href="https://docs.cntd.ru/document/1200114227" target="_blank" rel="noopener noreferrer">ГОСТ 32951-2014</a> ·
+                  <a href="https://docs.cntd.ru/document/1200135848" target="_blank" rel="noopener noreferrer">ГОСТ 33673-2015</a>
+                  <div>Категории мышечной ткани (А–Д / А–Г) для чтения этикеток (подробнее — <code>docs/learn-sources.md</code>).</div>
+                </div>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="card-panel" id="fund-legal-notice">
+          <h2>Правовые оговорки и 152-ФЗ</h2>
+          <p class="x5-sub" style="margin:0;line-height:1.5;">
+            Конкурсный прототип (MIT, см. <code>LICENSE</code> и <code>THIRD_PARTY_NOTICES.md</code>).
+            Наименования «X5», «Пятёрочка», «Перекрёсток», «Чижик», «Выручаем», «Праздник на стол», «Ёлка желаний» и «Движение Первых» принадлежат их правообладателям; прототип не является официальным сервисом X5 или офертой, не принимает платежи, не собирает персональные данные (152-ФЗ) и даёт справочный расчёт КБЖУ.
+          </p>
+        </section>
+
+        <section class="card-panel no-print" id="fund-stage2-optional" data-stage2-only="1" style="padding:11px 16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span class="x5-sub" style="font-size:12.5px;"><b>Этап 2 (опционально):</b> 3D-комната, Школа питания и игры для удержания доноров (исключается в <code>build:fundcore</code>).</span>
+            <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:6px 12px;font-size:12px;white-space:nowrap;">Открыть 3D-комнату →</a>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div id="x5-unified-dock-wrap" class="game-bottom"></div>
+
+    <script type="module" src="/src/pages/fund.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+node_modules
+dist/
+dist-fundcore/
+.DS_Store
+*.log
+.playwright-verify/
+.playwright-cli/
+__pycache__/
+*.pyc
+
+*.tsbuildinfo
+
+# Internal review/red-team artifacts and heavy raw Blender scratch renders
+judging/
+BULLSEYE.md
+art/
+scripts/blender/arena_*.py
+scripts/blender/__pycache__/

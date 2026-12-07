@@ -1,0 +1,604 @@
+openapi: 3.1.0
+info:
+  title: X5 × БФ «Выручаем» — FundCore API (Этап 1, без игрового слоя)
+  version: 2.0.0-core
+  summary: Контракт ядра FundCore (11 маршрутов) для внедрения за 30–60 дней (152-ФЗ / 0-PII, динамический QR, реестр X5D-*, Трек помощи)
+  description: |
+    Выделенный контракт **Этапа 1 (FundCore)** для БФ «Выручаем» и ритейла X5 — без игровых маршрутов (маскот, гардероб, рулетка, мини-игры вынесены в расширение Этапа 2 в `docs/openapi.yaml`).
+
+    Соответствует автономной сборке `npm run build:fundcore` (`VITE_FUNDCORE_ONLY=1`) и локальному тестовому стенду ОФД/X5 (`npm run mock:ofd` / кнопка «Проверить интеграцию» на `fund.html`).
+
+    Ключевые гарантии:
+    - **0-PII (152-ФЗ)**: реестр и аналитика хранят только обезличенные коды `X5D-*` и k-анонимные статусы «Трека помощи» `X5F-*`.
+    - **Антифрод QR**: одноразовые токены `X5Q-*` с ограниченным TTL (60..86400 с), криптоподписью и жёстким ответом `410 Gone` при повторном скане или отзыве.
+    - **Идемпотентность**: повторный POST с тем же `operationId` возвращает `idempotentReplay: true` без двойного списания.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+x-stage-split:
+  stage1_core:
+    file: docs/openapi-core.yaml
+    routesCount: 11
+    scope: Росстат 85 регионов, конструктор корзины, одноразовый QR-токен/гашение ОФД, 0-PII реестр X5D-*, Трек помощи, аналитика и телеметрия
+  stage2_optional_engagement:
+    file: docs/openapi.yaml
+    scope: Маскот, 3D-комната, гардероб, кухня/ванная, лиги городов и мини-игры (подключаются опционально, не требуются для запуска FundCore)
+servers:
+  - url: http://127.0.0.1:8787/api/v1
+    description: Локальный тестовый стенд ОФД / X5 API (npm run mock:ofd)
+  - url: https://api.x5-dobro.example/api/v1
+    description: Целевой контур X5 / БФ «Выручаем» (подключается через VITE_X5_API_BASE)
+tags:
+  - name: FundCore
+    description: Ядро Этапа 1 — расчёт корзин, кассовый QR, 0-PII реестр, Трек помощи и мониторинг фонда
+security:
+  - X5IdOAuth: []
+components:
+  securitySchemes:
+    X5IdOAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Серверная авторизация X5 ID OAuth2 (Bearer JWT) для боевого HttpApiClient; в автономном браузерном демо и локальном стенде mock:ofd не обязательна.
+  schemas:
+    ChainId:
+      type: string
+      enum: ["5ka", "perekrestok", "chizhik"]
+    SettlementType:
+      type: string
+      enum: [megapolis, city, town, village]
+    ApiEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        error:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+    MutationMeta:
+      type: object
+      properties:
+        operationId:
+          type: string
+          description: Клиентский ключ идемпотентности (до 200 последних ID с привязкой к маршруту и сумме)
+    HolidayBasketRequest:
+      type: object
+      required: [regionId, settlement]
+      properties:
+        regionId:
+          type: string
+          example: sa
+        settlement:
+          $ref: "#/components/schemas/SettlementType"
+        familyProfile:
+          type: string
+          enum: [all, elderly, no_sugar, kids]
+        budget:
+          type: integer
+          minimum: 100
+          maximum: 500000
+          example: 5000
+        x5CharityDiscount:
+          type: boolean
+          default: false
+          description: Автоматически отключается в 13 регионах РФ без сетей X5
+        excludedIds:
+          type: array
+          items:
+            type: string
+        diet:
+          type: object
+          properties:
+            household:
+              type: string
+              enum: [family_kids, elderly, couple]
+            noSugar:
+              type: boolean
+            gentleDiet:
+              type: boolean
+            noOven:
+              type: boolean
+            allergies:
+              type: array
+              items:
+                type: string
+                enum: [nuts, citrus, dairy, gluten, fish, eggs, pork]
+    CharityLedgerEntry:
+      type: object
+      required: [receiptHash, date, chain, source, amountRub, basketsEq, cityName]
+      properties:
+        receiptHash:
+          type: string
+          pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+          example: X5D-A1B2C3D4-5555Z
+        date:
+          type: string
+        chain:
+          type: string
+        source:
+          type: string
+        amountRub:
+          type: integer
+          minimum: 0
+        basketsEq:
+          type: integer
+          minimum: 0
+        cityName:
+          type: string
+        regionId:
+          type: string
+        household:
+          type: string
+          enum: [couple, family_kids, elderly]
+    QrTokenData:
+      type: object
+      required: [jti, amountRub, regionId, issuedAt, expiresAt, ttlSeconds, singleUse, signature, qrPayload]
+      properties:
+        jti:
+          type: string
+          pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+        amountRub:
+          type: integer
+          minimum: 1
+          maximum: 500000
+        regionId:
+          type: string
+        issuedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: integer
+          minimum: 60
+          maximum: 86400
+        singleUse:
+          type: boolean
+          enum: [true]
+        revokedPreviousJti:
+          type: string
+        signature:
+          type: string
+        qrPayload:
+          type: string
+    QrRedeemData:
+      type: object
+      required: [redeemed, code, jti, amountRub, regionId, redeemedAtIso]
+      properties:
+        redeemed:
+          type: boolean
+          enum: [true]
+        code:
+          type: string
+          enum: [REDEEMED]
+        jti:
+          type: string
+          pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+        amountRub:
+          type: integer
+        regionId:
+          type: string
+        redeemedAtIso:
+          type: string
+          format: date-time
+        message:
+          type: string
+    ImpactStatus:
+      type: string
+      enum: [pooled, issued, redeemed]
+    ImpactTrailRecord:
+      type: object
+      required:
+        [receiptHash, caseCode, status, statusLabel, recipientLabel, locationLabel, regionId, isPooledContribution, poolSharePct, basketBudgetRub, isDemoModel, amountRub, chain, date, source, categories, items]
+      properties:
+        receiptHash:
+          type: string
+          pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+        caseCode:
+          type: string
+          pattern: "^X5F-[A-Z0-9-]+$"
+        status:
+          $ref: "#/components/schemas/ImpactStatus"
+        statusLabel:
+          type: string
+        recipientLabel:
+          type: string
+        locationLabel:
+          type: string
+        regionId:
+          type: string
+        isPooledContribution:
+          type: boolean
+        poolSharePct:
+          type: number
+        basketBudgetRub:
+          type: number
+        isDemoModel:
+          type: boolean
+        amountRub:
+          type: number
+        chain:
+          type: string
+        date:
+          type: string
+        source:
+          type: string
+        categories:
+          type: array
+          items:
+            type: object
+        items:
+          type: array
+          items:
+            type: object
+    AdminRangePreset:
+      type: string
+      enum: ["1h", "24h", "3d", "7d", "1m", "3m", "6m", "9m", "1y", "custom"]
+paths:
+  /x5/regions:
+    get:
+      tags: [FundCore]
+      operationId: getRegionsDataset
+      summary: Получить справочник 85 субъектов РФ (Росстат, окт. 2026) и 25 базовых SKU
+      responses:
+        "200":
+          description: Справочник регионов и продуктов
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /x5/charity/holiday-basket:
+    post:
+      tags: [FundCore]
+      operationId: buildHolidayBasket
+      summary: Рассчитать продуктовую корзину под бюджет и регион РФ (без ПДн)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HolidayBasketRequest"
+      responses:
+        "200":
+          description: Расчёт корзины, КБЖУ и остатка бюджета
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /x5/charity/qr-token:
+    post:
+      tags: [FundCore]
+      operationId: issueDynamicCharityQrToken
+      summary: Выпустить одноразовый подписанный динамический QR-токен на сумму сертификата с TTL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountRub, regionId]
+              properties:
+                amountRub:
+                  type: integer
+                  minimum: 1
+                  maximum: 500000
+                regionId:
+                  type: string
+                ttlSeconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 86400
+                  default: 28800
+                revokePreviousJti:
+                  type: string
+      responses:
+        "200":
+          description: Одноразовый QR-токен выпущен (обёртка ApiEnvelope)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    $ref: "#/components/schemas/QrTokenData"
+        "400":
+          description: Невалидная сумма amountRub или ttlSeconds вне диапазона 60..86400
+  /x5/charity/qr-redeem:
+    post:
+      tags: [FundCore]
+      operationId: redeemDynamicCharityQrToken
+      summary: Атомарно погасить одноразовый QR-токен на кассе X5 / шлюзе ОФД
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jti, signature]
+              properties:
+                jti:
+                  type: string
+                signature:
+                  type: string
+                posTerminalId:
+                  type: string
+                chain:
+                  $ref: "#/components/schemas/ChainId"
+      responses:
+        "200":
+          description: Токен проверен и однократно погашен
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    $ref: "#/components/schemas/QrRedeemData"
+        "403":
+          description: Неверная подпись (подделанный или повреждённый QR)
+        "410":
+          description: Токен истёк (TOKEN_EXPIRED), уже погашен (TOKEN_ALREADY_USED) или отозван (TOKEN_REVOKED)
+  /x5/event-donate:
+    post:
+      tags: [FundCore]
+      operationId: recordCharityDonation
+      summary: Зафиксировать взнос или округление чека ОФД в обезличенный реестр X5D-* (идемпотентно)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    amountRub:
+                      type: number
+                      minimum: 1
+                      maximum: 100000
+                    receiptTotal:
+                      type: number
+                      minimum: 1
+                      maximum: 1000000
+                    step:
+                      type: integer
+                      enum: [1, 10, 50, 100]
+                    chain:
+                      $ref: "#/components/schemas/ChainId"
+                    regionId:
+                      type: string
+                    dietHousehold:
+                      type: string
+                      enum: [couple, family_kids, elderly]
+                    source:
+                      type: string
+                      description: Метка источника операции (обезличивается на сервере)
+                    campaignIds:
+                      type: array
+                      items:
+                        type: string
+                        enum: [prazdnik, elderly, korzina, future]
+      responses:
+        "200":
+          description: Обезличенная запись X5D-* добавлена в реестр (или возвращён idempotentReplay)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          description: Невалидная сумма, превышен лимит 100 000 ₽ или конфликт operationId
+  /x5/charity/suspend:
+    post:
+      tags: [FundCore]
+      operationId: suspendCharityItem
+      summary: Подвесить продуктовую корзину в пользу фонда (0-PII, идемпотентно)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    productId:
+                      type: string
+                    productName:
+                      type: string
+                    chain:
+                      $ref: "#/components/schemas/ChainId"
+                    amountRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
+                    remainderRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
+                    regionId:
+                      type: string
+      responses:
+        "200":
+          description: Подвешенный набор записан в 0-PII реестр
+        "400":
+          description: Невалидные параметры или превышение лимита 100 000 ₽
+  /x5/charity/ledger:
+    get:
+      tags: [FundCore]
+      operationId: getCharityLedger
+      summary: Выгрузить публичный 0-PII реестр операций X5D-* в JSON и RFC-4180 CSV
+      responses:
+        "200":
+          description: Реестр без ПДн + готовые строки JSON и CSV
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    required: [ledger, totalDonatedRub, csv, json]
+                    properties:
+                      ledger:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CharityLedgerEntry"
+                      totalDonatedRub:
+                        type: number
+                      basketsDonated:
+                        type: integer
+                      csv:
+                        type: string
+                      json:
+                        type: string
+  /x5/charity/impact/{receiptHash}:
+    get:
+      tags: [FundCore]
+      operationId: getCharityImpactTrail
+      summary: Получить 0-PII «Трек помощи» по обезличенному коду операции X5D-*
+      parameters:
+        - name: receiptHash
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+      responses:
+        "200":
+          description: Карточка «Трека помощи» без ПДн
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    required: [impact]
+                    properties:
+                      impact:
+                        $ref: "#/components/schemas/ImpactTrailRecord"
+        "400":
+          description: Некорректный формат X5D-*
+        "404":
+          description: Операция не найдена в реестре
+  /x5/charity/impact/simulate-step:
+    post:
+      tags: [FundCore]
+      operationId: simulateCharityImpactStep
+      summary: Перевести статус «Трека помощи» по жизненному циклу (pooled -> issued -> redeemed)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [receiptHash]
+                  properties:
+                    receiptHash:
+                      type: string
+                      pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+                    targetStatus:
+                      $ref: "#/components/schemas/ImpactStatus"
+      responses:
+        "200":
+          description: Статус «Трека помощи» обновлён
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    required: [receiptHash, impactStatus, impact]
+                    properties:
+                      receiptHash:
+                        type: string
+                      impactStatus:
+                        $ref: "#/components/schemas/ImpactStatus"
+                      impact:
+                        $ref: "#/components/schemas/ImpactTrailRecord"
+        "400":
+          description: Некорректный receiptHash или targetStatus
+        "404":
+          description: Операция не найдена
+  /x5/admin/analytics:
+    get:
+      tags: [FundCore]
+      operationId: getOrganizerAnalytics
+      summary: Получить 0-PII сводку мониторинга фонда (семьи, сети, каналы, антифрод QR)
+      parameters:
+        - name: preset
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AdminRangePreset"
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Снимок аналитики организатора без ПДн
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /x5/admin/telemetry:
+    post:
+      tags: [FundCore]
+      operationId: recordOrganizerTelemetryEvent
+      summary: Зафиксировать обезличенное событие клиентской телеметрии (корзина, печать, QR)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventType]
+              properties:
+                eventType:
+                  type: string
+                  enum: [basket_built, checklist_toggle, memo_printed, qr_issued, qr_redeemed, qr_revoked, qr_blocked_410]
+                jti:
+                  type: string
+                  pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+                amountRub:
+                  type: integer
+                  minimum: 0
+                  maximum: 500000
+                regionId:
+                  type: string
+      responses:
+        "200":
+          description: Событие зафиксировано
+        "400":
+          description: Неизвестный eventType

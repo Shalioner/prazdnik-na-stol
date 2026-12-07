@@ -1,0 +1,1506 @@
+openapi: 3.1.0
+info:
+  title: X5 × БФ «Выручаем» — «Праздник на стол» Charity & Gamification API
+  version: 2.0.0
+  summary: Dual-mode (offline-first LocalBrowserStoreClient / HTTP REST) 0-PII charity & game backend contract
+  description: |
+    Полный доменный контракт экосистемы «Праздник на стол × Пятёрик Добра» для X5 Group и БФ «Выручаем».
+    **Разделение контракта по этапам внедрения:**
+    - **Этап 1 — Ядро `FundCore` (`docs/openapi-core.yaml`, 11 маршрутов):** Росстат 85 регионов, конструктор корзины, одноразовый QR-токен/гашение на кассе ОФД (`qr-token`, `qr-redeem`), 0-PII реестр `X5D-*`, «Трек помощи» `X5F-*`, аналитика и телеметрия. Без игровых маршрутов; соответствует сборке `npm run build:fundcore`.
+    - **Этап 2 — Расширение вовлечения (этот файл `docs/openapi.yaml`):** дополнительно включает опциональный игровой слой (маскот, 3D-комната, гардероб, лиги, мини-игры), не требуемый для запуска ядра фонда.
+    Ключевые гарантии архитектуры:
+    - **0-PII (152-ФЗ)**: в аналитике, чеках, таблицах городов и экспорте JSON/CSV отсутствуют ФИО, телефон, e-mail, платежные реквизиты и геолокация пользователя.
+    - **Идемпотентность**: мутирующие операции принимают опциональный `operationId` для защиты от дублирования списаний и взносов.
+    - **Dual Transport**: в статическом демо работает `LocalBrowserStoreClient`; при включении `VITE_X5_API_BASE` переключается на `HttpApiClient` без изменения UI-слоя (локальный стенд: `npm run mock:ofd`).
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://api.x5-dobro.example/api/v1
+    description: Production X5 / БФ «Выручаем» backend endpoint (optional HTTP transport)
+tags:
+  - name: FundCore
+    description: Ядро для внедрения в БФ «Выручаем» (180 дней) — реальные цены Росстата, конструктор корзины, 0-PII реестр и округление чеков
+  - name: Holiday
+    description: 85-region Rosstat basket constructor & 0-PII charity ledger
+  - name: State
+    description: Mascot profile and full decorated state (GamificationOptional)
+  - name: WardrobeDecor
+    description: Mascot wardrobe and apartment progression (GamificationOptional)
+  - name: Family
+    description: Family food gifts and collective decor pools (GamificationOptional)
+  - name: LeaguesRoulette
+    description: Fair-weighted regional leagues, resident proposals and распределение грантов (демо)
+  - name: GamesCare
+    description: Cooking, bath care, mini-games and weekly leaderboards (GamificationOptional)
+security:
+  - X5IdOAuth: []
+components:
+  securitySchemes:
+    X5IdOAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Серверная авторизация X5 ID OAuth2 (Bearer JWT) для продакшн-внедрения HttpApiClient. В автономном статическом демо браузера не требуется.
+  schemas:
+    ChainId:
+      type: string
+      enum: ["5ka", "perekrestok", "chizhik"]
+    SettlementType:
+      type: string
+      enum: [megapolis, city, town, village]
+    ApiEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        error:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+    MutationMeta:
+      type: object
+      properties:
+        operationId:
+          type: string
+          description: Optional client idempotency key (max 200 recent IDs retained with route+amount fingerprint; reusing a key for a different route or amount returns 400)
+    HolidayBasketRequest:
+      type: object
+      required: [regionId, settlement]
+      properties:
+        regionId:
+          type: string
+          example: sa
+        settlement:
+          $ref: "#/components/schemas/SettlementType"
+        familyProfile:
+          type: string
+          enum: [all, elderly, no_sugar, kids]
+        budget:
+          type: integer
+          minimum: 100
+          maximum: 500000
+          example: 5000
+        x5CharityDiscount:
+          type: boolean
+          default: false
+        excludedIds:
+          type: array
+          items:
+            type: string
+        diet:
+          type: object
+          properties:
+            household:
+              type: string
+              enum: [family_kids, elderly, couple]
+            noSugar:
+              type: boolean
+            gentleDiet:
+              type: boolean
+            noOven:
+              type: boolean
+    CharityLedgerEntry:
+      type: object
+      description: Public 0-PII donation ledger record
+      required: [receiptHash, date, chain, source, amountRub, basketsEq, cityName]
+      properties:
+        receiptHash:
+          type: string
+          pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+          example: X5D-7K2M-9P
+          description: Обезличенный код чека (в продакшне — HMAC-SHA256 на сервере)
+        date:
+          type: string
+        chain:
+          type: string
+        source:
+          type: string
+        amountRub:
+          type: integer
+          minimum: 0
+        basketsEq:
+          type: integer
+          minimum: 0
+        cityName:
+          type: string
+        regionId:
+          type: string
+        household:
+          type: string
+          enum: [single, couple, family_kids, elderly, big_family]
+    ImpactStatus:
+      type: string
+      enum: [pooled, issued, redeemed]
+      description: Жизненный цикл благотворительного вклада (в пуле сбора / сертификат выдан семье / погашен на кассе)
+    ImpactPurchasedItem:
+      type: object
+      required: [productId, name, unit, department, qty, unitPriceRub, totalRub]
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        unit:
+          type: string
+        department:
+          type: string
+        qty:
+          type: number
+        unitPriceRub:
+          type: number
+        totalRub:
+          type: number
+    ImpactCategoryBreakdown:
+      type: object
+      required: [department, totalRub, sharePct, itemsCount]
+      properties:
+        department:
+          type: string
+        totalRub:
+          type: number
+        sharePct:
+          type: number
+        itemsCount:
+          type: integer
+    ImpactTrailRecord:
+      type: object
+      description: Oбезличенный 0-PII «Трек помощи» семье (k-анонимизация НП, продуктовая раскладка по Росстату окт. 2026)
+      required:
+        [receiptHash, caseCode, status, statusLabel, recipientLabel, locationLabel, regionId, isPooledContribution, poolSharePct, basketBudgetRub, isDemoModel, amountRub, chain, date, source, dietNote, linkedQrJtiMasked, statusHonestyNote, compositionTitle, restrictionsNote, categories, items]
+      properties:
+        receiptHash:
+          type: string
+          pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+        caseCode:
+          type: string
+          pattern: "^X5F-[A-Z0-9-]+$"
+        status:
+          $ref: "#/components/schemas/ImpactStatus"
+        statusLabel:
+          type: string
+        recipientLabel:
+          type: string
+        locationLabel:
+          type: string
+        regionId:
+          type: string
+        isPooledContribution:
+          type: boolean
+        poolSharePct:
+          type: number
+        basketBudgetRub:
+          type: number
+        isDemoModel:
+          type: boolean
+        amountRub:
+          type: number
+        chain:
+          type: string
+        date:
+          type: string
+        source:
+          type: string
+        dietNote:
+          type: string
+        linkedQrJtiMasked:
+          type: string
+        statusHonestyNote:
+          type: string
+        compositionTitle:
+          type: string
+        restrictionsNote:
+          type: string
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactCategoryBreakdown"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImpactPurchasedItem"
+    AdminRangePreset:
+      type: string
+      enum: ["1h", "24h", "3d", "7d", "1m", "3m", "6m", "9m", "1y", "custom"]
+    AdminDateRangeInfo:
+      type: object
+      required: [preset, fromMs, toMs, fromIso, toIso, anchorMs, anchorSource, bucketUnit, maWindow, label]
+      properties:
+        preset:
+          $ref: "#/components/schemas/AdminRangePreset"
+        fromMs:
+          type: integer
+        toMs:
+          type: integer
+        fromIso:
+          type: string
+        toIso:
+          type: string
+        anchorMs:
+          type: integer
+        anchorSource:
+          type: string
+          enum: [now, latest_entry, custom]
+        bucketUnit:
+          type: string
+          enum: ["5m", hour, day, week, month]
+        maWindow:
+          type: integer
+        label:
+          type: string
+    RouletteSpinResponse:
+      type: object
+      required: [winner, winnerIndex, sectorStartDeg, sectorEndDeg, targetAngleDeg]
+      properties:
+        winner:
+          type: object
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            fairnessPoints:
+              type: integer
+        winnerIndex:
+          type: integer
+        sectorStartDeg:
+          type: number
+        sectorEndDeg:
+          type: number
+        targetAngleDeg:
+          type: number
+          description: Clockwise angle [0..360) locked strictly inside winner sector
+    AdminAnalyticsSnapshot:
+      type: object
+      description: 0-PII organizer monitoring snapshot aggregating donations, family coverage (Rosstat), Tamagotchi/games/learning engagement, and QR/idempotency antifraud counters
+      required:
+        [mode, isSimulation, generatedAtIso, medianTableCostRub, userDonatedRub, familiesClosedReal, tamagotchi, gamesAndLearn, antifraud, chains, channels, funnel]
+      properties:
+        mode:
+          type: string
+          enum: [live, pilot_sim, imported]
+        isSimulation:
+          type: boolean
+        sourceLabel:
+          type: string
+        generatedAtIso:
+          type: string
+          format: date-time
+        dateRange:
+          $ref: "#/components/schemas/AdminDateRangeInfo"
+        spcMaWindow:
+          type: integer
+        medianTableCostRub:
+          type: integer
+        participantsCount:
+          type: integer
+        tamagotchiActiveCount:
+          type: integer
+        donorsCount:
+          type: integer
+        userDonatedRub:
+          type: number
+        totalDonatedRub:
+          type: number
+        userOperationsCount:
+          type: integer
+        familiesClosedReal:
+          type: number
+        foodSetsEq:
+          type: integer
+        tamagotchi:
+          type: object
+          additionalProperties: true
+        gamesAndLearn:
+          type: object
+          additionalProperties: true
+        antifraud:
+          type: object
+          additionalProperties: true
+        chains:
+          type: array
+          items:
+            type: object
+        channels:
+          type: array
+          items:
+            type: object
+        funnel:
+          type: array
+          items:
+            type: object
+paths:
+  /x5/state:
+    get:
+      tags: [State]
+      operationId: getX5State
+      summary: Retrieve full mascot, apartment, wardrobe, holiday milestones and charity state
+      responses:
+        "200":
+          description: Current state snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+  /x5/mascot:
+    post:
+      tags: [State]
+      operationId: selectMascotGender
+      summary: Switch active mascot character between Пятёрик (male) and Пятюша (female)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [gender]
+                  properties:
+                    gender:
+                      type: string
+                      enum: [male, female]
+      responses:
+        "200":
+          description: Updated mascot selection
+  /x5/profile:
+    post:
+      tags: [State]
+      operationId: updateProfile
+      summary: Update nickname, birthday promo trigger, or default rounding step
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    username:
+                      type: string
+                    birthday:
+                      type: string
+                      pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+                    roundingStep:
+                      type: integer
+                      enum: [1, 10, 50, 100]
+      responses:
+        "200":
+          description: Profile updated
+        "400":
+          description: Invalid profile field (addDonationRub is explicitly rejected here — use /x5/event-donate)
+  /x5/visit:
+    post:
+      tags: [State]
+      operationId: recordSectionVisit
+      summary: Track section visit for tour achievements
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [section]
+              properties:
+                section:
+                  type: string
+                  enum: [room, bathroom, games, deeds, achievements]
+      responses:
+        "200":
+          description: Visit recorded
+  /x5/regions:
+    get:
+      tags: [Holiday]
+      operationId: getRegionsDataset
+      summary: Return all 85 RF Rosstat regional price indices and 25 base products
+      responses:
+        "200":
+          description: Dataset returned
+  /x5/charity/holiday-basket:
+    post:
+      tags: [Holiday]
+      operationId: buildHolidayBasket
+      summary: Compute regional holiday table basket, EDLP savings, and culinary menu
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HolidayBasketRequest"
+      responses:
+        "200":
+          description: Calculated basket with regional, discounted and Chizhik EDLP totals
+  /x5/charity/ledger:
+    get:
+      tags: [Holiday]
+      operationId: getCharityLedger
+      summary: Return 0-PII charity ledger entries plus ready JSON and RFC-4180 CSV strings
+      description: |
+        Возвращает последние до 60 записей публичного 0-PII реестра (`ledgerScope: "last60"`).
+        JSON-выгрузка (`json`) содержит поля `ledgerScope: "last60"`, `totalEntries`, `ledgerSumRub` (сумма выгруженных записей),
+        `totalDonatedRub` (алиас `ledgerSumRub`, сохранён для обратной совместимости), `donationsRubTotal` (общий итог пожертвований с учётом лимита последних 60 записей и демо-стартового баланса) и пояснение `note`.
+        CSV-выгрузка (`csv`, UTF-8 с BOM) начинается со строки-комментария `# последние N записей; общий итог: ... ₽`, за которой следуют заголовки колонок (`receiptHash,date,chain,source,amountRub,basketsEq,cityName`) и строки данных в формате RFC-4180.
+      responses:
+        "200":
+          description: 0-PII ledger export payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      ledger:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CharityLedgerEntry"
+                      totalDonatedRub:
+                        type: number
+                        description: Совокупный итог пожертвований в состоянии (`x5.donationsRub`)
+                      basketsDonated:
+                        type: integer
+                      suspendedItemsCount:
+                        type: integer
+                      csv:
+                        type: string
+                        description: "RFC-4180 CSV с UTF-8 BOM и первой строкой-комментарием `# последние N записей; общий итог: ... ₽`"
+                      json:
+                        type: string
+                        description: Сериализованный JSON-отчёт `x5-vyruchaem-public-ledger-v1` с полями `ledgerScope` (`last60`), `ledgerSumRub`, `totalDonatedRub` (совместимость), `donationsRubTotal`, `note`, `entries`
+  /x5/charity/suspend:
+    post:
+      tags: [Holiday]
+      operationId: suspendCharityItem
+      summary: Suspend a food basket on «Полка добра» using money or converting X5 Club stars
+      description: Unified operation limit MAX_DONATION_RUB (100 000 RUB) applies to amountRub + remainderRub (or converted points equivalent + remainderRub); exceeding 100 000 RUB returns 400 without mutating state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    productId:
+                      type: string
+                    productName:
+                      type: string
+                    chain:
+                      $ref: "#/components/schemas/ChainId"
+                    amountRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
+                    remainderRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
+                    usePoints:
+                      type: boolean
+                    pointsCost:
+                      type: integer
+                      minimum: 40
+                      maximum: 50000
+                    regionId:
+                      type: string
+                      description: Optional Rosstat subject id (e.g. mow, ta, sa) for 0-PII Impact Trail localization
+                    dietHousehold:
+                      type: string
+                      enum: [single, couple, family_kids, elderly, big_family]
+      responses:
+        "200":
+          description: Suspended basket recorded in ledger
+        "400":
+          description: Invalid amountRub/remainderRub/pointsCost, combined operation total > 100000 RUB, unsupported chain, or conflicting operationId (state unchanged)
+  /x5/charity/brand-purchase:
+    post:
+      tags: [Holiday]
+      operationId: recordBrandChallengePurchase
+      summary: Record private-label/partner brand receipt with charity % match and milestone unlock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [brandId, amountRub]
+                  properties:
+                    brandId:
+                      type: string
+                    amountRub:
+                      type: number
+                      minimum: 50
+                      maximum: 100000
+      responses:
+        "200":
+          description: Brand progress & ledger updated
+        "400":
+          description: Invalid amountRub (non-finite or outside 50..100000)
+  /x5/brand/claim:
+    post:
+      tags: [Holiday]
+      operationId: claimBrandChallenge
+      summary: Claim completed partner brand charity match bonus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [brandId]
+              properties:
+                brandId:
+                  type: string
+      responses:
+        "200":
+          description: Brand milestone bonus credited
+  /x5/achievements/claim:
+    post:
+      tags: [Holiday]
+      operationId: claimAchievement
+      summary: Claim achievement reward stars (internal X5 Club points only, never creates fake rubles)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+      responses:
+        "200":
+          description: Achievement claimed
+  /x5/promo/claim:
+    post:
+      tags: [Holiday]
+      operationId: claimPromoCoupon
+      summary: Issue biweekly charity -50% fresh discount or birthday cashback coupon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [promoId]
+              properties:
+                promoId:
+                  type: string
+      responses:
+        "200":
+          description: Promo coupon code issued
+  /x5/wardrobe/buy:
+    post:
+      tags: [WardrobeDecor]
+      operationId: buyWardrobeItem
+      summary: Buy and equip wardrobe item with X5 Club points
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [category, itemId]
+                  properties:
+                    category:
+                      type: string
+                      enum: [top, pants, hat, acc]
+                    itemId:
+                      type: string
+      responses:
+        "200":
+          description: Purchased and equipped
+  /x5/wardrobe/equip:
+    post:
+      tags: [WardrobeDecor]
+      operationId: equipWardrobeItem
+      summary: Equip an already owned wardrobe item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, itemId]
+              properties:
+                category:
+                  type: string
+                itemId:
+                  type: string
+      responses:
+        "200":
+          description: Equipped
+  /x5/decor/buy:
+    post:
+      tags: [WardrobeDecor]
+      operationId: buyApartmentDecor
+      summary: Buy and place 3D interior item in active apartment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [apartmentId, slot, itemId]
+                  properties:
+                    apartmentId:
+                      type: string
+                    slot:
+                      type: string
+                    itemId:
+                      type: string
+      responses:
+        "200":
+          description: Decor item unlocked and placed
+  /x5/decor/equip:
+    post:
+      tags: [WardrobeDecor]
+      operationId: equipApartmentDecor
+      summary: Place owned decor item in active apartment slot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apartmentId, slot, itemId]
+              properties:
+                apartmentId:
+                  type: string
+                slot:
+                  type: string
+                itemId:
+                  type: string
+      responses:
+        "200":
+          description: Decor updated
+  /x5/apartment/buy:
+    post:
+      tags: [WardrobeDecor]
+      operationId: buyWhiteboxApartment
+      summary: Unlock second Whitebox apartment after Studio completes 12/12 slots
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [apartmentId]
+                  properties:
+                    apartmentId:
+                      type: string
+      responses:
+        "200":
+          description: Apartment unlocked
+  /x5/apartment/switch:
+    post:
+      tags: [WardrobeDecor]
+      operationId: switchApartment
+      summary: Switch active apartment view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [apartmentId]
+              properties:
+                apartmentId:
+                  type: string
+      responses:
+        "200":
+          description: Switched apartment
+  /x5/region:
+    post:
+      tags: [LeaguesRoulette]
+      operationId: setRegionSupport
+      summary: Set user home city and supported community city
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                homeRegionId:
+                  type: string
+                supportedRegionId:
+                  type: string
+                supportNote:
+                  type: string
+      responses:
+        "200":
+          description: Region updated
+  /x5/family/add:
+    post:
+      tags: [Family]
+      operationId: addFamilyMember
+      summary: Add a relative profile for family food certificates and pools
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                relation:
+                  type: string
+                cityId:
+                  type: string
+                gender:
+                  type: string
+                  enum: [male, female]
+      responses:
+        "200":
+          description: Member added
+  /x5/family/gift-food:
+    post:
+      tags: [Family]
+      operationId: sendFamilyFoodGift
+      summary: Send electronic food basket / gift certificate code to a family member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    memberId:
+                      type: string
+                    amountRub:
+                      type: integer
+                      minimum: 500
+                      maximum: 25000
+                    note:
+                      type: string
+      responses:
+        "200":
+          description: Food gift issued and credited
+        "400":
+          description: Invalid amountRub (non-finite or outside 500..25000)
+  /x5/family/pool/create:
+    post:
+      tags: [Family]
+      operationId: createFamilyPool
+      summary: Start collective family chip-in pool for an interior gift
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isSelf:
+                  type: boolean
+                targetMemberId:
+                  type: string
+                slot:
+                  type: string
+                itemId:
+                  type: string
+      responses:
+        "200":
+          description: Pool created
+  /x5/family/pool/contribute:
+    post:
+      tags: [Family]
+      operationId: contributeFamilyPool
+      summary: Contribute points to an active family decor pool
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [poolId, amount]
+                  properties:
+                    poolId:
+                      type: string
+                    amount:
+                      type: integer
+                      minimum: 10
+                      maximum: 100000
+                    isFamilyChipIn:
+                      type: boolean
+      responses:
+        "200":
+          description: Pool progress updated
+        "400":
+          description: Invalid amount (non-finite or outside 10..100000) or insufficient points
+  /x5/event-donate:
+    post:
+      tags: [Holiday]
+      operationId: donateCharityCheckRounding
+      summary: Record check rounding or direct donation toward Holiday Table & Good Deeds
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    amountRub:
+                      type: number
+                      minimum: 1
+                      maximum: 100000
+                      description: Finite donation amount (1 <= x <= 100000); ignored when receiptTotal is provided (server computes calculateRounding(receiptTotal, step)); values < 1, > 100000, or non-numeric types return 400 without mutation
+                    receiptTotal:
+                      type: number
+                      exclusiveMinimum: 0
+                      description: When provided, server computes donation via calculateRounding(receiptTotal, step) and ignores client amountRub
+                    step:
+                      type: integer
+                      enum: [1, 10, 50, 100]
+                    chain:
+                      $ref: "#/components/schemas/ChainId"
+                    source:
+                      type: string
+                    regionId:
+                      type: string
+                      description: Optional Rosstat subject id (e.g. mow, ta, sa) for 0-PII Impact Trail localization
+                    dietHousehold:
+                      type: string
+                      enum: [single, couple, family_kids, elderly, big_family]
+      responses:
+        "200":
+          description: Donation recorded with deterministic X5D receipt hash
+        "400":
+          description: Invalid amountRub (< 1 or > 100000), invalid receiptTotal, unsupported chain, or conflicting operationId (ledger unchanged)
+  /x5/event-complete:
+    post:
+      tags: [GamesCare]
+      operationId: completeGoodDeedEvent
+      summary: Mark 3D volunteering expedition completed and award points
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId]
+              properties:
+                eventId:
+                  type: string
+      responses:
+        "200":
+          description: Event completed
+  /x5/city-leaderboard:
+    get:
+      tags: [LeaguesRoulette]
+      operationId: getCityLeaderboard
+      summary: Compute live buyer fairness coefficients and city league standings
+      parameters:
+        - name: league
+          in: query
+          schema:
+            type: string
+            enum: [all, small, medium, megapolis]
+      responses:
+        "200":
+          description: Fair city standings
+  /x5/city/project/propose:
+    post:
+      tags: [LeaguesRoulette]
+      operationId: proposeCityProject
+      summary: Submit a local civic charity project proposal for a community
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cityId, title, summary]
+              properties:
+                cityId:
+                  type: string
+                title:
+                  type: string
+                category:
+                  type: string
+                summary:
+                  type: string
+      responses:
+        "200":
+          description: Project added
+  /x5/city/project/vote:
+    post:
+      tags: [LeaguesRoulette]
+      operationId: voteCityProject
+      summary: Vote once per project and earn community points
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId]
+              properties:
+                projectId:
+                  type: string
+                cityId:
+                  type: string
+      responses:
+        "200":
+          description: Vote registered
+  /x5/roulette/spin:
+    post:
+      tags: [LeaguesRoulette]
+      operationId: spinCityGrantRoulette
+      summary: Weighted city grant draw returning winnerIndex and exact pointer angle
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                league:
+                  type: string
+                candidateIds:
+                  type: array
+                  items:
+                    type: string
+                roll:
+                  type: number
+                  minimum: 0
+                  maximum: 0.999999
+      responses:
+        "200":
+          description: Spin result with exact pointer angle inside winner wedge
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RouletteSpinResponse"
+  /x5/wash:
+    post:
+      tags: [GamesCare]
+      operationId: washMascot
+      summary: Update cleanliness & mood from 3D bathroom ritual
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dirty:
+                  type: boolean
+      responses:
+        "200":
+          description: Cleanliness updated
+  /x5/cook:
+    post:
+      tags: [GamesCare]
+      operationId: cookRecipe
+      summary: Submit culinary inspection & timing outcome (ideal, raw, burnt, spoiled)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipeId, title, outcome]
+              properties:
+                recipeId:
+                  type: string
+                title:
+                  type: string
+                inspectionScore:
+                  type: number
+                timingScore:
+                  type: number
+                outcome:
+                  type: string
+                  enum: [ideal, raw, burnt, spoiled]
+      responses:
+        "200":
+          description: Cooking outcome applied
+  /x5/receipt:
+    post:
+      tags: [GamesCare]
+      operationId: scanReceiptPantry
+      summary: Add purchased fresh/grocery products to virtual kitchen pantry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+      responses:
+        "200":
+          description: Pantry updated
+  /x5/leaderboard:
+    get:
+      tags: [GamesCare]
+      operationId: getWeeklyLeaderboard
+      summary: Retrieve ISO-week player leaderboard and reset countdown
+      responses:
+        "200":
+          description: Weekly standings
+  /x5/leaderboard/reset:
+    post:
+      tags: [GamesCare]
+      operationId: simulateWeeklyReset
+      summary: Preview fresh ISO week leaderboard transition
+      responses:
+        "200":
+          description: Simulated next-week standings
+  /x5/game-finish:
+    post:
+      tags: [GamesCare]
+      operationId: finishMiniGame
+      summary: Award X5 points, city contribution and optional Chizhik 1.1x boost after mini-game
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [gameId, score, won]
+                  properties:
+                    gameId:
+                      type: string
+                    score:
+                      type: integer
+                    won:
+                      type: boolean
+                    chizhikBoost:
+                      type: boolean
+                    pantryDrop:
+                      type: object
+      responses:
+        "200":
+          description: Game rewards applied
+  /x5/decor/color:
+    post:
+      tags: [WardrobeDecor]
+      operationId: setDecorModelColor
+      summary: Select or unlock a color swatch for an apartment decor model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [slot, colorId]
+                  properties:
+                    apartmentId:
+                      type: string
+                    slot:
+                      type: string
+                    modelId:
+                      type: string
+                    itemId:
+                      type: string
+                    colorId:
+                      type: string
+      responses:
+        "200":
+          description: Decor color applied
+        "400":
+          description: Unknown apartment, slot, model or color swatch
+  /x5/challenges/complete:
+    post:
+      tags: [Holiday]
+      operationId: completeChallengeTaskOrDeck
+      summary: Complete a challenge task or claim a completed challenge deck reward
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    taskId:
+                      type: string
+                    deckId:
+                      type: string
+      responses:
+        "200":
+          description: Challenge progress or deck bonus applied
+        "400":
+          description: Unknown task/deck or deck requirements not met
+  /x5/achievement/claim:
+    post:
+      tags: [Holiday]
+      operationId: claimAchievementAlias
+      summary: Claim an unlocked achievement reward (singular alias of /x5/achievements/claim)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+      responses:
+        "200":
+          description: Achievement reward claimed
+        "400":
+          description: Achievement not found or not unlocked
+  /x5/brand/purchase:
+    post:
+      tags: [Holiday]
+      operationId: recordBrandPurchaseAlias
+      summary: Record private-label/partner brand receipt with charity % match (alias of /x5/charity/brand-purchase)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [brandId, amountRub]
+                  properties:
+                    brandId:
+                      type: string
+                    amountRub:
+                      type: number
+                      minimum: 50
+                      maximum: 100000
+      responses:
+        "200":
+          description: Brand progress & ledger updated
+        "400":
+          description: Invalid amountRub (non-finite or outside 50..100000)
+  /x5/charity/suspend-item:
+    post:
+      tags: [Holiday]
+      operationId: suspendCharityItemAlias
+      summary: Suspend a food basket on «Полка добра» (alias of /x5/charity/suspend)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  properties:
+                    productId:
+                      type: string
+                    productName:
+                      type: string
+                    chain:
+                      $ref: "#/components/schemas/ChainId"
+                    amountRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
+                    remainderRub:
+                      type: number
+                      minimum: 0
+                      maximum: 100000
+                    usePoints:
+                      type: boolean
+                    pointsCost:
+                      type: integer
+                      minimum: 40
+                      maximum: 50000
+                    regionId:
+                      type: string
+                      description: Optional Rosstat subject id (e.g. mow, ta, sa) for 0-PII Impact Trail localization
+                    dietHousehold:
+                      type: string
+                      enum: [single, couple, family_kids, elderly, big_family]
+      responses:
+        "200":
+          description: Suspended basket recorded in ledger
+        "400":
+          description: Invalid amountRub/remainderRub/pointsCost, combined operation total > 100000 RUB, unsupported chain, or conflicting operationId (state unchanged)
+  /x5/charity/qr-token:
+    post:
+      tags: [FundCore, Holiday]
+      operationId: issueDynamicCharityQrToken
+      summary: Issue a unique, single-use, server-signed dynamic QR checkout token for any authorized amount with bounded TTL (default 8h, up to 24h)
+      security:
+        - X5IdOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountRub, regionId]
+              properties:
+                amountRub:
+                  type: integer
+                  minimum: 1
+                  maximum: 500000
+                  description: Server-authorized certificate/balance amount in RUB (any sum)
+                regionId:
+                  type: string
+                ttlSeconds:
+                  type: integer
+                  minimum: 60
+                  maximum: 86400
+                  default: 28800
+                  description: Token lifetime in seconds (default 8h = 28800, max 24h = 86400)
+                revokePreviousJti:
+                  type: string
+                  description: Optional previous token jti to revoke atomically upon reissue
+      responses:
+        "200":
+          description: Unique dynamic QR token issued (wrapped in ApiEnvelope)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  data:
+                    type: object
+                    required: [jti, amountRub, issuedAt, expiresAt, ttlSeconds, singleUse, signature, qrPayload]
+                    properties:
+                      jti:
+                        type: string
+                        pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+                      amountRub:
+                        type: integer
+                      issuedAt:
+                        type: string
+                        format: date-time
+                      expiresAt:
+                        type: string
+                        format: date-time
+                      ttlSeconds:
+                        type: integer
+                      singleUse:
+                        type: boolean
+                        enum: [true]
+                      revokedPreviousJti:
+                        type: string
+                      signature:
+                        type: string
+                        description: Server-only HMAC-SHA256 or JWS detached signature verified online at X5 POS
+                      qrPayload:
+                        type: string
+        "400":
+          description: Invalid amountRub or ttlSeconds outside 60..86400
+        "401":
+          description: Missing or invalid X5 ID OAuth Bearer token
+  /x5/charity/qr-redeem:
+    post:
+      tags: [FundCore, Holiday]
+      operationId: redeemDynamicCharityQrToken
+      summary: Atomically redeem a single-use dynamic QR token once at an X5 POS terminal
+      security:
+        - X5IdOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jti, signature]
+              properties:
+                jti:
+                  type: string
+                signature:
+                  type: string
+                posTerminalId:
+                  type: string
+                  description: Optional POS terminal identifier (required in production Stage 2 POS gateway)
+                chain:
+                  $ref: "#/components/schemas/ChainId"
+      responses:
+        "200":
+          description: Token verified and atomically marked redeemed (cannot be reused)
+        "403":
+          description: Invalid cryptographic signature (forged or tampered QR)
+        "410":
+          description: Token expired (TTL exceeded), already redeemed, or revoked on reissue
+  /x5/charity/impact/{receiptHash}:
+    get:
+      tags: [FundCore]
+      operationId: getCharityImpactTrail
+      summary: Retrieve 0-PII «Трек помощи» traceability record for a ledger entry (X5D-*)
+      parameters:
+        - name: receiptHash
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+      responses:
+        "200":
+          description: 0-PII recipient and Rosstat food breakdown trail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          impact:
+                            $ref: "#/components/schemas/ImpactTrailRecord"
+        "400":
+          description: Invalid X5D receiptHash format
+        "404":
+          description: Ledger entry not found
+  /x5/charity/impact/simulate-step:
+    post:
+      tags: [FundCore]
+      operationId: simulateCharityImpactStep
+      summary: Advance or set demo 0-PII impact lifecycle status (pooled -> issued -> redeemed)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MutationMeta"
+                - type: object
+                  required: [receiptHash]
+                  properties:
+                    receiptHash:
+                      type: string
+                      pattern: "^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$"
+                    targetStatus:
+                      $ref: "#/components/schemas/ImpactStatus"
+      responses:
+        "200":
+          description: Updated impact trail lifecycle status
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          receiptHash:
+                            type: string
+                          impactStatus:
+                            $ref: "#/components/schemas/ImpactStatus"
+                          impact:
+                            $ref: "#/components/schemas/ImpactTrailRecord"
+        "400":
+          description: Invalid receiptHash or targetStatus
+        "404":
+          description: Ledger entry not found
+  /x5/admin/analytics:
+    get:
+      tags: [FundCore]
+      operationId: getOrganizerAnalytics
+      summary: Retrieve 0-PII organizer monitoring snapshot (families helped, chain/channel breakdown, Tamagotchi/games/learning engagement, and QR antifraud audit)
+      security:
+        - X5IdOAuth: []
+      parameters:
+        - name: preset
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/AdminRangePreset"
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Start date in MSK (YYYY-MM-DD or YYYY-MM-DDTHH:mm), used when preset=custom
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+          description: End date in MSK (YYYY-MM-DD or YYYY-MM-DDTHH:mm), used when preset=custom
+      responses:
+        "200":
+          description: Current 0-PII organizer monitoring snapshot
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          analytics:
+                            $ref: "#/components/schemas/AdminAnalyticsSnapshot"
+  /x5/admin/telemetry:
+    post:
+      tags: [FundCore]
+      operationId: recordOrganizerTelemetryEvent
+      summary: Record an anonymized 0-PII client telemetry event (basket built, memo printed, store checklist toggle, or dynamic QR issue/redeem/revoke/410-block)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventType]
+              properties:
+                eventType:
+                  type: string
+                  enum: [basket_built, checklist_toggle, memo_printed, qr_issued, qr_redeemed, qr_revoked, qr_blocked_410]
+                jti:
+                  type: string
+                  pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+                amountRub:
+                  type: integer
+                  minimum: 0
+                  maximum: 500000
+                regionId:
+                  type: string
+      responses:
+        "200":
+          description: Event recorded and updated organizer analytics returned
+        "400":
+          description: Unknown telemetry eventType
