@@ -285,6 +285,7 @@
       html.x5-embed #x5-unified-dock-wrap,
       html.x5-embed #ach-tabs-nav,
       html.x5-embed .hero-quick-links,
+      html.x5-embed #c-how-to-verify,
       html.x5-embed #c-secondary-3d-proof,
       html.x5-embed #btn-open-prof-campaigns,
       html.x5-embed .x5-footer-fund-link,
@@ -1058,6 +1059,9 @@
         font-size: 12.5px;
         color: var(--x5-secondary);
       }
+      #c-how-to-verify > summary::-webkit-details-marker {
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -1395,6 +1399,24 @@
               <div id="c-meta-footer" class="print-meta-footer print-only-source"></div>
             </div>
           </div>
+          <details class="card-panel no-print" id="c-how-to-verify" style="padding:12px 16px;">
+            <summary style="cursor:pointer;font-weight:900;font-size:14px;color:var(--x5-ink);display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;">
+              <span>Как это проверить · Методика Росстата (окт. 2026) и анкета пилота</span>
+              <span class="x5-sub" style="font-size:12px;font-weight:700;">Раскрыть ▾</span>
+            </summary>
+            <div style="margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--x5-ink);display:flex;flex-direction:column;gap:8px;">
+              <div>
+                <b>Методика цен:</b> из официального файла Росстата <code>sred_potreb_cen_10-2026.xlsx</code> (октябрь 2026, <a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>) загружены прямые цены по всем <b>85 субъектам РФ</b> и <b>24 позициям</b> (мандарины привязаны к строке «Апельсины»); воспроизводимый парсер — <code>scripts/update_rosstat_prices.py</code>. Загрузка локального CSV-прайса магазина в <code>fund.html</code> влияет только на конструктор и не искажает сравнение 85 регионов.
+              </div>
+              <div id="c-pilot-honest-notice" style="padding:8px 10px;border-radius:10px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-weight:700;"></div>
+              <div>
+                <b>Анкета полевого пилота для координаторов БФ «Выручаем» и семей (5 вопросов, 0-PII):</b>
+                <ol id="c-pilot-survey-list" style="margin:6px 0 8px 18px;padding:0;display:flex;flex-direction:column;gap:4px;"></ol>
+                <button type="button" class="btn-secondary" id="btn-copy-pilot-survey" style="padding:6px 12px;font-size:12px;">Скопировать анкету пилота (5 вопросов)</button>
+              </div>
+            </div>
+          </details>
+
           <div class="secondary-proof-bar no-print" id="c-secondary-3d-proof">
             <span><b>Опциональный слой X5 Клуба (Этап 2):</b> 3D-дом и тренажёр проверки свежести продуктов с оптической лупой для вовлечения доноров.</span>
             <a href="./room.html" class="btn-secondary" style="text-decoration:none;padding:5px 11px;font-size:12px;white-space:nowrap;">Открыть 3D-стол →</a>

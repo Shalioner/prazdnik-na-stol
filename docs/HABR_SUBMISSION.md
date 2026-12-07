@@ -52,7 +52,7 @@
 | :--- | :--- | :--- |
 | Чистота IP и 0-PII | `npm run check:ip` | `IP_GATE_OK`, 0 нарушений (включая `x5-grechka-submission/`) |
 | Строгий TypeScript | `npx tsc --noEmit` | 0 ошибок |
-| Unit-тесты ядра | `npm test` (Vitest) | 169 / 169 пройдено (17 тестовых файлов) |
+| Unit-тесты ядра | `npm test` (Vitest) | 170 / 170 пройдено (17 тестовых файлов) |
 | Production-сборка | `npm run build` и `npm run build:fundcore` | Полная сборка `dist/` (8 страниц) + изолированное ядро `FundCore` (`VITE_FUNDCORE_ONLY=1` → `dist-fundcore/`, 3 страницы, 0 чанков `three.js` и 0 `.glb`); план по человеко-неделям — `docs/ROLLOUT_180_DAYS.md` |
 | Живой E2E прогон | `npm run verify:e2e` (Chromium Headless) | `0` console/page/HTTP/API/внешних сетевых ошибок; все страницы без горизонтального перелива на `390x844`; `holiday.html?embed=1`; 0-PII JSON/CSV экспорт без демо-сидов |
 

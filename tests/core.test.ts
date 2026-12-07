@@ -1,4 +1,9 @@
 import { describe, expect, it } from "vitest";
+import {
+  formatPilotSurveyClipboardText,
+  PILOT_SURVEY_DISCLAIMER,
+  PILOT_SURVEY_QUESTIONS,
+} from "../src/core/pilotSurvey";
 import { createInitialRootState, dispatchX5Action, splitAmountEqually } from "../src/core/engine";
 import { computeFairnessPoints, rankLeague, spinGrantRoulette } from "../src/core/leagues";
 import { CAMPAIGNS, INITIAL_COMMUNITIES } from "../src/data/campaigns";
@@ -335,5 +340,16 @@ describe("Round-2 QA: campaign dates, equal split, settlements, auto-milestones,
     expect(feedAfterReset.length).toBeGreaterThan(0);
     const resetVoted = feedAfterReset.find((n) => n.projectId === "p_msk_1");
     expect(resetVoted?.latest.headline).not.toBe(votedNews?.latest.headline);
+  });
+
+  it("provides honest 0-PII pilot disclaimer and 5-question coordinator/family survey template", () => {
+    expect(PILOT_SURVEY_DISCLAIMER).toContain("ещё не собраны");
+    expect(PILOT_SURVEY_QUESTIONS).toHaveLength(5);
+    const clip = formatPilotSurveyClipboardText();
+    expect(clip).toContain("0-PII");
+    expect(clip).toContain("5 000");
+    for (const q of PILOT_SURVEY_QUESTIONS) {
+      expect(clip).toContain(q);
+    }
   });
 });

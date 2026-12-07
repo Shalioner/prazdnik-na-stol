@@ -130,6 +130,11 @@ function sha256FirstTwoWords(raw: string): [number, number] {
   return [h0 >>> 0, h1 >>> 0];
 }
 
+/**
+ * Компактный детерминированный 0-PII идентификатор квитанции для автономного браузерного демо
+ * (~31 бит энтропии из SHA-256: 36^4 × 36^2 ≈ 2.18×10^9 комбинаций).
+ * В боевом контуре (Этап 2, docs/openapi.yaml) сервер выдаёт криптостойкий ключ ≥ 64 бит с HMAC.
+ */
 export function computeReceiptHash(
   timestamp: string,
   chain: X5Chain | string,

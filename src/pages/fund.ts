@@ -30,6 +30,11 @@ import { computeCupedMde } from "../core/analyticsStats";
 import { CAMPAIGNS, CHAIN_LABELS } from "../core/catalogs";
 import { buildImpactSummary, buildImpactTrail, resolveEffectiveImpactStatus } from "../core/impactTrail";
 import {
+  formatPilotSurveyClipboardText,
+  PILOT_SURVEY_DISCLAIMER,
+  PILOT_SURVEY_QUESTIONS,
+} from "../core/pilotSurvey";
+import {
   buildCustomPriceTemplateCsv,
   buildDemoStorePriceCsv,
   buildHolidayBasket,
@@ -1595,6 +1600,42 @@ window.addEventListener("storage", () => scheduleLiveRefresh());
 
 await renderAdminMonitor();
 adminMonitorReady = true;
+
+// Section 6b: Honest pilot readiness notice & 5-question 0-PII coordinator/family survey
+const fundPilotNotice = document.getElementById("fund-pilot-honest-notice");
+if (fundPilotNotice) fundPilotNotice.textContent = PILOT_SURVEY_DISCLAIMER;
+const fundPilotList = document.getElementById("fund-pilot-survey-list");
+if (fundPilotList) {
+  fundPilotList.innerHTML = PILOT_SURVEY_QUESTIONS.map(
+    (q) => `<li>${escapeHtml(q.replace(/^\d+\.\s*/, ""))}</li>`,
+  ).join("");
+}
+document.getElementById("btn-fund-copy-pilot-survey")?.addEventListener("click", async () => {
+  const text = formatPilotSurveyClipboardText();
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Анкета пилота (5 вопросов, 0-PII) скопирована в буфер");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    let copied = false;
+    try {
+      ta.select();
+      copied = document.execCommand("copy");
+    } finally {
+      ta.remove();
+    }
+    showToast(
+      copied
+        ? "Анкета пилота (5 вопросов, 0-PII) скопирована"
+        : "Не удалось скопировать автоматически — выделите вопросы выше вручную",
+    );
+  }
+  playSfx("click");
+});
 
 if (import.meta.env.VITE_FUNDCORE_ONLY === "1") {
   document.documentElement.classList.add("x5-fundcore-only");

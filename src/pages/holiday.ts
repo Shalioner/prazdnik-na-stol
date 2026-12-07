@@ -22,6 +22,11 @@ import {
 import { splitAmountEqually } from "../core/engine";
 import { buildImpactSummary, buildImpactTrail } from "../core/impactTrail";
 import {
+  formatPilotSurveyClipboardText,
+  PILOT_SURVEY_DISCLAIMER,
+  PILOT_SURVEY_QUESTIONS,
+} from "../core/pilotSurvey";
+import {
   ALLERGEN_LABELS,
   CERTIFICATE_TYPES,
   REGIONS_DATASET,
@@ -2643,6 +2648,45 @@ function initRegionalFairnessHero() {
   });
 }
 initRegionalFairnessHero();
+
+// Populate «Как это проверить» & 5-question 0-PII pilot survey template
+function initPilotVerificationBlock() {
+  const noticeEl = document.getElementById("c-pilot-honest-notice");
+  if (noticeEl) noticeEl.textContent = PILOT_SURVEY_DISCLAIMER;
+  const listEl = document.getElementById("c-pilot-survey-list");
+  if (listEl) {
+    listEl.innerHTML = PILOT_SURVEY_QUESTIONS.map(
+      (q) => `<li>${escapeHtml(q.replace(/^\d+\.\s*/, ""))}</li>`,
+    ).join("");
+  }
+  document.getElementById("btn-copy-pilot-survey")?.addEventListener("click", async () => {
+    const text = formatPilotSurveyClipboardText();
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Анкета пилота (5 вопросов, 0-PII) скопирована в буфер");
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      let copied = false;
+      try {
+        ta.select();
+        copied = document.execCommand("copy");
+      } finally {
+        ta.remove();
+      }
+      showToast(
+        copied
+          ? "Анкета пилота (5 вопросов, 0-PII) скопирована"
+          : "Не удалось скопировать автоматически — выделите вопросы выше вручную",
+      );
+    }
+    playSfx("click");
+  });
+}
+initPilotVerificationBlock();
 
 // --- Bootstrap ---
 const isFundCoreOnly = import.meta.env.VITE_FUNDCORE_ONLY === "1";

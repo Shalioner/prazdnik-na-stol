@@ -1241,7 +1241,7 @@
                 <tr>
                   <td><b>Обезличенный реестр и экспорт JSON / CSV</b></td>
                   <td><span class="fund-badge-real">Локальный реестр</span></td>
-                  <td>Хранится в <code>localStorage</code> с кодами <code>X5D-*</code> без ПДн, выгружается в JSON и CSV.</td>
+                  <td>Хранится в <code>localStorage</code> с кодами <code>X5D-*</code> без ПДн, выгружается в JSON и CSV. В браузерном демо используется компактный детерминированный 31-битный SHA-256 хэш; в продакшне (Этап 2) сервер выдаёт криптостойкий ключ ≥ 64 бит с HMAC.</td>
                 </tr>
                 <tr>
                   <td><b>Трек помощи семье (<code>X5F-*</code>)</b></td>
@@ -1386,6 +1386,23 @@
               <a href="https://docs.cntd.ru/document/1200135848" target="_blank" rel="noopener noreferrer">ГОСТ 33673-2015</a>
               <div>Межгосударственные стандарты категорий мышечной ткани для мясных полуфабрикатов (А–Д, пп. 3.2–3.6) и варёных колбасных изделий (А–Г, пп. 3.8–3.11) — база уроков чтения этикеток в <code>learn.html</code> (см. <code>docs/learn-sources.md</code>).</div>
             </div>
+          </div>
+        </section>
+
+        <!-- 6b. Как это проверить · Методика Росстата и анкета пилота -->
+        <section class="card-panel" id="fund-verify-pilot">
+          <h2>6б. Как это проверить · Методика Росстата и анкета пилота</h2>
+          <ul class="fund-list">
+            <li><b>Воспроизводимая проверка цен:</b> запустите <code>python3 scripts/update_rosstat_prices.py /path/to/sred_potreb_cen_10-2026.xlsx</code> (stdlib Python, 0 внешних пакетов) — парсер заново соберёт <code>src/data/regions.json</code> из официального файла Росстата (85 субъектов РФ, 24 прямые позиции + мандарины→«Апельсины»). Все ключевые цифры в документации автоматически сверяются тестом <code>tests/docParity.test.ts</code> в пределах <code>0.1</code>.</li>
+            <li><b>Независимая сборка без 3D:</b> выполните <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>) — в <code>dist-fundcore/</code> соберутся только <code>index.html</code>, <code>holiday.html</code> и <code>fund.html</code> (0 чанков <code>three.js</code>, 0 <code>.glb</code>).</li>
+          </ul>
+          <div id="fund-pilot-honest-notice" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fffbf0;border:1px solid #f0d7a7;color:#784a0c;font-size:13px;font-weight:700;"></div>
+          <div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#f7faf7;border:1px solid #d5e6d3;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <b style="font-size:13.5px;">Шаблон анкеты полевого пилота для координаторов и семей (5 вопросов, 0-PII)</b>
+              <button type="button" class="btn-primary" id="btn-fund-copy-pilot-survey" style="padding:6px 12px;font-size:12px;">Скопировать анкету (5 вопросов)</button>
+            </div>
+            <ol id="fund-pilot-survey-list" class="fund-list" style="margin-top:4px;font-size:12.5px;"></ol>
           </div>
         </section>
 
