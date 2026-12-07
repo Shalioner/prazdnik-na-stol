@@ -423,7 +423,7 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     let collisions = 0;
     for (let i = 0; i < N; i += 1) {
       const h = computeReceiptHash("2026-12-05T12:00:00.000Z", "5ka", 100 + (i % 900), "mow", `op_${i}`);
-      expect(h).toMatch(/^X5D-[0-9A-Z]{4}-[0-9A-Z]{2}$/);
+      expect(h).toMatch(/^X5D-[0-9A-Z]{8}-[0-9A-Z]{5}$/);
       const first = h[4];
       firstCharCounts.set(first, (firstCharCounts.get(first) || 0) + 1);
       if (seen.has(h)) collisions += 1;
@@ -431,8 +431,28 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     }
     const maxFirstShare = Math.max(...firstCharCounts.values()) / N;
     expect(maxFirstShare).toBeLessThan(0.1);
-    expect(collisions).toBeLessThanOrEqual(5);
+    expect(collisions).toBe(0);
   }, 15_000);
+
+  it("принимает боевые ≥64-битные коды X5D-* из OpenAPI в sanitizeLedgerEntryForExport и /x5/charity/impact/*", () => {
+    const prodHash = "X5D-9F3A8B1C2D4E-7A1F";
+    const clean = sanitizeLedgerEntryForExport({
+      receiptHash: prodHash,
+      date: "07.12.2026 10:00",
+      chain: "5ka",
+      source: "Округление чека · Пятёрочка",
+      amountRub: 120,
+      basketsEq: 0,
+      cityName: "г. Москва",
+    });
+    expect(clean.receiptHash).toBe(prodHash);
+
+    const st = createInitialRootState();
+    st.x5.charityLedger.unshift(clean);
+    const impactRes = dispatchX5Action(st, "GET", `/x5/charity/impact/${prodHash}`);
+    expect(impactRes.status).toBe(200);
+    expect(impactRes.payload.success).toBe(true);
+  });
 
   it("валидация gift-food, pool/contribute, brand-purchase и cook возвращает 400 без мутации при NaN/невалидных числах", () => {
     const s0 = createInitialRootState();

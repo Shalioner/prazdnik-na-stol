@@ -456,7 +456,7 @@ function buildChainAndChannelBreakdowns(
     };
   }).sort((a, b) => b.amountRub - a.amountRub);
 
-  const safeMedian = Math.max(500, medianTableCostRub || 4619);
+  const safeMedian = Math.max(500, medianTableCostRub || 4859);
   const topCities: AdminCityBreakdown[] = Array.from(cityMap.entries())
     .map(([cityName, acc]) => ({
       cityName,
@@ -476,7 +476,7 @@ function buildBucketedSpcSeries(
   medianTableCostRub: number,
   zeroFill: boolean,
 ) {
-  const safeMedian = Math.max(500, medianTableCostRub || 4619);
+  const safeMedian = Math.max(500, medianTableCostRub || 4859);
   const unit = resolvedRange.bucketUnit;
   const multiDayHours = unit === "hour" && resolvedRange.toMs - resolvedRange.fromMs > 25 * HOUR_MS;
 
@@ -587,7 +587,7 @@ export function buildLiveAdminAnalytics(
 ): AdminAnalyticsSnapshot {
   const x5 = rootState.x5;
   const tel = normalizeTelemetryState(x5.telemetry, nowMs);
-  const safeMedian = Math.max(500, Math.round(medianTableCostRub || 4619));
+  const safeMedian = Math.max(500, Math.round(medianTableCostRub || 4859));
   const resolvedRange = range
     ? resolveAdminDateRange(range, nowMs, range.preset === "custom" ? "custom" : "now")
     : resolveAdminDateRange({ preset: "1m" }, nowMs, "now");
@@ -1202,7 +1202,7 @@ function buildFastSpcSeriesFromColumns(
   resolvedRange: ResolvedAdminDateRange,
   medianTableCostRub: number,
 ) {
-  const safeMedian = Math.max(500, medianTableCostRub || 4619);
+  const safeMedian = Math.max(500, medianTableCostRub || 4859);
   const unit = resolvedRange.bucketUnit;
   const multiDayHours = unit === "hour" && resolvedRange.toMs - resolvedRange.fromMs > 25 * HOUR_MS;
   const relTs = cols.relTsMs;
@@ -1288,7 +1288,7 @@ export function buildPilotSimulationAnalytics(
   nowMs = Date.now(),
   range?: AdminDateRange,
 ): AdminAnalyticsSnapshot {
-  const safeMedian = Math.max(500, Math.round(medianTableCostRub || 4619));
+  const safeMedian = Math.max(500, Math.round(medianTableCostRub || 4859));
   const anchorMinuteMs = Math.floor(nowMs / 60_000) * 60_000;
   const resolvedRange = resolveAdminDateRange(
     range ?? { preset: "1m" },
@@ -1698,6 +1698,9 @@ export interface MergeCoordinatorResult {
  * с дедупликацией как по содержимому файлов, так и по receiptHash (X5D-*),
  * распространением флага isSimulation и строгим инвариантом donorsCount <= userOperationsCount.
  */
+const MAX_IMPORTED_DONATION_RUB = 100_000;
+const MAX_IMPORTED_BASKETS_EQ = 500;
+
 export function mergeCoordinatorReports(
   files: CoordinatorJsonInput[],
   medianTableCostRub: number,
@@ -1708,7 +1711,7 @@ export function mergeCoordinatorReports(
     return { ok: false, error: "Не выбрано ни одного JSON-файла." };
   }
 
-  const safeMedian = Math.max(500, Math.round(medianTableCostRub || 4619));
+  const safeMedian = Math.max(500, Math.round(medianTableCostRub || 4859));
   const seenFiles = new Set<string>();
   const seenHashes = new Set<string>();
   const allMergedEntries: CharityLedgerEntry[] = [];
@@ -1798,7 +1801,13 @@ export function mergeCoordinatorReports(
       const item = rawItem as CharityLedgerEntry;
       if (item.demo) continue;
       const clean = sanitizeLedgerEntryForExport(item);
-      if (!clean.receiptHash || clean.amountRub <= 0) continue;
+      if (!clean.receiptHash || clean.amountRub <= 0 || clean.amountRub > MAX_IMPORTED_DONATION_RUB) {
+        if (clean.amountRub > MAX_IMPORTED_DONATION_RUB) duplicatesSkipped += 1;
+        continue;
+      }
+      if (clean.basketsEq > MAX_IMPORTED_BASKETS_EQ) {
+        clean.basketsEq = Math.min(MAX_IMPORTED_BASKETS_EQ, Math.floor(clean.amountRub / FOOD_SET_UNIT_RUB));
+      }
       // Строгая 0-PII граница для внешних JSON: город только из белого списка субъектов/НП, источник — канонический канал
       clean.cityName = canonicalizeImportedCityName(clean.cityName);
       clean.source = DONATION_CHANNEL_LABELS[inferChannelFromSource(clean.source)];

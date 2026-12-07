@@ -136,7 +136,7 @@ let regionId = selectedLocation.regionId;
 let settlement: SettlementType = selectedLocation.settlement;
 let certType: CertificateTypeId = "prazdnik";
 let budget = 5000;
-let x5CharityDiscount = true;
+let x5CharityDiscount = false;
 let fontScaleIdx = Math.max(
   0,
   FONT_STEPS.indexOf((Number(safeStorageGet("x5_holiday_font_scale") || "1") as (typeof FONT_STEPS)[number]) || 1),
@@ -711,7 +711,7 @@ function populateConstructorStaticControls() {
     regionId: "kda",
     settlement: "village",
     budget: 5000,
-    x5CharityDiscount: true,
+    x5CharityDiscount: false,
     diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
     customPrices: null,
   });
@@ -719,7 +719,7 @@ function populateConstructorStaticControls() {
     regionId: "sa",
     settlement: "city",
     budget: 5000,
-    x5CharityDiscount: true,
+    x5CharityDiscount: false,
     diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
     customPrices: null,
   });
@@ -2485,7 +2485,7 @@ document.getElementById("btn-test-redeem-qr")?.addEventListener("click", async (
       showToast(String(apiRes.data?.message || "Одноразовый демо-QR успешно погашен"));
       return;
     }
-    if (apiRes.data?.httpStatus === 410) {
+    if (apiRes.data?.httpStatus === 410 || apiRes.data?.status === 410) {
       if (apiRes.data?.code === "TOKEN_ALREADY_USED") activeDemoQrToken.status = "redeemed";
       if (apiRes.data?.code === "TOKEN_REVOKED") activeDemoQrToken.status = "revoked";
       persistDemoQrToken(activeDemoQrToken);

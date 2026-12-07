@@ -35,6 +35,7 @@ import { formatMskDateRu } from "./timeWindow";
 import { REGIONS_DATASET, buildHolidayApiResponse, computeFundRegionalImpact } from "./pricing";
 import {
   FOOD_SET_UNIT_RUB,
+  RECEIPT_HASH_RE,
   calculateRounding,
   computeReceiptHash,
   fnv1aHash,
@@ -454,7 +455,7 @@ export function normalizeRootState(
           const cleanOverrides: Record<string, ImpactStatus> = {};
           for (const [k, v] of Object.entries(rx5.impactStatusOverrides).slice(0, 60)) {
             if (
-              /^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(k) &&
+              RECEIPT_HASH_RE.test(k) &&
               (v === "pooled" || v === "issued" || v === "redeemed")
             ) {
               cleanOverrides[k] = v;
@@ -2995,7 +2996,7 @@ export function dispatchX5Action(
   if (pathname === "/x5/charity/impact" || pathname.startsWith("/x5/charity/impact/")) {
     if (pathname === "/x5/charity/impact/simulate-step") {
       const hash = String(body?.receiptHash || "").trim().toUpperCase();
-      if (!/^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(hash)) {
+      if (!RECEIPT_HASH_RE.test(hash)) {
         return { state: prevState, ...fail("Некорректный код операции X5D-*") };
       }
       const targetEntry = (x5.charityLedger || []).find((e) => e.receiptHash === hash);
@@ -3042,7 +3043,7 @@ export function dispatchX5Action(
         ? pathname.slice("/x5/charity/impact/".length).trim().toUpperCase()
         : "";
     const hash = (pathHash || String(body?.receiptHash || searchParams.get("receiptHash") || "")).trim().toUpperCase();
-    if (!/^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/.test(hash)) {
+    if (!RECEIPT_HASH_RE.test(hash)) {
       return { state: prevState, ...fail("Некорректный код операции X5D-*") };
     }
     const targetEntry = (x5.charityLedger || []).find((e) => e.receiptHash === hash);

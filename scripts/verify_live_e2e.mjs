@@ -845,12 +845,19 @@ async function main() {
     ) {
       throw new Error(`Card masking/hashing verification failed: ${JSON.stringify(cardMaskAndStorage)}`);
     }
+    const fundDonHidden = await page.evaluate(() => {
+      const link = document.getElementById("x5-hud-donations")?.closest("a");
+      return !link || getComputedStyle(link).display === "none";
+    });
+    if (!fundDonHidden) {
+      throw new Error("Expected seeded #x5-hud-donations wallet badge hidden on fund.html");
+    }
     const simStateBefore = await readLedgerState();
-    const fundBeforeSim = await page.locator("#x5-hud-donations").innerText();
+    const fundBeforeSim = (await page.locator("#x5-hud-donations").textContent()) || "";
     await page.click("#fund-card-link-mount [data-cl-simulate]");
     await page.waitForSelector("#fund-card-link-mount [data-cl-receipt]", { timeout: 5000 });
     const simStateAfter = await readLedgerState();
-    const fundAfterSim = await page.locator("#x5-hud-donations").innerText();
+    const fundAfterSim = (await page.locator("#x5-hud-donations").textContent()) || "";
     if (fundAfterSim === fundBeforeSim) {
       throw new Error(`Simulated auto-receipt did not credit fund counter: ${fundBeforeSim} -> ${fundAfterSim}`);
     }

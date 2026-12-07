@@ -10,7 +10,7 @@ import {
 } from "../src/core/qrToken";
 import { renderQrSvg } from "../src/components/qrSvg";
 import { createInitialRootState, dispatchX5Action } from "../src/core/engine";
-import { LocalBrowserStoreClient } from "../src/core/transport";
+import { HttpApiClient, LocalBrowserStoreClient } from "../src/core/transport";
 
 describe("Anti-fraud dynamic QR token model (unique jti, arbitrary amount, TTL, single-use)", () => {
   it("generates 1,000 strictly unique jti tokens even for identical amount and timestamp", () => {
@@ -293,6 +293,52 @@ describe("Anti-fraud dynamic QR token model (unique jti, arbitrary amount, TTL, 
       expect(expiredRes.data?.code).toBe("TOKEN_EXPIRED");
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("HttpApiClient avoids double /api/v1, preserves 410 JSON error codes, and sends X5IdOAuth headers", async () => {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        headers: (init?.headers as Record<string, string>) || {},
+      });
+      if (String(input).endsWith("/x5/charity/qr-redeem")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "Токен уже погашен",
+            data: { status: 410, code: "TOKEN_ALREADY_USED", jti: "X5Q-1111-2222-3333" },
+          }),
+          { status: 410, statusText: "Gone", headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ success: true, data: { ok: true } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+    try {
+      const client = new HttpApiClient("https://api.x5-dobro.example/api/v1", {
+        getAuthHeaders: () => ({ Authorization: "Bearer demo-x5id-token" }),
+      });
+
+      const okRes = await client.get<{ ok: boolean }>("/x5/state");
+      expect(okRes.success).toBe(true);
+      expect(calls[0].url).toBe("https://api.x5-dobro.example/api/v1/x5/state");
+      expect(calls[0].headers.Authorization).toBe("Bearer demo-x5id-token");
+
+      const goneRes = await client.post<{ status?: number; code?: string }>("/x5/charity/qr-redeem", {
+        jti: "X5Q-1111-2222-3333",
+      });
+      expect(goneRes.success).toBe(false);
+      expect(goneRes.error).toBe("Токен уже погашен");
+      expect(goneRes.data?.status).toBe(410);
+      expect(goneRes.data?.code).toBe("TOKEN_ALREADY_USED");
+      expect(calls[1].url).toBe("https://api.x5-dobro.example/api/v1/x5/charity/qr-redeem");
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

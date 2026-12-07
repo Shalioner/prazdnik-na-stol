@@ -114,7 +114,7 @@ describe("X5 Unified Core Engine (PR-3)", () => {
     const h1 = computeReceiptHash("2026-12-01T12:00:00.000Z", "5ka", 437.5, "mow", "op-1");
     const h2 = computeReceiptHash("2026-12-01T12:00:00.000Z", "5ka", 437.5, "mow", "op-1");
     expect(h1).toBe(h2);
-    expect(h1).toMatch(/^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/);
+    expect(h1).toMatch(/^X5D-[A-Z0-9]{8}-[A-Z0-9]{5}$/);
 
     const r1 = calculateRounding(490, 10);
     expect(r1.roundedTo).toBe(500);
@@ -132,7 +132,7 @@ describe("X5 Unified Core Engine (PR-3)", () => {
       operationId: "op-r1",
     });
     expect(receipt.donationRub).toBe(37);
-    expect(receipt.hash).toMatch(/^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/);
+    expect(receipt.hash).toMatch(/^X5D-[A-Z0-9]{8}-[A-Z0-9]{5}$/);
   });
 
   it("enforces 0-PII allowlist in both JSON and RFC-4180 CSV ledger exports", () => {

@@ -95,7 +95,7 @@ function renderFundRegionComparisons() {
       regionId: c.regionId,
       settlement: c.settlement,
       budget: 5000,
-      x5CharityDiscount: true,
+      x5CharityDiscount: false,
       diet: defaultDiet,
       customPrices: null,
     });
@@ -317,6 +317,11 @@ document.getElementById("fund-csv-file")?.addEventListener("change", async (ev) 
   const input = ev.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
+  if (file.size > 256 * 1024) {
+    input.value = "";
+    showToast("CSV-файл превышает допустимый размер 256 КБ");
+    return;
+  }
   const text = await file.text();
   const res = parseCustomPricesCsv(text, file.name);
   input.value = "";

@@ -61,16 +61,16 @@ describe("Documentation & UI numeric parity (within 0.1 tolerance)", () => {
     }
   });
 
-  it("matches Yakutia 5 000 RUB Before/After nutrition claims in HABR_SUBMISSION.md within 0.1", () => {
+  it("matches Yakutia 5 000 RUB pure-Rosstat Before/After nutrition claims in HABR_SUBMISSION.md within 0.1", () => {
     const basket = buildHolidayBasket({
       regionId: "sa",
       settlement: "city",
       budget: 5000,
-      x5CharityDiscount: true,
+      x5CharityDiscount: false,
       diet: { household: "family_kids", noSugar: false, gentleDiet: false, noOven: false },
       customPrices: null,
     });
-    const effPrices = buildEffectivePriceMap(basket.region, "city", true, null);
+    const effPrices = buildEffectivePriceMap(basket.region, "city", false, null);
     const cmp = compareAgainstCarbHeavyBaseline(
       basket.items,
       "family_kids",
@@ -78,7 +78,7 @@ describe("Documentation & UI numeric parity (within 0.1 tolerance)", () => {
       effPrices,
     );
 
-    const proteinMatch = habr.match(/в Якутии \*\*(\d+)\s*г\s*\/\s*(\d+)%\*\*/);
+    const proteinMatch = habr.match(/в Якутии на 5\s*000\s*₽ без демо-скидок\s*[—–-]\s*\*\*(\d+)\s*г\s*\/\s*(\d+)%\*\*/);
     expect(proteinMatch).not.toBeNull();
     expect(Math.abs(Number(proteinMatch![1]) - cmp.balancedAnimalProteinG)).toBeLessThanOrEqual(0.1);
     expect(Math.abs(Number(proteinMatch![2]) - cmp.balancedAnimalProteinSharePct)).toBeLessThanOrEqual(0.1);

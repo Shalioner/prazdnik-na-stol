@@ -648,7 +648,7 @@ def build_dataset(
     return {
         "meta": {
             "source": (
-                f"Росстат · Средние потребительские цены по субъектам РФ ({period_label}, sred_potreb_cen_10-2026.xlsx)"
+                f"Росстат · Средние потребительские цены по субъектам РФ ({period_label}, {xlsx_path.name if xlsx_path is not None else 'sred_potreb_cen_10-2026.xlsx'})"
                 if has_real
                 else "Индексная модель по методологии Росстата (ориентировочный срез 2025/2026, 85 субъектов РФ)"
             ),

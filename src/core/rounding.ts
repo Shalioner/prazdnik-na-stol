@@ -62,7 +62,7 @@ const SHA256_K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-function sha256FirstTwoWords(raw: string): [number, number] {
+function sha256FirstThreeWords(raw: string): [number, number, number] {
   const bytes: number[] = [];
   for (let i = 0; i < raw.length; i += 1) {
     let cp = raw.charCodeAt(i);
@@ -127,13 +127,19 @@ function sha256FirstTwoWords(raw: string): [number, number] {
     h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
     h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
   }
-  return [h0 >>> 0, h1 >>> 0];
+  return [h0 >>> 0, h1 >>> 0, h2 >>> 0];
 }
 
 /**
- * Компактный детерминированный 0-PII идентификатор квитанции для автономного браузерного демо
- * (~31 бит энтропии из SHA-256: 36^4 × 36^2 ≈ 2.18×10^9 комбинаций).
- * В боевом контуре (Этап 2, docs/openapi.yaml) сервер выдаёт криптостойкий ключ ≥ 64 бит с HMAC.
+ * Единый паттерн валидации 0-PII кодов квитанций (синхронизирован с docs/openapi.yaml).
+ * Принимает как исторические 6-символьные демо-сиды (X5D-7K2M-9P), так и 67-битные / ≥64-битные серверные коды.
+ */
+export const RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4,16}-[A-Z0-9]{2,8}$/;
+
+/**
+ * Детерминированный 0-PII идентификатор квитанции на 67.2 бита энтропии SHA-256
+ * (13 символов base36: 36^8 × 36^5 ≈ 1.7 × 10^20 комбинаций, парадокс дней рождения > 10^10 чеков).
+ * В боевом контуре (Этап 2, docs/openapi.yaml) сервер подписывает код через HMAC.
  */
 export function computeReceiptHash(
   timestamp: string,
@@ -143,9 +149,12 @@ export function computeReceiptHash(
   operationId = "",
 ): string {
   const payload = `${timestamp}|${chain}|${checkTotal.toFixed(2)}|${regionId}|${operationId}`;
-  const [w0, w1] = sha256FirstTwoWords(payload);
-  const h1 = (w0 % 1_679_616).toString(36).toUpperCase().padStart(4, "0");
-  const h2 = (w1 % 1_296).toString(36).toUpperCase().padStart(2, "0");
+  const [w0, w1, w2] = sha256FirstThreeWords(payload);
+  // Комбинируем 96 бит SHA-256 в 67.2-битный base36 ключ (8 + 5 символов) без потери равномерности
+  const hiBits = BigInt(w0) * 4_294_967_296n + BigInt(w1);
+  const loBits = BigInt((w1 ^ w2) >>> 0);
+  const h1 = (hiBits % 2_821_109_907_456n).toString(36).toUpperCase().padStart(8, "0"); // 36^8
+  const h2 = (loBits % 60_466_176n).toString(36).toUpperCase().padStart(5, "0"); // 36^5
   return `X5D-${h1}-${h2}`;
 }
 
@@ -190,7 +199,6 @@ export function createCharityReceipt(params: {
 const STRICT_MSK_DATE_RE = /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/;
 const STRICT_ISO_DATE_RE =
   /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
-const STRICT_RECEIPT_HASH_RE = /^X5D-[A-Z0-9]{4}-[A-Z0-9]{2}$/;
 const VALID_EXPORT_CHAINS = new Set<string>(["5ka", "perekrestok", "chizhik"]);
 
 function sanitizeExportDate(raw: unknown): string {
@@ -203,7 +211,7 @@ function sanitizeExportDate(raw: unknown): string {
 
 function sanitizeExportReceiptHash(raw: unknown): string {
   const s = String(raw ?? "").trim().toUpperCase();
-  return STRICT_RECEIPT_HASH_RE.test(s) ? s : "";
+  return RECEIPT_HASH_RE.test(s) ? s : "";
 }
 
 function sanitizeExportChain(raw: unknown): string {

@@ -1241,7 +1241,7 @@
                 <tr>
                   <td><b>Обезличенный реестр и экспорт JSON / CSV</b></td>
                   <td><span class="fund-badge-real">Локальный реестр</span></td>
-                  <td>Хранится в <code>localStorage</code> с кодами <code>X5D-*</code> без ПДн, выгружается в JSON и CSV. В браузерном демо используется компактный детерминированный 31-битный SHA-256 хэш; в продакшне (Этап 2) сервер выдаёт криптостойкий ключ ≥ 64 бит с HMAC.</td>
+                  <td>Хранится в <code>localStorage</code> с 67.2-битными кодами <code>X5D-XXXXXXXX-XXXXX</code> (SHA-256, 0 коллизий на 50k тестах) без ПДн, выгружается в JSON и CSV; в продакшне (Этап 2) сервер дополнительно подписывает код через HMAC.</td>
                 </tr>
                 <tr>
                   <td><b>Трек помощи семье (<code>X5F-*</code>)</b></td>
@@ -1440,29 +1440,37 @@
             </div>
           </div>
 
-          <div class="contrast-grid">
+          <div class="contrast-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));">
             <div class="card-panel" style="padding:12px;">
-              <b>Этап 1 (дни 1–45) · Статический контур (zero-backend)</b>
+              <b>Этап 0 (дни 1–30) · Пилот на автономном <code>FundCore</code> (4.5 ч/н)</b>
               <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
-                <li>Публикация конструктора (85 регионов, КБЖУ по МР 2.3.1.0253-21, печать/PDF) без хранения ПДн.</li>
-                <li>Регулярное обновление <code>regions.json</code> из ЕМИСС Росстата или согласованных прайсов сетей.</li>
-                <li>Встраивание iframe-виджета на сайт акции и мобильные памятки координаторам.</li>
+                <li>Сборка <code>npm run build:fundcore</code> (без 3D/игр) + встраивание <code>holiday.html?embed=1</code>.</li>
+                <li>Сверка прайса 25–35 SKU в 2–3 пилотных регионах через локальный CSV без ПДн.</li>
+                <li>Опрос 20–30 семей и 3–5 координаторов по 5-вопросной 0-PII анкете.</li>
               </ul>
             </div>
             <div class="card-panel" style="padding:12px;">
-              <b>Этап 2 (дни 46–105) · Бэкенд, ОФД и контур X5 Клуба</b>
+              <b>Этап 1 (дни 31–60) · Регламентный <code>FundCore</code> на 85 регионов (7.0 ч/н)</b>
               <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
-                <li>Замена локального адаптера <code>src/core/transport.ts</code> на REST API по <code>docs/openapi.yaml</code> с <code>operationId</code>.</li>
-                <li>Юридическое согласие на обработку ПДн по 152-ФЗ перед привязкой ID лояльности.</li>
-                <li>Передача обезличенной агрегированной статистики в кабинет БФ «Выручаем».</li>
+                <li>Регламентное обновление <code>regions.json</code> из Росстата (<code>update_rosstat_prices.py</code>) и средних цен сетей X5.</li>
+                <li>Согласование сетки региональных доплат фонда к 5 000 ₽ на базе калькулятора раздела 5б.</li>
+                <li>Доработки по итогам пилота и юр. согласование дисклеймеров.</li>
               </ul>
             </div>
             <div class="card-panel" style="padding:12px;">
-              <b>Этап 3 (дни 106–180) · Авточеки и масштабирование</b>
+              <b>Этап 2 (дни 61–120) · Backend API, X5 ID и POS/ОФД (19.5–28 ч/н*)</b>
               <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
-                <li>Подключение реального округления чеков на КСО и автоначислений по соглашению с сетью (гипотеза).</li>
-                <li>Расширение реестра партнёров через конфиг <code>partners.ts</code> и единый webhook-контракт.</li>
-                <li>Отчётность по социальному эффекту (количество семей и покрытых дней питания).</li>
+                <li>Переключение <code>src/core/transport.ts</code> на REST API (<code>docs/openapi.yaml</code>) с <code>operationId</code> и ≥64-битными кодами <code>X5D-*</code>.</li>
+                <li>X5 ID OAuth и согласие 152-ФЗ; одноразовый QR списания на кассе 54-ФЗ со стоп-листом (алкоголь/табак).</li>
+                <li>*Сроки зависят от очередей платформ X5 ID, кассового ПО и ИБ (подробнее — <code>docs/ROLLOUT_180_DAYS.md</code>).</li>
+              </ul>
+            </div>
+            <div class="card-panel" style="padding:12px;">
+              <b>Этап 3 (дни 121–180, опц.) · КСО и слой удержания (9.0 ч/н)</b>
+              <ul class="fund-list" style="margin-top:6px;font-size:12.5px;">
+                <li>Подключение реального округления чеков на КСО по соглашению с сетью (гипотеза).</li>
+                <li>Включение опционального слоя вовлечения через фиче-флаг после замера A/B на живом трафике.</li>
+                <li>Отчётность по социальному эффекту для правления БФ «Выручаем».</li>
               </ul>
             </div>
           </div>

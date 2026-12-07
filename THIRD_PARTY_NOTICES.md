@@ -11,7 +11,7 @@
 - **Playwright** — лицензия Apache-2.0 (`devDependencies`). Автоматизированная сквозная проверка (E2E) статической сборки.
 - **TypeScript** — лицензия Apache-2.0. Статическая типизация исходного кода.
 - **qrcode-generator** (`^2.0.4`) — лицензия MIT. Автономная генерация векторного SVG QR-кода без обращения к внешним серверам.
-- **SL UI dock-navigation** (`public/sl-ui/dock-navigation/`) — локальная UI-компонентная база навигационного дока и шрифт **Instrument Sans** (лицензия SIL Open Font License 1.1, текст в `public/sl-ui/dock-navigation/OFL.txt`).
+- **SL UI dock-navigation** (`public/sl-ui/dock-navigation/`) — локально поставляемый CSS/JS-примитив нижнего навигационного дока (`buttons.css`, `buttons.js`) без внешних сетевых запросов и шрифт **Instrument Sans** (лицензия SIL Open Font License 1.1, текст в `public/sl-ui/dock-navigation/OFL.txt`). Код дока используется исключительно в прототипе и при промышленном внедрении в контуре X5 заменяется штатным UI-китом X5.
 
 ## Типографика
 

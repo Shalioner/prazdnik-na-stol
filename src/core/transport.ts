@@ -125,8 +125,14 @@ export class HttpApiClient implements TransportClient {
 
   private resolveUrl(path: string): string {
     const clean = path.startsWith("/") ? path : `/${path}`;
-    const apiPath = clean.startsWith("/api/") ? clean : `/api/v1${clean}`;
-    return `${this.baseUrl}${apiPath}`;
+    const baseHasApiPrefix = /\/api\/v\d+$/i.test(this.baseUrl);
+    if (baseHasApiPrefix && /^\/api\/v\d+(?:\/|$)/i.test(clean)) {
+      return `${this.baseUrl}${clean.replace(/^\/api\/v\d+/i, "")}`;
+    }
+    if (clean.startsWith("/api/") || baseHasApiPrefix) {
+      return `${this.baseUrl}${clean}`;
+    }
+    return `${this.baseUrl}/api/v1${clean}`;
   }
 
   private async request<T>(
@@ -149,10 +155,44 @@ export class HttpApiClient implements TransportClient {
       });
       if (!res.ok) {
         const errText = `HTTP ${res.status}: ${res.statusText || "Request failed"}`;
+        try {
+          const parsed = (await res.json()) as Partial<ApiEnvelope<T>> & {
+            code?: string;
+            message?: string;
+          };
+          if (parsed && typeof parsed === "object") {
+            const innerData =
+              parsed.data && typeof parsed.data === "object"
+                ? (parsed.data as Record<string, unknown>)
+                : {};
+            return {
+              success: false,
+              error: typeof parsed.error === "string" && parsed.error
+                ? parsed.error
+                : typeof parsed.message === "string" && parsed.message
+                  ? parsed.message
+                  : errText,
+              data: {
+                ...innerData,
+                ...(typeof parsed.code === "string" && !("code" in innerData)
+                  ? { code: parsed.code }
+                  : {}),
+                status: res.status,
+                httpStatus: res.status,
+              } as T & { status: number; httpStatus?: number; error?: string },
+            };
+          }
+        } catch {
+          // Non-JSON error body falls back to HTTP status string
+        }
         return {
           success: false,
           error: errText,
-          data: { status: res.status, error: errText } as T & { status: number; error?: string },
+          data: { status: res.status, httpStatus: res.status, error: errText } as T & {
+            status: number;
+            httpStatus?: number;
+            error?: string;
+          },
         };
       }
       return (await res.json()) as ApiEnvelope<T>;
@@ -193,7 +233,7 @@ export class HttpApiClient implements TransportClient {
   }
 }
 
-export function createApiClient(): TransportClient {
+export function createApiClient(options?: HttpApiClientOptions): TransportClient {
   let apiBase = "";
   try {
     const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
@@ -202,7 +242,7 @@ export function createApiClient(): TransportClient {
     apiBase = "";
   }
   if (apiBase) {
-    return new HttpApiClient(apiBase);
+    return new HttpApiClient(apiBase, options);
   }
   return new LocalBrowserStoreClient();
 }

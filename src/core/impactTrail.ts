@@ -181,7 +181,7 @@ function resolveRecipientProfile(entry: CharityLedgerEntry, seed: number): {
 export function buildImpactSummary(
   entry: CharityLedgerEntry,
   overrideStatus?: ImpactStatus,
-  medianTableCostRub = 4619,
+  medianTableCostRub = 4859,
 ): ImpactTrailSummary {
   const { regionId, locationLabel, regionCode3 } = resolveRegionContext(entry);
   const seed = fnv1aHash(`${entry.receiptHash}|${regionId}`);
@@ -227,7 +227,7 @@ export function buildImpactSummary(
 export function buildImpactTrail(
   entry: CharityLedgerEntry,
   overrideStatus?: ImpactStatus,
-  medianTableCostRub = 4619,
+  medianTableCostRub = 4859,
 ): ImpactTrailRecord {
   const summary = buildImpactSummary(entry, overrideStatus, medianTableCostRub);
   const seed = fnv1aHash(`${entry.receiptHash}|${summary.regionId}`);

@@ -734,7 +734,7 @@ export function renderCumulativeGrowthSvg(
   const b = 32;
   const plotW = W - l - r;
   const plotH = H - t - b;
-  const safeMedian = Math.max(500, medianTableCostRub || 4619);
+  const safeMedian = Math.max(500, medianTableCostRub || 4859);
 
   if (pts.length === 0) {
     return svgShell(
