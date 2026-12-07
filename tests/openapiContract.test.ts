@@ -287,6 +287,46 @@ describe("OpenAPI FundCore contract & OFD/X5 mock stand", () => {
       const gameRoute = await httpClient.post<Record<string, unknown>>("/x5/roulette/spin", {});
       expect(gameRoute.success).toBe(false);
       expect(gameRoute.data?.httpStatus).toBe(404);
+
+      // A-F5: null / array JSON body must return HTTP 400 (never 500)
+      for (const rawPayload of ["null", "[]", '"str"', "123"]) {
+        const resp = await fetch(`${stand.baseUrl}/api/v1/x5/event-donate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: rawPayload,
+        });
+        expect(resp.status).toBe(400);
+      }
+
+      // A-F5: holiday-basket respects diet filters (noSugar, allergies, household parity for Yakutia)
+      const saDiet = await httpClient.post<Record<string, unknown>>("/x5/charity/holiday-basket", {
+        regionId: "sa",
+        settlement: "city",
+        budget: 5000,
+        x5CharityDiscount: false,
+        diet: {
+          household: "family_kids",
+          noSugar: true,
+          gentleDiet: false,
+          noOven: false,
+          allergies: ["dairy"],
+        },
+      });
+      expect(saDiet.success).toBe(true);
+      const dietItems = (saDiet.data?.items as Array<{ id: string }>) || [];
+      expect(dietItems.length).toBeGreaterThan(5);
+      expect(dietItems.some((i) => i.id === "sweets")).toBe(false);
+      expect(dietItems.some((i) => i.id === "milk" || i.id === "cheese")).toBe(false);
+
+      // A-F5: GET /x5/charity/impact/{hash} returns non-empty categories matching items
+      const getImpact = await httpClient.get<Record<string, unknown>>(
+        `/x5/charity/impact/${report.receiptHash}`,
+      );
+      expect(getImpact.success).toBe(true);
+      const impactObj = getImpact.data?.impact as { categories?: unknown[]; items?: unknown[] };
+      expect(Array.isArray(impactObj?.categories)).toBe(true);
+      expect((impactObj?.categories || []).length).toBeGreaterThan(0);
+      expect((impactObj?.items || []).length).toBeGreaterThan(0);
     } finally {
       await stand.close();
     }

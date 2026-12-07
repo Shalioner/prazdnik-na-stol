@@ -75,7 +75,34 @@ function signQr(jti, amountRub, regionId, expiresAtMs) {
   return `MOCK_OFD_HMAC_${mac}`;
 }
 
-function computeSimpleBasket(regionId, settlementKey, budget, x5CharityDiscount, excludedIds = []) {
+const PRIORITY_ORDER = {
+  elderly: [
+    "turkey_fillet", "chicken", "buckwheat", "potato", "bread", "milk", "cottage_cheese",
+    "apples", "tangerines", "carrot", "eggs", "cheese", "tea", "zephyr_nosugar",
+    "sour_cream", "sunflower_oil", "beetroot", "onion",
+  ],
+  family_kids: [
+    "chicken", "potato", "buckwheat", "baked_fish", "bread", "eggs", "milk", "cottage_cheese",
+    "tangerines", "apples", "carrot", "peas", "sour_cream", "sausage", "cheese", "sweets",
+    "zephyr_nosugar", "tea", "juice", "sunflower_oil", "pickles", "beetroot", "onion",
+    "herring", "turkey_fillet",
+  ],
+  couple: [
+    "turkey_fillet", "chicken", "potato", "buckwheat", "bread", "eggs", "baked_fish", "milk",
+    "carrot", "apples", "tangerines", "peas", "cottage_cheese", "sour_cream", "cheese",
+    "sausage", "herring", "pickles", "beetroot", "onion", "sunflower_oil", "tea", "juice",
+    "sweets", "zephyr_nosugar",
+  ],
+};
+
+function computeSimpleBasket(
+  regionId,
+  settlementKey,
+  budget,
+  x5CharityDiscount,
+  excludedIds = [],
+  diet = null,
+) {
   const region =
     REGIONS_DATA.regions.find((r) => r.id === regionId) || REGIONS_DATA.regions[0];
   const settlementObj =
@@ -85,12 +112,35 @@ function computeSimpleBasket(regionId, settlementKey, budget, x5CharityDiscount,
   const hasX5 = Array.isArray(region.chains) && region.chains.length > 0;
   const applyDiscount = Boolean(x5CharityDiscount && hasX5);
   const excluded = new Set(Array.isArray(excludedIds) ? excludedIds.map(String) : []);
+  const dietObj = diet && typeof diet === "object" && !Array.isArray(diet) ? diet : {};
+  const household = ALLOWED_HOUSEHOLDS.has(dietObj.household) ? dietObj.household : "couple";
+  const noSugar = Boolean(dietObj.noSugar);
+  const gentleDiet = Boolean(dietObj.gentleDiet);
+  const noOven = Boolean(dietObj.noOven);
+  const excludedAllergies = new Set(
+    Array.isArray(dietObj.allergies) ? dietObj.allergies.map(String) : [],
+  );
+
+  const eligible = REGIONS_DATA.products.filter((product) => {
+    if (excluded.has(product.id)) return false;
+    const tags = Array.isArray(product.tags) ? product.tags : [];
+    const allergens = Array.isArray(product.allergens) ? product.allergens : [];
+    if (noOven && product.requiresOven) return false;
+    if (noSugar && !tags.includes("no_sugar_ok")) return false;
+    if ((gentleDiet || household === "elderly") && !tags.includes("elderly_ok")) return false;
+    if (excludedAllergies.size > 0 && allergens.some((a) => excludedAllergies.has(a))) return false;
+    return true;
+  });
+
+  const order = PRIORITY_ORDER[household] || PRIORITY_ORDER.couple;
+  const rankMap = new Map(order.map((id, idx) => [id, idx]));
+  const sorted = [...eligible].sort((a, b) => (rankMap.get(a.id) ?? 999) - (rankMap.get(b.id) ?? 999));
+
   const items = [];
   let totalFinal = 0;
   let totalReg = 0;
   let totalEdlp = 0;
-  for (const product of REGIONS_DATA.products) {
-    if (excluded.has(product.id)) continue;
+  for (const product of sorted) {
     const direct = region.prices?.[product.id];
     const baseReg =
       typeof direct === "number" && direct > 0 ? direct : product.basePrice * region.priceIndex;
@@ -167,7 +217,12 @@ function readJsonBody(req) {
         return;
       }
       try {
-        resolve(JSON.parse(raw));
+        const parsed = JSON.parse(raw);
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+          reject(new Error("JSON body must be an object"));
+          return;
+        }
+        resolve(parsed);
       } catch {
         reject(new Error("Invalid JSON"));
       }
@@ -260,6 +315,7 @@ export function createMockOfdHandler() {
         budget,
         Boolean(body.x5CharityDiscount),
         body.excludedIds,
+        body.diet,
       );
       sendJson(res, 200, { success: true, data: { ...basket } });
       return;
@@ -618,7 +674,7 @@ export function createMockOfdHandler() {
             chain: entry.chain,
             date: entry.date,
             source: entry.source,
-            categories: [],
+            categories: buildCategoriesFromItems(basket.items),
             items: basket.items,
           },
         },

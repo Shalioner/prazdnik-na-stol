@@ -342,7 +342,7 @@ export function buildImpactTrail(
     linkedQrJtiMasked,
     statusHonestyNote,
     compositionTitle,
-    restrictionsNote: "Кассовый фильтр 54-ФЗ / X5: только продукты питания · алкоголь, табак и лотереи заблокированы.",
+    restrictionsNote: "Целевой стоп-лист кассы 54-ФЗ / X5 (Этап 2): только продукты питания · алкоголь, табак и лотереи исключаются на кассе (в прототипе каталог состоит только из 25 продуктов питания).",
     categories,
     items,
   };
