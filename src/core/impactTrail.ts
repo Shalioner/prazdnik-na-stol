@@ -233,7 +233,7 @@ export function buildImpactTrail(
   const seed = fnv1aHash(`${entry.receiptHash}|${summary.regionId}`);
   const { household, dietNote } = resolveRecipientProfile(entry, seed);
   const region = getRegionById(summary.regionId);
-  const useX5Discount = entry.chain !== "chizhik";
+  const useX5Discount = false;
 
   let items: ImpactPurchasedItem[] = [];
   if (summary.basketBudgetRub >= 1500) {

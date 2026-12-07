@@ -152,11 +152,33 @@ describe("Product upgrades: recipes, replacements, custom CSV prices, and family
       basket.matchedRecipes,
       "https://shalioner.github.io/x5/?r=chu&b=5000#checklist",
     );
+    expect(basket.x5CharityDiscount).toBe(false);
+    expect(basket.savedByDiscount).toBe(0);
     expect(text).toContain("г. Анадырь");
     expect(text).toContain("нет магазинов X5");
     expect(text).toContain("https://shalioner.github.io/x5/?r=chu&b=5000#checklist");
     // Ensure zero PII patterns
     expect(text).not.toMatch(/@|\+7\d{9}/);
+
+    // Multi-basket 15 000 RUB messenger text must reconcile totalFinal + remaining === budget
+    const multi = buildHolidayBasket({
+      regionId: "kda",
+      settlement: "city",
+      budget: 15000,
+      x5CharityDiscount: false,
+      diet: { household: "family_kids", gentleDiet: false, noSugar: false, noOven: false },
+    });
+    expect(multi.basketCount).toBeGreaterThanOrEqual(2);
+    expect(multi.totalFinal + multi.remaining).toBe(15000);
+    const multiText = formatFamilyMessengerText(
+      multi,
+      "Краснодарский край",
+      multi.matchedRecipes,
+      "https://shalioner.github.io/x5/?r=kda&b=15000#checklist",
+    );
+    expect(multiText).toContain(`Наборов: ${multi.basketCount}`);
+    expect(multiText).toContain(multi.totalFinal.toLocaleString("ru-RU"));
+    expect(multiText).toContain(multi.remaining.toLocaleString("ru-RU"));
   });
 
   it("validates unique 0-PII @handle on /x5/family/add and rejects duplicates or phone numbers", () => {

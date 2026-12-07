@@ -869,7 +869,8 @@ export async function initX5Shell(opts: X5ShellOptions = {}) {
       document.documentElement.classList.contains("x5-embed") ||
       new URLSearchParams(window.location.search).get("embed") === "1";
     const ev = res?.data?.autoTriggerEvent;
-    if (isFundCoreOnly || isEmbed || !ev?.id || activePage === "deeds" || autoRedirectScheduled) return;
+    // Never force-redirect away from utility pages (index.html / fund.html) into 3D Stage-2 deeds.html
+    if (isFundCoreOnly || isUtilityPage || isEmbed || !ev?.id || activePage === "deeds" || autoRedirectScheduled) return;
     autoRedirectScheduled = true;
     const existing = document.getElementById("x5-auto-deed-banner");
     if (existing) existing.remove();

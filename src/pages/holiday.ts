@@ -219,6 +219,18 @@ function loadPersistedDemoQrToken(expectedRegionId: string, expectedAmountRub: n
   return parsed;
 }
 
+let qrReissueDebounceTimer: number | null = null;
+function scheduleDebouncedQrTokenViaApi() {
+  if (qrReissueDebounceTimer !== null) window.clearTimeout(qrReissueDebounceTimer);
+  qrReissueDebounceTimer = window.setTimeout(() => {
+    qrReissueDebounceTimer = null;
+    if (qrViewMode !== "token") return;
+    void issueAndPersistDemoQrTokenViaApi().then(() => {
+      if (qrViewMode === "token") renderConstructor();
+    });
+  }, 260);
+}
+
 async function issueAndPersistDemoQrTokenViaApi(): Promise<DemoQrToken> {
   const prevJti = activeDemoQrToken?.jti;
   try {
@@ -283,11 +295,13 @@ function buildChecklistShareUrl(): string {
     window.location.origin && !window.location.origin.startsWith("file")
       ? `${window.location.origin}${window.location.pathname}`
       : "https://shalioner.github.io/x5/";
+  const effectiveDiscount =
+    x5CharityDiscount && (REGIONS_DATASET.regions.find((r) => r.id === regionId)?.chains.length ?? 0) > 0;
   const params = encodeChecklistUrlParams({
     regionId,
     settlement,
     budget,
-    x5CharityDiscount,
+    x5CharityDiscount: effectiveDiscount,
     diet,
     excludedIds,
     pinnedIds,
@@ -762,6 +776,13 @@ function renderConstructor() {
     }
   }
 
+  const discountCb = document.getElementById("c-discount") as HTMLInputElement | null;
+  if (discountCb) {
+    const hasX5 = basket.region.chains.length > 0;
+    discountCb.disabled = !hasX5;
+    discountCb.checked = hasX5 && x5CharityDiscount;
+  }
+
   const activeTags = getActiveDietLabels();
   byId("diet-active-count").textContent = String(activeTags.length);
   const tagsHtml = activeTags.map((t) => `<span class="diet-mini-tag">${t}</span>`).join("");
@@ -889,19 +910,22 @@ function renderConstructor() {
     if (qrMainRowEl) qrMainRowEl.style.display = "flex";
     smsPanelEl?.classList.remove("active");
     let tok = activeDemoQrToken;
-    if (
+    const needsReissue =
       !tok ||
       tok.amountRub !== budget ||
       tok.regionId !== regionId ||
-      tok.ttlSeconds !== qrTtlSeconds
-    ) {
+      tok.ttlSeconds !== qrTtlSeconds;
+    if (needsReissue) {
       const persisted = loadPersistedDemoQrToken(regionId, budget);
-      if (persisted && persisted.ttlSeconds === qrTtlSeconds) {
+      if (persisted && persisted.ttlSeconds === qrTtlSeconds && persisted.signature) {
         activeDemoQrToken = persisted;
         tok = persisted;
       } else {
-        tok = issueAndPersistDemoQrToken();
+        scheduleDebouncedQrTokenViaApi();
       }
+    }
+    if (!tok) {
+      tok = issueDemoQrToken({ amountRub: budget, regionId, ttlSeconds: qrTtlSeconds });
     }
     const tokStatus = getQrTokenStatus(tok);
     const remMs = getQrTokenRemainingMs(tok);
@@ -1324,7 +1348,7 @@ function renderConstructor() {
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
                       <div style="text-align:right;white-space:nowrap;">
                         <b>${(item.discountedPrice * item.qty).toLocaleString("ru-RU")} ₽</b>
-                        ${x5CharityDiscount ? `<div class="x5-sub" style="text-decoration:line-through;">${(item.regionalPrice * item.qty).toLocaleString("ru-RU")} ₽</div>` : ""}
+                        ${basket.x5CharityDiscount && item.discountedPrice < item.regionalPrice ? `<div class="x5-sub" style="text-decoration:line-through;">${(item.regionalPrice * item.qty).toLocaleString("ru-RU")} ₽</div>` : ""}
                       </div>
                       <button type="button" class="c-chip-btn no-print" data-exclude-item="${escapeHtml(item.id)}">Есть дома</button>
                       <button type="button" class="c-chip-btn no-print ${isTrayOpen ? "active" : ""}" data-toggle-replace="${escapeHtml(item.id)}">Заменить</button>
@@ -2022,9 +2046,13 @@ if (speakBtnEl) {
       return;
     }
     const b = buildCurrentBasket();
+    const totalSummary =
+      b.basketCount > 1
+        ? `Бюджет ${b.budget} рублей. Получится ${pluralBaskets(b.basketCount)} по ${b.singleBasketFinal} рублей, итого ${b.totalFinal} рублей, остаток ${b.remaining} рублей.`
+        : `Бюджет ${b.budget} рублей. По списку выйдет примерно ${b.totalFinal} рублей, остаток ${b.remaining} рублей.`;
     const speechText = [
       `Список продуктов Праздник на стол для ${selectedLocation.name}.`,
-      `Бюджет ${b.budget} рублей. По списку выйдет примерно ${b.singleBasketFinal} рублей, остаток ${b.remaining} рублей.`,
+      totalSummary,
       ...b.items.map((it) => `${it.name}, ${it.qty > 1 ? `${it.qty} штуки, ` : ""}примерно ${it.discountedPrice * it.qty} рублей.`),
     ].join(" ");
     const started = speakRussianText(speechText, (speaking) => {
@@ -2071,7 +2099,10 @@ byId("btn-donate-holiday-basket").onclick = async () => {
       operationId,
     });
     if (res?.success && res?.data) {
-      pendingOpIds.delete(opKey);
+      // Keep opKey briefly (1.5s) so accidental double-clicks hit idempotentReplay instead of double-crediting
+      window.setTimeout(() => {
+        if (pendingOpIds.get(opKey) === operationId) pendingOpIds.delete(opKey);
+      }, 1500);
       if (res.data.entry?.receiptHash) {
         selectedDonorImpactHash = res.data.entry.receiptHash;
       }
@@ -2374,7 +2405,7 @@ document.getElementById("qr-mode-tabs")?.addEventListener("click", async (ev) =>
         activeDemoQrToken.ttlSeconds !== qrTtlSeconds
       ) {
         const persisted = loadPersistedDemoQrToken(regionId, budget);
-        if (persisted && persisted.ttlSeconds === qrTtlSeconds) {
+        if (persisted && persisted.ttlSeconds === qrTtlSeconds && Boolean(persisted.signature)) {
           activeDemoQrToken = persisted;
         } else {
           await issueAndPersistDemoQrTokenViaApi();
@@ -2709,6 +2740,11 @@ if (!isEmbedMode && requestedTab && TAB_IDS.includes(requestedTab) && !(isFundCo
 initMascotGuideToggle();
 populateConstructorStaticControls();
 renderConstructor();
+if (storeModeOpen) {
+  requestAnimationFrame(() => {
+    document.getElementById("c-store-checklist-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
 setActiveTab(activeTab);
 setChallengeSubView(activeChSub);
 

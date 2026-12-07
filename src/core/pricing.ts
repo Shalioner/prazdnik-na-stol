@@ -55,7 +55,7 @@ export const CERTIFICATE_TYPES: readonly {
   household: "family_kids" | "elderly" | "couple";
   desc: string;
 }[] = [
-  { id: "prazdnik", title: "Праздник на стол", defaultBudget: 5000, household: "family_kids", desc: "Новогодний стол 5 000 ₽ со скидкой −5%" },
+  { id: "prazdnik", title: "Праздник на стол", defaultBudget: 5000, household: "family_kids", desc: "Новогодний стол 5 000 ₽ по Росстату" },
   { id: "korzina", title: "Корзина доброты", defaultBudget: 3000, household: "family_kids", desc: "Базовый продовольственный набор" },
   { id: "elderly", title: "Забота о старших", defaultBudget: 3500, household: "elderly", desc: "Щадящие продукты для пожилых" },
   { id: "kids", title: "Детям и семьям", defaultBudget: 7000, household: "family_kids", desc: "Расширенная семейная корзина" },
@@ -103,9 +103,10 @@ export function calcItemPrice(
         : product.basePrice * region.priceIndex;
     regionalPrice = Math.round(baseRegional * settlementFactor);
   }
-  const discountedPrice = x5CharityDiscount
-    ? Math.round(regionalPrice * 0.95)
-    : regionalPrice;
+  const discountedPrice =
+    x5CharityDiscount && region.chains.length > 0
+      ? Math.round(regionalPrice * 0.95)
+      : regionalPrice;
   const edlpPrice = Math.round(regionalPrice * EDLP_FACTOR);
   return { regionalPrice, discountedPrice, edlpPrice };
 }
@@ -274,12 +275,13 @@ export function buildHolidayBasket(params: {
   let spentRaw = 0;
   let spentEdlp = 0;
 
+  const effectiveCharityDiscount = Boolean(params.x5CharityDiscount && region.chains.length > 0);
   for (const item of sorted) {
     const { regionalPrice, discountedPrice, edlpPrice } = calcItemPrice(
       item,
       region,
       params.settlement,
-      params.x5CharityDiscount,
+      effectiveCharityDiscount,
       effectiveCustom,
     );
     const desiredQty =
@@ -384,7 +386,7 @@ export function buildHolidayBasket(params: {
     region,
     settlement: params.settlement,
     budget: params.budget,
-    x5CharityDiscount: params.x5CharityDiscount,
+    x5CharityDiscount: effectiveCharityDiscount,
     items: selected,
     totalRaw,
     totalFinal,
@@ -429,7 +431,8 @@ export function suggestReplacements(
   const inBasketIds = new Set(basket.items.map((it) => it.id));
   const excluded = new Set(excludedIds);
   const currentTotalCost = current.discountedPrice * current.qty;
-  const availableBudget = basket.remaining + currentTotalCost;
+  const perPackRemaining = Math.floor(basket.remaining / Math.max(1, basket.basketCount));
+  const availableBudget = perPackRemaining + currentTotalCost;
 
   const candidates = filterProductsByDiet(REGIONS_DATASET.products, diet)
     .filter((p) => p.id !== itemId && !inBasketIds.has(p.id) && !excluded.has(p.id))
@@ -497,9 +500,14 @@ export function formatFamilyMessengerText(
     ? "Сертификат действует в магазинах «Пятёрочка» и «Перекрёсток»."
     : "В этом регионе пока нет магазинов X5, расчёт по Росстату подойдёт для локальных закупок НКО.";
 
+  const totalsLine =
+    basket.basketCount > 1
+      ? `Бюджет: ${basket.budget.toLocaleString("ru-RU")} руб. | Наборов: ${basket.basketCount} × ~${basket.singleBasketFinal.toLocaleString("ru-RU")} руб. = ~${basket.totalFinal.toLocaleString("ru-RU")} руб. (остаток ~${basket.remaining.toLocaleString("ru-RU")} руб.) | Позиций в наборе: ${basket.items.length}`
+      : `Бюджет: ${basket.budget.toLocaleString("ru-RU")} руб. | Позиций: ${basket.items.length} | Итого ~${basket.totalFinal.toLocaleString("ru-RU")} руб. (остаток ~${basket.remaining.toLocaleString("ru-RU")} руб.)`;
+
   return [
     `Список продуктов «Праздник на стол» (${locationLabel})`,
-    `Бюджет: ${basket.budget.toLocaleString("ru-RU")} руб. | Позиций: ${basket.items.length} | Итого ~${basket.singleBasketFinal.toLocaleString("ru-RU")} руб. (остаток ~${basket.remaining.toLocaleString("ru-RU")} руб.)`,
+    totalsLine,
     chainNote,
     "",
     deptLines + recipeLines,
@@ -535,7 +543,7 @@ export function buildHolidayApiResponse(req: HolidayBasketRequest): HolidayBaske
     regionId: req.regionId || "mow",
     settlement,
     budget,
-    x5CharityDiscount: req.x5CharityDiscount ?? true,
+    x5CharityDiscount: req.x5CharityDiscount ?? false,
     diet: derivedDiet,
     excludedIds: req.excludedIds,
   });

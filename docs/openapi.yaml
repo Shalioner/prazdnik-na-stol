@@ -82,7 +82,7 @@ components:
           example: 5000
         x5CharityDiscount:
           type: boolean
-          default: true
+          default: false
         excludedIds:
           type: array
           items:
@@ -366,7 +366,7 @@ paths:
     post:
       tags: [State]
       operationId: updateProfile
-      summary: Update nickname, birthday promo trigger, default rounding step or add direct donation
+      summary: Update nickname, birthday promo trigger, or default rounding step
       requestBody:
         required: true
         content:
@@ -384,16 +384,11 @@ paths:
                     roundingStep:
                       type: integer
                       enum: [1, 10, 50, 100]
-                    addDonationRub:
-                      type: number
-                      exclusiveMinimum: 0
-                      maximum: 100000
-                      description: Finite positive donation amount (0 < x <= 100000); invalid values return 400 without mutating state
       responses:
         "200":
           description: Profile updated
         "400":
-          description: Invalid addDonationRub value (non-finite, <= 0, or > 100000)
+          description: Invalid profile field (addDonationRub is explicitly rejected here — use /x5/event-donate)
   /x5/visit:
     post:
       tags: [State]
@@ -569,7 +564,7 @@ paths:
     post:
       tags: [Holiday]
       operationId: claimAchievement
-      summary: Claim achievement reward stars and Fund co-financing contribution
+      summary: Claim achievement reward stars (internal X5 Club points only, never creates fake rubles)
       requestBody:
         required: true
         content:
@@ -1290,36 +1285,43 @@ paths:
                   description: Optional previous token jti to revoke atomically upon reissue
       responses:
         "200":
-          description: Unique dynamic QR token issued
+          description: Unique dynamic QR token issued (wrapped in ApiEnvelope)
           content:
             application/json:
               schema:
                 type: object
-                required: [jti, amountRub, issuedAt, expiresAt, ttlSeconds, singleUse, signature, qrPayload]
+                required: [success, data]
                 properties:
-                  jti:
-                    type: string
-                    pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
-                  amountRub:
-                    type: integer
-                  issuedAt:
-                    type: string
-                    format: date-time
-                  expiresAt:
-                    type: string
-                    format: date-time
-                  ttlSeconds:
-                    type: integer
-                  singleUse:
+                  success:
                     type: boolean
                     enum: [true]
-                  revokedPreviousJti:
-                    type: string
-                  signature:
-                    type: string
-                    description: Server-only HMAC-SHA256 or JWS detached signature verified online at X5 POS
-                  qrPayload:
-                    type: string
+                  data:
+                    type: object
+                    required: [jti, amountRub, issuedAt, expiresAt, ttlSeconds, singleUse, signature, qrPayload]
+                    properties:
+                      jti:
+                        type: string
+                        pattern: "^X5Q-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$"
+                      amountRub:
+                        type: integer
+                      issuedAt:
+                        type: string
+                        format: date-time
+                      expiresAt:
+                        type: string
+                        format: date-time
+                      ttlSeconds:
+                        type: integer
+                      singleUse:
+                        type: boolean
+                        enum: [true]
+                      revokedPreviousJti:
+                        type: string
+                      signature:
+                        type: string
+                        description: Server-only HMAC-SHA256 or JWS detached signature verified online at X5 POS
+                      qrPayload:
+                        type: string
         "400":
           description: Invalid amountRub or ttlSeconds outside 60..86400
         "401":
@@ -1337,7 +1339,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [jti, signature, posTerminalId]
+              required: [jti, signature]
               properties:
                 jti:
                   type: string
@@ -1345,6 +1347,7 @@ paths:
                   type: string
                 posTerminalId:
                   type: string
+                  description: Optional POS terminal identifier (required in production Stage 2 POS gateway)
                 chain:
                   $ref: "#/components/schemas/ChainId"
       responses:

@@ -1061,7 +1061,7 @@ async function main() {
     await page.click('[data-admin-view="fund"]');
     await page.waitForTimeout(100);
 
-    // Return to holiday.html (redirects to index.html) to test new interactive features + crossing 3 000 RUB auto-navigates to deeds.html
+    // Return to holiday.html (redirects to index.html) to test interactive features, idempotent dblclick, and no forced 3D redirect off utility page
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/holiday.html`, { waitUntil: "domcontentloaded" });
     await page.waitForURL(/index\.html/i, { timeout: 10000 });
@@ -1095,14 +1095,17 @@ async function main() {
 
     await page.click('[data-budget="5000"]');
     await page.waitForTimeout(150);
-    await Promise.all([
-      page.waitForURL(/deeds\.html\?autoEvent=festive/i, { waitUntil: "domcontentloaded", timeout: 25000 }),
-      page.click("#btn-donate-holiday-basket"),
-    ]);
-    await page.waitForSelector("#btn-deeds-back", { state: "visible", timeout: 15000 });
-    const deedsAutoReturnHref = await page.locator("#btn-deeds-back").getAttribute("href");
-    if (!deedsAutoReturnHref || !/(index|holiday)\.html/.test(deedsAutoReturnHref)) {
-      throw new Error(`Expected auto-redirected deeds #btn-deeds-back -> index.html/holiday.html, got: ${deedsAutoReturnHref}`);
+    const donateBefore = await readLedgerState();
+    await page.locator("#btn-donate-holiday-basket").dblclick();
+    await page.waitForTimeout(900);
+    if (/deeds\.html/i.test(page.url())) {
+      throw new Error(`Utility page index.html must not auto-redirect to 3D deeds.html after donation, got: ${page.url()}`);
+    }
+    const donateAfter = await readLedgerState();
+    if (donateAfter.rub - donateBefore.rub !== 5000 || donateAfter.len <= donateBefore.len) {
+      throw new Error(
+        `Expected idempotent dblclick donation (+5000 RUB total, not +10000 RUB), got before=${JSON.stringify(donateBefore)}, after=${JSON.stringify(donateAfter)}`,
+      );
     }
 
     // 3b. Verify holiday.html?embed=1 redirects to index.html?embed=1 (HUD/dock hidden, constructor visible)
