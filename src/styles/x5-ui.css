@@ -207,9 +207,14 @@ html, body {
     min-height: 28px;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 4px 6px;
-    padding: 4px 10px;
-    font-size: 11px;
+    gap: 4px 5px;
+    padding: 3px 9px;
+    font-size: 10.5px;
+  }
+  .mini-status-pill .chip-pill {
+    padding: 2px 7px !important;
+    font-size: 10.5px !important;
+    margin-left: 0 !important;
   }
 }
 

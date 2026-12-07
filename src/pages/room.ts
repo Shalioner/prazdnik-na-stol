@@ -52,11 +52,8 @@ const colorSwatchesBar = byId("color-swatches-bar");
 const wardrobeCharBar = byId("wardrobe-char-bar");
 const statCleanVal = byId("stat-clean-val");
 const statCleanDot = byId("stat-clean-dot");
-const statSatietyVal = byId("stat-satiety-val");
-const statSatietyDot = byId("stat-satiety-dot");
-const statSatietyFill = byId("stat-satiety-fill");
 const statAptName = byId("stat-apt-name");
-const edgeFeedTab = byId("btn-feed-tab");
+const edgeFeedTab = byId("btn-open-kitchen");
 const edgeFeedVal = byId("edge-feed-val");
 const edgeFeedFill = byId("edge-feed-fill");
 const cookSatietyBadge = byId("cook-satiety-badge");
@@ -145,9 +142,9 @@ function getCameraMetrics() {
   return {
     aspect,
     portrait,
-    fov: 36 + portrait * 13,
-    baseZ: CAM_BASE.z + portrait * 0.95,
-    maxPanX: 0.65 + portrait * 2.25,
+    fov: 36 + portrait * 19,
+    baseZ: CAM_BASE.z + portrait * 1.45,
+    maxPanX: 0.65 + portrait * 1.35,
   };
 }
 let camMetrics = getCameraMetrics();
@@ -158,8 +155,8 @@ camera.updateProjectionMatrix();
 const camPan = { current: 0, target: 0, vel: 0, zoomTarget: 0, zoomCurrent: 0, fovBoostTarget: 0, fovBoostCurrent: 0, yOffsetTarget: 0, yOffsetCurrent: 0, dragging: false, pointerId: null as number | null, lastX: 0 };
 const clampPan = (v: any) => Math.max(-camMetrics.maxPanX, Math.min(camMetrics.maxPanX, v));
 const CAT_PAN_X: Record<string, number> = {
-  sofa: -1.55, table: -0.85, lamp: -1.65, pouf: 0.95, tv: 1.75, shelf: 1.55,
-  decor: -0.45, rug: 0, floor: 0, wall: 0, chandelier: 0, curtains: 0, lighting: 0,
+  sofa: -0.95, table: -0.55, lamp: -1.05, pouf: 0.65, tv: 1.05, shelf: 0.95,
+  decor: -0.35, rug: 0, floor: 0, wall: 0, chandelier: 0, curtains: 0, lighting: 0,
 };
 function focusCameraOnCategory(catKey: any) {
   const isOpen = roomDrawer.classList.contains("open");
@@ -557,6 +554,19 @@ const slots = {
 Object.values(slots).forEach((g) => scene.add(g));
 const wallDecorGroup = new THREE.Group();
 slots.decor.add(wallDecorGroup);
+
+// Compact portrait furniture staging: pull side furniture inward on mobile portrait so the whole apartment is visible at once, while keeping desktop (portrait === 0) pixel-identical.
+function applyMobileFurnitureLayout(portrait: number) {
+  const p = Math.max(0, Math.min(1, portrait));
+  slots.sofa.position.set(1.05 * p, 0, -0.35 * p);
+  slots.lamp.position.set(1.50 * p, 0, 0.18 * p);
+  slots.shelf.position.set(-1.15 * p, 0, 0);
+  slots.tv.position.set(-1.15 * p, 0, 0);
+  slots.pouf.position.set(-0.50 * p, 0, 0);
+  slots.table.position.set(0.35 * p, 0, 0);
+  lampLight.position.set(-3.15 + 1.50 * p, 2.02, -2.05 + 0.18 * p);
+}
+applyMobileFurnitureLayout(camMetrics.portrait);
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -1850,16 +1860,6 @@ function syncRoomUI() {
   const isHungry = sat < 55 && !isStarving;
   statCleanVal.textContent = `${clean}%`;
   statCleanDot.classList.toggle("warn", isDirty);
-  statSatietyVal.textContent = `${sat}%`;
-  if (statSatietyDot) {
-    statSatietyDot.classList.toggle("hungry", isHungry);
-    statSatietyDot.classList.toggle("starving", isStarving);
-  }
-  if (statSatietyFill) {
-    statSatietyFill.style.width = `${sat}%`;
-    statSatietyFill.classList.toggle("hungry", isHungry);
-    statSatietyFill.classList.toggle("starving", isStarving);
-  }
   if (edgeFeedVal) edgeFeedVal.textContent = `${sat}%`;
   if (edgeFeedFill) edgeFeedFill.style.width = `${sat}%`;
   if (edgeFeedTab) {
@@ -1873,11 +1873,6 @@ function syncRoomUI() {
           ? `Пятёрик проголодался (${sat}%) — нажмите, чтобы покормить`
           : `Покормить Пятёрика · сытость ${sat}%`,
     );
-  }
-  const feedQuickBtn = byId("btn-open-kitchen");
-  if (feedQuickBtn) {
-    feedQuickBtn.classList.toggle("is-hungry", isHungry);
-    feedQuickBtn.classList.toggle("is-starving", isStarving);
   }
   if (cookSatietyBadge) {
     cookSatietyBadge.textContent = `Сытость: ${sat}%`;
@@ -2993,6 +2988,7 @@ function animate() {
 
 window.addEventListener("resize", () => {
   camMetrics = getCameraMetrics();
+  applyMobileFurnitureLayout(camMetrics.portrait);
   camPan.target = clampPan(camPan.target);
   camera.fov = camMetrics.fov;
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -3016,8 +3012,6 @@ const openKitchenModal = () => {
   renderCookModal();
   cookModal.classList.add("open");
 };
-const kitchenQuickBtn = byId("btn-open-kitchen");
-if (kitchenQuickBtn) kitchenQuickBtn.onclick = openKitchenModal;
 if (edgeFeedTab) edgeFeedTab.onclick = openKitchenModal;
 window.setInterval(() => {
   void runHungerTick(0);
