@@ -2562,78 +2562,56 @@ document.getElementById("c-store-items-wrap")?.addEventListener("change", (ev) =
   renderConstructor();
 });
 
-function launchJuryTour() {
+function launchJuryTour(startStepNum?: number) {
+  const stepParam = startStepNum ?? Number(urlParams.get("step") || 1);
+  if (stepParam === 4) {
+    startInteractiveTour(
+      [
+        {
+          title: "4. Офлайн чек-лист семьи «В магазине» (0-PII)",
+          body: "Список по 5 отделам магазина с живым остатком сертификата 5 000 ₽, фильтрами диет/аллергий, заменами «Нет на полке», печатью A4/A5, памяткой «На кассе» и одноразовым QR.",
+          selector: "#c-store-checklist-panel",
+          stepNumber: 4,
+          totalSteps: 5,
+          timeHint: "~15 с",
+          prevHref: "./fund.html?tour=1&step=3",
+          nextHref: "./fund.html?tour=1&step=5",
+          nextLabel: "Далее: Интеграция →",
+          onEnter: () => {
+            setActiveTab("constructor");
+            storeModeOpen = true;
+            renderConstructor();
+          },
+        },
+      ],
+      0,
+    );
+    return;
+  }
+
   startInteractiveTour(
     [
       {
-        title: "1. Реальные цены Росстата (октябрь 2026) по 85 регионам",
-        body: "На один и тот же сертификат 5 000 ₽ в Краснодарском крае и в Якутии собираются разные по объёму столы. Все 85 субъектов загружены напрямую из официального файла Росстата sred_potreb_cen_10-2026.xlsx.",
-        selector: "#donor-info-details",
-        onEnter: () => {
-          setActiveTab("constructor");
-          const det = document.getElementById("donor-info-details") as HTMLDetailsElement | null;
-          if (det) det.open = true;
-          const yakutsk = RUSSIAN_SETTLEMENTS.find((s) => s.id === "stl_sa_yakutsk");
-          if (yakutsk) {
-            selectedLocation = yakutsk;
-            regionId = yakutsk.regionId;
-            settlement = yakutsk.settlement;
-            const locInput = document.getElementById("c-location-input") as HTMLInputElement | null;
-            if (locInput) locInput.value = yakutsk.name;
-            renderConstructor();
-          }
-        },
-      },
-      {
-        title: "2. Защита от «скрытого голода» — сравнение До / После",
-        body: "Сразу показываем, сколько полноценного белка и дней питания по МР 2.3.1.0253-21 семья получает в нашем наборе по сравнению с типовой закупкой «крупы + хлеб + сладкое» на ту же сумму.",
-        selector: "#c-nut-before-after",
-        onEnter: () => {
-          setActiveTab("constructor");
-          const nutDet = document.getElementById("c-nut-details") as HTMLDetailsElement | null;
-          if (nutDet) nutDet.open = true;
-        },
-      },
-      {
-        title: "3. Офлайн QR-чек-лист для магазина и памятка на кассе",
-        body: "Вместо сырого кода QR открывает на телефоне офлайн-список по 5 отделам с живым остатком сертификата и спокойной памяткой «На кассе». Плюс печать A4/A5 крупным шрифтом.",
-        selector: "#c-store-checklist-panel",
-        onEnter: () => {
-          setActiveTab("constructor");
-          storeModeOpen = true;
-          renderConstructor();
-        },
-      },
-      {
-        title: "4. Связка донора и 0-PII реестра (152-ФЗ)",
-        body:
-          import.meta.env.VITE_FUNDCORE_ONLY === "1"
-            ? "Округление чека X5 Клуба попадает в обезличенный реестр (SHA-256 код X5D-*, без сумм чеков и без игровых рублей из воздуха) с 0-PII «Треком помощи»."
-            : "Округление чека X5 Клуба попадает в обезличенный реестр (SHA-256 код X5D-*, без сумм чеков и без игровых рублей из воздуха) и наполняет 3D-стол Пятёрика.",
-        selector: "#tab-ledger",
-        onEnter: () => {
-          storeModeOpen = false;
-          setActiveTab("ledger");
-        },
-        actionLabel: import.meta.env.VITE_FUNDCORE_ONLY === "1" ? "Калькулятор доплат фонда →" : "Открыть 3D-стол →",
-        actionHref: import.meta.env.VITE_FUNDCORE_ONLY === "1" ? "./fund.html#fund-rosstat" : "./room.html",
-      },
-      {
-        title: "5. Пульт организатора и внедрение за 180 дней",
-        body: "Перейдите на страницу «Для фонда и жюри»: там живой Пульт мониторинга организатора (тамагочи, игры, пожертвования, закрытые семьи, 0-PII реестр и антифрод QR), расчёт 1 млн ₽ по 85 регионам, iframe (?embed=1) и OpenAPI.",
-        selector: "#holiday-main-shell",
+        title: "1. Тезис: справедливость сертификата 5 000 ₽",
+        body: "На один сертификат 5 000 ₽ по ценам Росстата (октябрь 2026, 85 субъектов РФ) полный стол из 25 позиций стоит 3 864 ₽ в Мордовии, 7 357 ₽ в Якутии (+2 357 ₽) и 11 302 ₽ на Чукотке (+6 302 ₽). Нажмите «Далее», чтобы открыть карту всех 85 регионов.",
+        selector: ".ach-hero",
+        stepNumber: 1,
+        totalSteps: 5,
+        timeHint: "~10 с",
+        actionLabel: "Сразу чек-лист",
+        onAction: () => launchJuryTour(4),
+        nextHref: "./fund.html?tour=1&step=2",
+        nextLabel: "Далее: Карта 85 рег. →",
         onEnter: () => {
           setActiveTab("constructor");
         },
-        actionLabel: "Пульт фонда →",
-        actionHref: "./fund.html?tour=5",
       },
     ],
     0,
   );
 }
 
-document.getElementById("btn-start-tour")?.addEventListener("click", launchJuryTour);
+document.getElementById("btn-start-tour")?.addEventListener("click", () => launchJuryTour(1));
 
 // Live regional fairness hero cards (Мордовия / Якутия / Чукотка) computed directly from Rosstat dataset
 function initRegionalFairnessHero() {

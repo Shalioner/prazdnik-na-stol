@@ -413,21 +413,6 @@ document.getElementById("btn-reset-custom-csv")?.addEventListener("click", () =>
   showToast("Возвращены официальные цены Росстата (октябрь 2026)");
 });
 
-if (new URLSearchParams(window.location.search).get("tour") === "5") {
-  startInteractiveTour(
-    [
-      {
-        title: "Пульт организатора БФ «Выручаем» × X5 Tech",
-        body: "Живая 0-PII телеметрия тамагочи, мини-игр, обучения, пожертвований и закрытых семей (по Росстату), антифрод-монитор QR, модель 4-недельного пилота, 0-backend импорт JSON координаторов, план на 180 дней и OpenAPI.",
-        selector: "#fund-admin-monitor",
-        actionLabel: "К конструктору →",
-        actionHref: "./index.html",
-      },
-    ],
-    0,
-  );
-}
-
 const iframeCode = `<iframe\n  src="https://shalioner.github.io/x5/holiday.html?embed=1"\n  title="X5 Выручаем — Праздник на стол"\n  width="100%"\n  height="760"\n  style="border:0;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,0.08)"\n  loading="lazy"\n></iframe>`;
 
 const campaignJson = JSON.stringify(
@@ -1932,3 +1917,63 @@ mountCardLinkWidget({
     showToast(`Демо-чек: +${receipt.charityRub} ₽ зачислено в фонд (${receiptHash})`);
   },
 });
+
+// Start 60s jury tour AFTER full async layout & listener registration (prevents scroll drift & click races)
+{
+  const fundUrlParams = new URLSearchParams(window.location.search);
+  const tourParam = fundUrlParams.get("tour");
+  const stepParam = Number(fundUrlParams.get("step") || (tourParam === "5" ? 5 : 2));
+  if (tourParam === "1" || tourParam === "5") {
+    const syncStepQuery = (stepNum: number) => {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set("tour", "1");
+        u.searchParams.set("step", String(stepNum));
+        window.history.replaceState(null, "", `${u.pathname}${u.search}`);
+      } catch {
+        // ignore history errors in restricted origins
+      }
+    };
+    const fundTourSteps = [
+      {
+        title: "2. Карта 85 регионов РФ по доплате до равного стола",
+        body: "Полностью офлайн-картограмма всех 85 субъектов (0 внешних запросов) с фильтрами по 8 округам и пометкой 13 регионов без X5. Клик по любому региону сразу пересчитывает калькулятор ниже.",
+        selector: "#fund-region-cartogram",
+        stepNumber: 2,
+        totalSteps: 5,
+        timeHint: "~10 с",
+        prevHref: "./index.html?tour=1&step=1",
+        nextLabel: "Далее: Доплата →",
+        onEnter: () => syncStepQuery(2),
+      },
+      {
+        title: "3. Калькулятор доплаты фонду на N семей + сверка чеков",
+        body: "Сравнение «Без доплаты (5 000 ₽)» vs «С региональной доплатой до равного стола» на N семей и бюджет 1 млн ₽. Ниже в разделе 6б — CSV-сверка реальных чеков без выдуманных данных.",
+        selector: "#fund-topup-calculator",
+        stepNumber: 3,
+        totalSteps: 5,
+        timeHint: "~10 с",
+        nextHref: "./index.html?r=sa&b=5000&tour=1&step=4#checklist",
+        nextLabel: "Далее: Чек-лист семьи →",
+        onEnter: () => syncStepQuery(3),
+      },
+      {
+        title: "5. Проверка интеграции ОФД / X5 API (тестовый стенд)",
+        body: "Сквозной цикл по выделенному контракту ядра docs/openapi-core.yaml (11 маршрутов FundCore без игр): qr-token → qr-redeem (403/410) → 0-PII чек X5D-* → «Трек помощи». 3D/игры Этапа 2 — строго добровольны, без авто-увода.",
+        selector: "#fund-integration-stand",
+        stepNumber: 5,
+        totalSteps: 5,
+        timeHint: "~15 с",
+        prevHref: "./index.html?r=sa&b=5000&tour=1&step=4#checklist",
+        actionLabel: "Запустить стенд",
+        onAction: () => {
+          document.getElementById("btn-run-ofd-stand")?.click();
+        },
+        nextLabel: "Завершить тур",
+        onEnter: () => syncStepQuery(5),
+      },
+    ];
+    const startIdx = stepParam === 5 ? 2 : stepParam === 3 ? 1 : 0;
+    requestAnimationFrame(() => startInteractiveTour(fundTourSteps, startIdx));
+  }
+}

@@ -264,6 +264,45 @@ async function main() {
 
       if (r.key === "tour") {
         await page.waitForSelector("#x5-jury-tour-card", { state: "visible", timeout: 10_000 });
+        const step1Text = await page.locator("#x5-jury-tour-card").innerText();
+        if (!step1Text.includes("Шаг 1 из 5")) {
+          throw new Error(`Expected tour Step 1 of 5, got: ${step1Text}`);
+        }
+        // Walk all 5 steps of the 60s jury tour under /x5/ without any 3D/game auto-redirect
+        await Promise.all([
+          page.waitForURL(/\/x5\/fund\.html\?tour=1&step=2/i, { timeout: 15_000 }),
+          page.click("#x5-tour-next"),
+        ]);
+        await page.waitForSelector("#fund-region-cartogram.x5-tour-highlight", { state: "visible", timeout: 10_000 });
+        await page.click("#x5-tour-next");
+        await page.waitForSelector("#fund-topup-calculator.x5-tour-highlight", { state: "visible", timeout: 10_000 });
+        await Promise.all([
+          page.waitForURL(/\/x5\/index\.html.*step=4/i, { timeout: 15_000 }),
+          page.click("#x5-tour-next"),
+        ]);
+        await page.waitForSelector("#c-store-checklist-panel.open", { state: "visible", timeout: 10_000 });
+        await Promise.all([
+          page.waitForURL(/\/x5\/fund\.html\?tour=1&step=5/i, { timeout: 15_000 }),
+          page.click("#x5-tour-next"),
+        ]);
+        await page.waitForSelector("#fund-integration-stand.x5-tour-highlight", { state: "visible", timeout: 10_000 });
+        await page.click("#x5-tour-action");
+        await page.waitForFunction(
+          () => (document.getElementById("fund-ofd-stand-output")?.textContent || "").includes("ПРОЙДЕНО 5/5 ШАГОВ"),
+          { timeout: 10_000 },
+        );
+        // Verify Back button on Step 5 returns cleanly to Step 4 on index.html (not Step 3)
+        await Promise.all([
+          page.waitForURL(/\/x5\/index\.html.*step=4/i, { timeout: 15_000 }),
+          page.click("#x5-tour-prev"),
+        ]);
+        await page.waitForSelector("#c-store-checklist-panel.open", { state: "visible", timeout: 10_000 });
+        // Return to Step 5 so routeSummary records final Step 5 cleanly
+        await Promise.all([
+          page.waitForURL(/\/x5\/fund\.html\?tour=1&step=5/i, { timeout: 15_000 }),
+          page.click("#x5-tour-next"),
+        ]);
+        await page.waitForSelector("#fund-integration-stand.x5-tour-highlight", { state: "visible", timeout: 10_000 });
       }
 
       if (r.key === "checklist") {

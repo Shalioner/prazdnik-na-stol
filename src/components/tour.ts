@@ -1,7 +1,9 @@
 /**
- * Интерактивный 2-минутный тур для жюри и координаторов БФ «Выручаем» (`?tour=1`).
- * Работает полностью автономно в браузере без сторонних зависимостей.
+ * Интерактивный 60-секундный тур для жюри и координаторов БФ «Выручаем» (`?tour=1`).
+ * Тезис «справедливость 5 000 ₽» → карта 85 регионов → доплата → чек-лист семьи → проверка интеграции.
+ * 3D/игры строго добровольны, без авто-увода. Работает полностью автономно без сторонних зависимостей.
  */
+import { escapeHtml } from "../core/sanitize";
 
 export interface TourStep {
   title: string;
@@ -10,6 +12,13 @@ export interface TourStep {
   onEnter?: () => void;
   actionLabel?: string;
   actionHref?: string;
+  onAction?: () => void;
+  prevHref?: string;
+  nextHref?: string;
+  nextLabel?: string;
+  stepNumber?: number;
+  totalSteps?: number;
+  timeHint?: string;
 }
 
 const TOUR_STYLE_ID = "x5-jury-tour-style";
@@ -120,8 +129,12 @@ function ensureTourStyles(): void {
       .x5-tour-card {
         left: 12px;
         right: 12px;
-        bottom: 78px;
+        bottom: 96px;
         width: auto;
+        padding: 11px 13px;
+      }
+      .x5-tour-body {
+        margin-bottom: 9px;
       }
     }
     @media print {
@@ -131,6 +144,13 @@ function ensureTourStyles(): void {
   document.head.appendChild(style);
 }
 
+function sanitizeTourHref(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^(\.\/|\/|#|https?:\/\/)/i.test(trimmed)) return trimmed;
+  return null;
+}
+
 export function startInteractiveTour(steps: TourStep[], initialStep = 0): void {
   if (!steps.length) return;
   ensureTourStyles();
@@ -138,6 +158,7 @@ export function startInteractiveTour(steps: TourStep[], initialStep = 0): void {
   let current = Math.max(0, Math.min(steps.length - 1, initialStep));
   let highlighted: HTMLElement | null = null;
 
+  document.querySelectorAll(".x5-tour-highlight").forEach((n) => n.classList.remove("x5-tour-highlight"));
   const existing = document.getElementById("x5-jury-tour-card");
   if (existing) existing.remove();
 
@@ -145,7 +166,7 @@ export function startInteractiveTour(steps: TourStep[], initialStep = 0): void {
   card.id = "x5-jury-tour-card";
   card.className = "x5-tour-card no-print";
   card.setAttribute("role", "dialog");
-  card.setAttribute("aria-label", "Тур по проекту за 2 минуты");
+  card.setAttribute("aria-label", "Тур для жюри за 60 секунд");
   document.body.appendChild(card);
 
   const clearHighlight = () => {
@@ -177,34 +198,57 @@ export function startInteractiveTour(steps: TourStep[], initialStep = 0): void {
       }
     }
 
-    const pct = Math.round(((current + 1) / steps.length) * 100);
-    const isLast = current === steps.length - 1;
+    const displayStep = step.stepNumber ?? current + 1;
+    const displayTotal = step.totalSteps ?? steps.length;
+    const pct = Math.max(0, Math.min(100, Math.round((displayStep / Math.max(1, displayTotal)) * 100)));
+    const safeNextHref = sanitizeTourHref(step.nextHref);
+    const safePrevHref = sanitizeTourHref(step.prevHref);
+    const safeActionHref = sanitizeTourHref(step.actionHref);
+    const isLast = current === steps.length - 1 && !safeNextHref;
+    const hasPrev = Boolean(safePrevHref) || current > 0;
+    const nextBtnText = step.nextLabel || (isLast ? "Завершить" : "Далее →");
+    const timeSuffix = step.timeHint ? ` · ${step.timeHint}` : "";
+
+    const actionControl =
+      step.actionLabel && step.onAction
+        ? `<button type="button" class="x5-tour-btn" id="x5-tour-action">${escapeHtml(step.actionLabel)}</button>`
+        : safeActionHref && step.actionLabel
+          ? `<a class="x5-tour-btn" href="${escapeHtml(safeActionHref)}">${escapeHtml(step.actionLabel)}</a>`
+          : "";
+
     card.innerHTML = `
       <div class="x5-tour-head">
-        <span class="x5-tour-badge">Тур для жюри · Шаг ${current + 1} из ${steps.length}</span>
+        <span class="x5-tour-badge">Тур 60 с · Шаг ${displayStep} из ${displayTotal}${escapeHtml(timeSuffix)}</span>
         <button type="button" class="x5-tour-close" id="x5-tour-close" aria-label="Закрыть тур">×</button>
       </div>
       <div class="x5-tour-bar"><div class="x5-tour-bar-fill" style="width:${pct}%"></div></div>
-      <h3 class="x5-tour-title">${step.title}</h3>
-      <p class="x5-tour-body">${step.body}</p>
+      <h3 class="x5-tour-title">${escapeHtml(step.title)}</h3>
+      <p class="x5-tour-body">${escapeHtml(step.body)}</p>
       <div class="x5-tour-actions">
-        <button type="button" class="x5-tour-btn" id="x5-tour-prev" ${current === 0 ? "disabled" : ""}>← Назад</button>
-        <div style="display:flex;gap:6px;align-items:center;">
-          ${step.actionHref && step.actionLabel ? `<a class="x5-tour-btn" href="${step.actionHref}">${step.actionLabel}</a>` : ""}
-          <button type="button" class="x5-tour-btn primary" id="x5-tour-next">${isLast ? "Завершить" : "Далее →"}</button>
+        <button type="button" class="x5-tour-btn" id="x5-tour-prev" ${!hasPrev ? "disabled" : ""}>← Назад</button>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+          ${actionControl}
+          <button type="button" class="x5-tour-btn primary" id="x5-tour-next">${escapeHtml(nextBtnText)}</button>
         </div>
       </div>
     `;
 
     card.querySelector("#x5-tour-close")?.addEventListener("click", cleanup);
+    card.querySelector("#x5-tour-action")?.addEventListener("click", () => {
+      step.onAction?.();
+    });
     card.querySelector("#x5-tour-prev")?.addEventListener("click", () => {
-      if (current > 0) {
+      if (safePrevHref) {
+        window.location.href = safePrevHref;
+      } else if (current > 0) {
         current -= 1;
         render();
       }
     });
     card.querySelector("#x5-tour-next")?.addEventListener("click", () => {
-      if (isLast) {
+      if (safeNextHref) {
+        window.location.href = safeNextHref;
+      } else if (isLast) {
         cleanup();
       } else {
         current += 1;
