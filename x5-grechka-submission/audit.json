@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T09:20:21.779Z",
+  "generatedAt": "2026-12-07T13:57:39.026Z",
   "formula": "eaten = max(0, input - cache_read) + output + cache_creation",
   "contestRules": "1000 tokens = 1 virtual grechka pack; ceil(packs / 10) * 100 RUB; cap 2,000,000 RUB",
   "filters": {
@@ -14,18 +14,18 @@
     ]
   },
   "summary": {
-    "totalTokens": 116819274,
-    "exactTokens": 116819274,
+    "totalTokens": 120049832,
+    "exactTokens": 120049832,
     "estimatedTokens": 0,
-    "inputTokens": 103996199,
-    "outputTokens": 12823075,
+    "inputTokens": 107023728,
+    "outputTokens": 13026104,
     "cacheCreationTokens": 0,
-    "cacheReadTokensExcluded": 1700792882,
-    "grechkaPacks": 116819,
-    "charityRealPacks": 11682,
-    "charityRub": 1168200,
+    "cacheReadTokensExcluded": 1719424355,
+    "grechkaPacks": 120049,
+    "charityRealPacks": 12005,
+    "charityRub": 1200500,
     "capped": false,
-    "eventCount": 280,
+    "eventCount": 286,
     "duplicatesSkipped": 0,
     "byDate": [
       {
@@ -72,16 +72,16 @@
       },
       {
         "date": "2026-12-07",
-        "tokens": 26124136,
-        "grechkaPacks": 26124,
-        "events": 34
+        "tokens": 29354694,
+        "grechkaPacks": 29354,
+        "events": 40
       }
     ],
     "bySource": {
       "t3code:antigravity": {
-        "tokens": 116726177,
-        "grechkaPacks": 116726,
-        "events": 277,
+        "tokens": 119956735,
+        "grechkaPacks": 119956,
+        "events": 283,
         "precision": "exact"
       },
       "t3code:codex": {
@@ -103,12 +103,12 @@
         "events": 91
       },
       "gemini-flash-worker-agy": {
-        "tokens": 40037858,
-        "events": 20
+        "tokens": 42842224,
+        "events": 24
       },
       "gemini-pro-orchestrator-neon": {
-        "tokens": 3926612,
-        "events": 18
+        "tokens": 4352804,
+        "events": 20
       },
       "gemini-4-neon-high": {
         "tokens": 26255697,
@@ -4063,6 +4063,90 @@
       "outputTokens": 23377,
       "cacheCreationTokens": 0,
       "cacheReadTokens": 5428543,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A15cd5c08-be79-486a-b6ae-983be6e43b05%3Aturn%3A5",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T09:31:20.807Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 1276081,
+      "outputTokens": 100217,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 9670937,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A15cd5c08-be79-486a-b6ae-983be6e43b05%3Aturn%3A6",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T09:35:39.180Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 345331,
+      "outputTokens": 5238,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 1264311,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A57203888-ca27-4bbc-998b-60961ae8bedb%3Aturn%3A1",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T10:25:00.436Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 577733,
+      "outputTokens": 88591,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 5938551,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A57203888-ca27-4bbc-998b-60961ae8bedb%3Aturn%3A2",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T10:26:40.756Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 266744,
+      "outputTokens": 7854,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 1087758,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A57203888-ca27-4bbc-998b-60961ae8bedb%3Aturn%3A3",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-pro-orchestrator-neon",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T10:36:48.327Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 75240,
+      "outputTokens": 383,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 453425,
+      "precision": "exact"
+    },
+    {
+      "dedupKey": "t3:provider-turn:provider:antigravity:native-turn:provider-instance%3Aantigravity_2%3A57203888-ca27-4bbc-998b-60961ae8bedb%3Aturn%3A4",
+      "source": "t3code",
+      "provider": "antigravity",
+      "model": "gemini-flash-worker-agy",
+      "date": "2026-12-07",
+      "timestamp": "2026-12-07T10:37:54.449Z",
+      "scope": "~/.t3/projects/x5",
+      "inputTokens": 486400,
+      "outputTokens": 746,
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 216491,
       "precision": "exact"
     }
   ]
