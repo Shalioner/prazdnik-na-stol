@@ -8,6 +8,7 @@ export interface ReconcileRowResult {
   regionName: string;
   productId: string;
   productName: string;
+  unit: string;
   qty: number;
   chain?: string;
   date?: string;
@@ -33,6 +34,7 @@ export interface ReconcileRegionSummary {
 export interface ReconcileProductSummary {
   productId: string;
   productName: string;
+  unit: string;
   rowsCount: number;
   totalQty: number;
   avgActualUnitRub: number;
@@ -62,6 +64,7 @@ export interface ReceiptReconcileReport {
 }
 
 export const MAX_RECONCILE_CSV_BYTES = 256 * 1024;
+export const MIN_RECONCILE_QTY = 0.05;
 const MAX_RECONCILE_ROWS = 5000;
 const AMBIGUOUS_GENERIC_TERMS = new Set([
   "масло",
@@ -108,9 +111,11 @@ function parseNumberCell(raw: string): number {
  * Пустой шаблон CSV для полевой сверки реальных чеков (0 строк данных, 0 ПДн).
  */
 export function buildEmptyReceiptReconcileTemplateCsv(): string {
+  const skuUnitsHint = REGIONS_DATASET.products.map((p) => `${p.id} (${p.unit})`).join(", ");
   return [
-    "\uFEFF# Шаблон сверки реальных чеков БФ «Выручаем» (0-PII: не указывайте ФИО, телефон, email или номер карты)",
-    "# Колонки: receipt_id (произвольный обезличенный код чека), region_id (например mow, ta, sa, mo, chu), product_id (chicken, potato, eggs, milk, buckwheat...), actual_price_rub (цена за 1 уп. в чеке), qty (шт, по умолчанию 1), chain (5ka/perekrestok/chizhik/other), date (YYYY-MM-DD)",
+    "\uFEFF# Шаблон сверки реальных чеков БФ «Выручаем» (без персональных данных, 152-ФЗ: не указывайте ФИО, телефон, email или номер карты)",
+    "# Колонки: receipt_id (обезличенный код чека), region_id (например mow, ta, sa, mo, pri), product_id, actual_price_rub (цена за указанную ниже эталонную фасовку), qty (шт., от 0.05 до 100, по умолчанию 1), chain (5ka/perekrestok/chizhik/other), date (YYYY-MM-DD)",
+    `# Эталонные product_id и фасовки (unit): ${skuUnitsHint}`,
     "receipt_id,region_id,product_id,actual_price_rub,qty,chain,date",
     "",
   ].join("\n");
@@ -234,11 +239,13 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       let qty = 1;
       if (rawQtyCell) {
         const parsedQty = parseNumberCell(rawQtyCell);
-        if (!Number.isFinite(parsedQty) || parsedQty <= 0 || parsedQty > 100) {
+        if (!Number.isFinite(parsedQty) || parsedQty < MIN_RECONCILE_QTY || parsedQty > 100) {
           invalidRows += 1;
           if (errors.length < 5) {
             const safeQty = stripPiiFromText(rawQtyCell).slice(0, 40);
-            errors.push(`Строка ${i + 1}: некорректное количество "${safeQty}" (допустимо > 0 и ≤ 100).`);
+            errors.push(
+              `Строка ${i + 1}: некорректное количество "${safeQty}" (допустимо от ${MIN_RECONCILE_QTY} до 100).`,
+            );
           }
           continue;
         }
@@ -296,12 +303,14 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       const chainVal = idxChain >= 0 ? stripPiiFromText(cells[idxChain] || "").slice(0, 24) : undefined;
       const dateVal = idxDate >= 0 ? stripPiiFromText(cells[idxDate] || "").slice(0, 20) : undefined;
 
-      // Всегда сравниваем с чистым Росстатом (5-й аргумент null отключает локальный CSV-оверрайд из localStorage)
+      // Всегда сравниваем с чистым Росстатом (5-й аргумент null отключает локальный CSV-оверрайд из localStorage).
+      // Относительное отклонение считаем напрямую по цене за единицу, чтобы дробное qty не обнуляло MAPE при округлении.
       const rosstatUnitRub = calcItemPrice(product, region, "city", false, null).regionalPrice;
       const actualTotalRub = Math.round(actualUnitRub * qty * 100) / 100;
       const rosstatTotalRub = Math.round(rosstatUnitRub * qty * 100) / 100;
       const deltaRub = Math.round((actualTotalRub - rosstatTotalRub) * 100) / 100;
-      const rawDeltaPct = rosstatTotalRub > 0 ? (deltaRub / rosstatTotalRub) * 100 : 0;
+      const rawDeltaPct =
+        rosstatUnitRub > 0 ? ((actualUnitRub - rosstatUnitRub) / rosstatUnitRub) * 100 : 0;
       rawAbsPctSum += Math.abs(rawDeltaPct);
       const deltaPct = Number(rawDeltaPct.toFixed(1));
       const isDemoRow =
@@ -318,6 +327,7 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
         regionName: region.name,
         productId: product.id,
         productName: product.name,
+        unit: product.unit,
         qty,
         ...(chainVal ? { chain: chainVal } : {}),
         ...(dateVal ? { date: dateVal } : {}),
@@ -343,7 +353,15 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
   const regionAcc = new Map<string, ReconcileRegionSummary>();
   const productAcc = new Map<
     string,
-    { productId: string; productName: string; rowsCount: number; sumAct: number; sumRos: number; sumQty: number }
+    {
+      productId: string;
+      productName: string;
+      unit: string;
+      rowsCount: number;
+      sumAct: number;
+      sumRos: number;
+      sumQty: number;
+    }
   >();
 
   for (const r of rows) {
@@ -366,6 +384,7 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
     const prod = productAcc.get(r.productId) || {
       productId: r.productId,
       productName: r.productName,
+      unit: r.unit,
       rowsCount: 0,
       sumAct: 0,
       sumRos: 0,
@@ -387,6 +406,7 @@ export function reconcileReceiptsCsv(csvText: string, fileName = "receipts.csv")
       return {
         productId: p.productId,
         productName: p.productName,
+        unit: p.unit,
         rowsCount: p.rowsCount,
         totalQty: Math.round(p.sumQty * 100) / 100,
         avgActualUnitRub: p.sumQty > 0 ? Math.round(p.sumAct / p.sumQty) : 0,

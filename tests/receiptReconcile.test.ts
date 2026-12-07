@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import templateCsvRaw from "../docs/pilot-receipts-template.csv?raw";
 import storePriceTemplateRaw from "../docs/store-price-template.csv?raw";
-import { buildEmptyStorePriceTemplateCsv, parseCustomPricesCsv } from "../src/core/priceOverride";
+import {
+  buildEmptyStorePriceTemplateCsv,
+  CUSTOM_PRICE_STORAGE_KEY,
+  loadCustomPriceOverride,
+  parseCustomPricesCsv,
+  saveCustomPriceOverride,
+} from "../src/core/priceOverride";
 import {
   buildDemoReceiptReconcileCsv,
   buildEmptyReceiptReconcileTemplateCsv,
@@ -150,5 +156,77 @@ describe("Pilot receipt CSV reconciliation (0-PII, no fabricated data)", () => {
     expect(parsedFilled.ok).toBe(true);
     expect(parsedFilled.override?.matchedCount).toBe(1);
     expect(parsedFilled.override?.prices.chicken).toBe(420);
+  });
+
+  it("санитизирует телефон, email и паспорт из имени CSV-прайса при парсинге и чтении из localStorage (A-F2)", () => {
+    const csv = "productId,priceRub\nchicken,420\n";
+    const r1 = parseCustomPricesCsv(csv, "Иванов_79991234567_test@mail.ru.csv");
+    expect(r1.ok).toBe(true);
+    expect(r1.override?.fileName).not.toContain("79991234567");
+    expect(r1.override?.fileName).not.toContain("test@mail.ru");
+
+    const r2 = parseCustomPricesCsv(csv, "Магазин_5ка_89991234567.csv");
+    expect(r2.ok).toBe(true);
+    expect(r2.override?.fileName).not.toContain("89991234567");
+
+    // Simulate poisoned localStorage entry written before sanitization fix
+    const store = new Map<string, string>();
+    const prevLs = (globalThis as { localStorage?: Storage }).localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    try {
+      saveCustomPriceOverride(null);
+      store.set(
+        CUSTOM_PRICE_STORAGE_KEY,
+        JSON.stringify({
+          fileName: "Прайс +7 999 123-45-67.csv",
+          uploadedAt: "2026-12-07",
+          regionScope: "all",
+          matchedCount: 1,
+          skippedCount: 0,
+          prices: { chicken: 420 },
+        }),
+      );
+      const loaded = loadCustomPriceOverride();
+      expect(loaded).not.toBeNull();
+      expect(loaded?.fileName).not.toContain("999");
+      expect(loaded?.fileName).not.toContain("123-45-67");
+    } finally {
+      saveCustomPriceOverride(null);
+      if (prevLs === undefined) {
+        delete (globalThis as { localStorage?: Storage }).localStorage;
+      } else {
+        Object.defineProperty(globalThis, "localStorage", { configurable: true, value: prevLs });
+      }
+    }
+  });
+
+  it("блокирует обход порога ≤10% через микро-qty и показывает фасовки SKU в шаблоне и отчёте (A-F4)", () => {
+    expect(templateCsvRaw).toContain("chicken (1.6 кг)");
+    expect(templateCsvRaw).toContain("bread (2 шт.)");
+    expect(buildEmptyReceiptReconcileTemplateCsv()).toContain("chicken (1.6 кг)");
+
+    const bypassCsv = [
+      "receipt_id,region_id,product_id,actual_price_rub,qty",
+      "R-TINY,mow,chicken,1,0.00001",
+      "R-MIN,mow,chicken,1,0.05",
+    ].join("\n");
+    const rep = reconcileReceiptsCsv(bypassCsv, "bypass.csv");
+    expect(rep.invalidRows).toBe(1);
+    expect(rep.matchedRows).toBe(1);
+    expect(rep.meanAbsPctError).toBeGreaterThan(95);
+    expect(rep.within10PctGate).toBe(false);
+    expect(rep.rows[0].unit).toBe("1.6 кг");
+    expect(rep.byProduct[0].unit).toBe("1.6 кг");
   });
 });

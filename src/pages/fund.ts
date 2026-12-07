@@ -1769,7 +1769,7 @@ function renderReconcileReportHtml(rep: ReceiptReconcileReport): string {
     .map(
       (p) => `
       <div style="display:flex;justify-content:space-between;gap:6px 8px;padding:4px 0;border-bottom:1px dashed rgba(0,0,0,0.08);flex-wrap:wrap;">
-        <span><b>${escapeHtml(p.productName)}</b> <span class="x5-sub">(${p.totalQty} шт.)</span></span>
+        <span><b>${escapeHtml(p.productName)}</b> <span class="x5-sub">(${escapeHtml(p.unit)} · ${p.totalQty} шт.)</span></span>
         <span>${fmt(p.avgActualUnitRub)}\u00a0₽ vs ${fmt(p.avgRosstatUnitRub)}\u00a0₽ · <b style="color:${Math.abs(p.deltaPct) <= 10 ? "#15803d" : "#b91c1c"};">${fmtDelta(p.deltaPct)}%</b></span>
       </div>`,
     )

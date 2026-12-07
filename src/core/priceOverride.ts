@@ -1,4 +1,5 @@
 import regionsData from "../data/regions.json";
+import { stripPiiFromText } from "./sanitize";
 import type { RegionsDataset } from "./types";
 
 const DATASET = regionsData as RegionsDataset;
@@ -57,6 +58,22 @@ function splitCsvLine(line: string, delim: string): string[] {
  * Безопасный клиентский парсер CSV-прайса магазина (файл не покидает браузер).
  * Поддерживает разделители ',' и ';', UTF-8 BOM и колонки productId, priceRub.
  */
+function sanitizePriceFileName(raw: unknown): string {
+  const noPii = stripPiiFromText(raw).replace(
+    /\[(email|phone|card|passport)-redacted\]/g,
+    "redacted",
+  );
+  const cleaned = noPii
+    .replace(/[^A-Za-zА-Яа-яЁё0-9._ -]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 64);
+  if (!cleaned || /^redacted(\.csv)?$/i.test(cleaned)) {
+    return "store-price.csv";
+  }
+  return cleaned;
+}
+
 export function parseCustomPricesCsv(
   rawCsv: string,
   fileName = "store-price.csv",
@@ -116,7 +133,7 @@ export function parseCustomPricesCsv(
     };
   }
 
-  const safeName = fileName.replace(/[^A-Za-zА-Яа-я0-9._ -]/g, "").slice(0, 64) || "store-price.csv";
+  const safeName = sanitizePriceFileName(fileName);
   return {
     ok: true,
     override: {
@@ -160,6 +177,7 @@ export function loadCustomPriceOverride(): CustomPriceOverride | null {
     }
     cachedOverride = {
       ...parsed,
+      fileName: sanitizePriceFileName(parsed.fileName),
       matchedCount: Object.keys(validPrices).length,
       prices: validPrices,
     };
@@ -178,7 +196,11 @@ export function saveCustomPriceOverride(override: CustomPriceOverride | null): v
       localStorage.removeItem(CUSTOM_PRICE_STORAGE_KEY);
       return;
     }
-    localStorage.setItem(CUSTOM_PRICE_STORAGE_KEY, JSON.stringify(override));
+    const sanitizedOverride: CustomPriceOverride = {
+      ...override,
+      fileName: sanitizePriceFileName(override.fileName),
+    };
+    localStorage.setItem(CUSTOM_PRICE_STORAGE_KEY, JSON.stringify(sanitizedOverride));
   } catch {
     // ignore storage quota errors
   }

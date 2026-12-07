@@ -1,3 +1,4 @@
-# Шаблон сверки реальных чеков БФ «Выручаем» (0-PII: не указывайте ФИО, телефон, email или номер карты)
-# Колонки: receipt_id (обезличенный код чека), region_id (например mow, ta, sa, mo, chu), product_id (chicken, potato, eggs, milk, buckwheat...), actual_price_rub (цена за 1 уп. в чеке), qty (шт, по умолчанию 1), chain (5ka/perekrestok/chizhik/other), date (YYYY-MM-DD)
+# Шаблон сверки реальных чеков БФ «Выручаем» (без персональных данных, 152-ФЗ: не указывайте ФИО, телефон, email или номер карты)
+# Колонки: receipt_id (обезличенный код чека), region_id (например mow, ta, sa, mo, pri), product_id, actual_price_rub (цена за указанную ниже эталонную фасовку), qty (шт., от 0.05 до 100, по умолчанию 1), chain (5ka/perekrestok/chizhik/other), date (YYYY-MM-DD)
+# Эталонные product_id и фасовки (unit): chicken (1.6 кг), turkey_fillet (1 кг), potato (2 кг), carrot (1 кг), beetroot (1 кг), onion (1 кг), tangerines (1.5 кг), apples (1.5 кг), eggs (10 шт.), milk (1 л), cottage_cheese (400 г), cheese (300 г), sour_cream (300 г), peas (400 г), pickles (500 г), sausage (400 г), herring (400 г), buckwheat (900 г), sunflower_oil (1 л), tea (100 г), sweets (500 г), zephyr_nosugar (250 г), juice (2 л), bread (2 шт.), baked_fish (800 г)
 receipt_id,region_id,product_id,actual_price_rub,qty,chain,date

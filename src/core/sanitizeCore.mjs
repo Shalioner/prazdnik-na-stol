@@ -75,13 +75,20 @@ export function stripPiiFromText(raw) {
     },
   );
 
-  // 4. Payment / loyalty card numbers (13-19 digits with spaces, dashes, en/em dash, /, _, (, ), .)
+  // 4. Russian internal passport numbers ("паспорт 4512 № 123456", "45 12 № 123456", "серия 4512 123456")
   text = text.replace(
-    /(?<!\d)\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){12,18}(?!\d)/g,
+    /(?:паспорт|пасп\.?|серия)\s*(?:№\s*)?\d{2}\s?\d{2}\s*(?:№\s*)?\d{6}(?!\d)/gi,
+    "[passport-redacted]",
+  );
+  text = text.replace(/(?<!\d)\d{2}\s?\d{2}\s*№\s*\d{6}(?!\d)/g, "[passport-redacted]");
+
+  // 5. Payment / loyalty card numbers & 20-digit RF bank accounts (13-22 digits with separators)
+  text = text.replace(
+    /(?<!\d)\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){12,21}(?!\d)/g,
     "[card-redacted]",
   );
 
-  // 5. Russian and international phone numbers (+7..., 8 (9XX)..., 10-12 digits with normalized separators)
+  // 6. Russian and international phone numbers (+7..., 8 (9XX)..., 10-12 digits with normalized separators)
   text = text.replace(
     /(?<!\d)(?:\+\s*)?\(?\d(?:[\s\-\u2010-\u2015\u2212/_().]*\d){9,11}\)?(?!\d)/g,
     "[phone-redacted]",

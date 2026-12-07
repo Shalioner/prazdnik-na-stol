@@ -1184,4 +1184,16 @@ describe("Юридическая, 152-ФЗ и безопасностная за�
     expect(stateJson).not.toContain("unitPriceRub");
     expect(stepped.state.x5.impactStatusOverrides).toEqual({ [hash]: "issued" });
   });
+
+  it("stripPiiFromText редактирует 20-значные банковские счета РФ и паспорта с символом № (A-F11)", () => {
+    const cleaned = stripPiiFromText(
+      "Счёт 40817810099910004312 и паспорт 4512 № 123456 от 06.12.2026",
+    );
+    expect(cleaned).not.toContain("40817810099910004312");
+    expect(cleaned).not.toContain("4512");
+    expect(cleaned).not.toContain("123456");
+    expect(cleaned).toContain("[card-redacted]");
+    expect(cleaned).toContain("[passport-redacted]");
+    expect(cleaned).toContain("06.12.2026");
+  });
 });
