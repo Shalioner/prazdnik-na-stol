@@ -80,6 +80,8 @@ export interface RegionsDataset {
     productsCount: number;
     directMatchedProducts?: number;
     regionsWithDirectData?: number;
+    chainsSource?: string;
+    chainsUpdatedAt?: string;
     note: string;
   };
   settlementMultipliers: Record<SettlementType, { label: string; factor: number }>;

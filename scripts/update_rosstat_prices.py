@@ -659,6 +659,8 @@ def build_dataset(
             "productsCount": len(merged_products),
             "directMatchedProducts": direct_matched_products,
             "regionsWithDirectData": regions_with_direct_data,
+            "chainsSource": "Оценка по открытым данным (сайты торговых сетей и пресс-релизы X5 Group, срез декабрь 2026); при боевом внедрении подменяется официальным справочником магазинов X5.",
+            "chainsUpdatedAt": "2026-12",
             "note": (
                 f"Официальные средние потребительские цены Росстата ({period_label}) по {regions_with_direct_data} из {len(regions)} субъектов РФ и {direct_matched_products} прямым товарным позициям (мандарины привязаны к официальной строке «Апельсины»; скидка формата дискаунтера «Чижик» −14% — оценочный ориентир). Не live-прайс X5."
                 if has_real

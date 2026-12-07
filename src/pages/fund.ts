@@ -49,8 +49,8 @@ import {
   type ReceiptReconcileReport,
 } from "../core/receiptReconcile";
 import {
-  buildCustomPriceTemplateCsv,
   buildDemoStorePriceCsv,
+  buildEmptyStorePriceTemplateCsv,
   buildHolidayBasket,
   computeFundRegionalImpact,
   computeRegionalTopUpPlan,
@@ -95,6 +95,10 @@ function showToast(msg: string) {
 const metaEl = document.getElementById("fund-rosstat-meta");
 if (metaEl) {
   metaEl.textContent = `${REGIONS_DATASET.meta.source} (срез ${REGIONS_DATASET.meta.updatedAt}, ${REGIONS_DATASET.meta.regionsCount} субъектов, ${REGIONS_DATASET.meta.productsCount} товаров)`;
+}
+const chainsSourceEl = document.getElementById("fund-chains-source-note");
+if (chainsSourceEl && REGIONS_DATASET.meta.chainsSource) {
+  chainsSourceEl.textContent = REGIONS_DATASET.meta.chainsSource;
 }
 
 const defaultDiet = { household: "family_kids" as const, gentleDiet: false, noSugar: false, noOven: false };
@@ -375,14 +379,14 @@ document.getElementById("btn-load-demo-csv")?.addEventListener("click", () => {
 });
 
 document.getElementById("btn-dl-csv-template")?.addEventListener("click", () => {
-  const csv = buildCustomPriceTemplateCsv("mow", 1.0);
+  const csv = buildEmptyStorePriceTemplateCsv();
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "x5-store-price-template.csv";
+  a.download = "store-price-template.csv";
   a.click();
   URL.revokeObjectURL(a.href);
-  showToast("Шаблон CSV скачан — отредактируйте цены и загрузите обратно");
+  showToast("Пустой шаблон CSV скачан — впишите цены вашего магазина и загрузите обратно");
 });
 
 document.getElementById("fund-csv-file")?.addEventListener("change", async (ev) => {
@@ -413,13 +417,36 @@ document.getElementById("btn-reset-custom-csv")?.addEventListener("click", () =>
   showToast("Возвращены официальные цены Росстата (октябрь 2026)");
 });
 
-const iframeCode = `<iframe\n  src="https://shalioner.github.io/x5/holiday.html?embed=1"\n  title="X5 Выручаем — Праздник на стол"\n  width="100%"\n  height="760"\n  style="border:0;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,0.08)"\n  loading="lazy"\n></iframe>`;
+function buildIframeSnippet(): string {
+  const regEl = document.getElementById("fund-iframe-region") as HTMLSelectElement | null;
+  const budEl = document.getElementById("fund-iframe-budget") as HTMLInputElement | null;
+  const modeEl = document.getElementById("fund-iframe-mode") as HTMLSelectElement | null;
+  const params = new URLSearchParams({ embed: "1" });
+  const rVal = (regEl?.value || "").trim();
+  if (rVal) params.set("r", rVal);
+  const bNum = Number(budEl?.value || 5000);
+  if (Number.isFinite(bNum) && bNum >= 100 && bNum <= 500_000) {
+    params.set("b", String(Math.round(bNum)));
+  }
+  const mVal = modeEl?.value === "donor" ? "donor" : "beneficiary";
+  params.set("mode", mVal);
+  return `<iframe\n  src="https://shalioner.github.io/x5/holiday.html?${params.toString()}"\n  title="X5 Выручаем — Праздник на стол"\n  width="100%"\n  height="760"\n  style="border:0;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,0.08)"\n  loading="lazy"\n></iframe>`;
+}
+
+let currentIframeCode = buildIframeSnippet();
+
+function refreshIframeSnippet() {
+  currentIframeCode = buildIframeSnippet();
+  const el = document.getElementById("fund-iframe-code");
+  if (el) el.textContent = currentIframeCode;
+}
 
 const campaignJson = JSON.stringify(
   {
     platform: "x5-vyruchaem-engine-v2",
     privacy: "0-PII (152-ФЗ)",
     chains: Object.keys(CHAIN_LABELS),
+    chainsSource: REGIONS_DATASET.meta.chainsSource,
     partners: PARTNERS_CONFIG.map((p) => ({
       id: p.id,
       name: p.name,
@@ -434,12 +461,18 @@ const campaignJson = JSON.stringify(
   2,
 );
 
-byId("fund-iframe-code").textContent = iframeCode;
+refreshIframeSnippet();
 byId("fund-campaign-json").textContent = campaignJson;
+
+["fund-iframe-region", "fund-iframe-budget", "fund-iframe-mode"].forEach((id) => {
+  const ctrl = document.getElementById(id);
+  ctrl?.addEventListener("change", refreshIframeSnippet);
+  ctrl?.addEventListener("input", refreshIframeSnippet);
+});
 
 byId("btn-copy-iframe").onclick = async () => {
   try {
-    await navigator.clipboard.writeText(iframeCode);
+    await navigator.clipboard.writeText(currentIframeCode);
   } catch {
     // ignore clipboard errors in headless mode
   }

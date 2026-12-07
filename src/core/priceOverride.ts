@@ -200,6 +200,23 @@ export function buildCustomPriceTemplateCsv(regionId = "mow", discountFactor = 1
 }
 
 /**
+ * Пустой шаблон прайса полки 1 магазина (без подставленных цен Росстата,
+ * чтобы незаполненные строки сохраняли базовый расчёт выбранного региона).
+ */
+export function buildEmptyStorePriceTemplateCsv(): string {
+  const header = "productId,name,unit,priceRub";
+  const rows = DATASET.products.map(
+    (p) => `${p.id},"${p.name.replace(/"/g, '""')}","${p.unit}",`,
+  );
+  return [
+    "\uFEFF# Шаблон прайса полки 1 магазина для конструктора «Праздник на стол» (без персональных данных, 152-ФЗ)",
+    "# Впишите актуальные цены с ценников в колонку priceRub (руб.). Пустые строки сохраняют базовый расчёт Росстата для вашего региона.",
+    header,
+    ...rows,
+  ].join("\r\n");
+}
+
+/**
  * Демо-прайс магазина с акционной скидкой ~12% (для 1-клик проверки жюри на fund.html).
  */
 export function buildDemoStorePriceCsv(): string {

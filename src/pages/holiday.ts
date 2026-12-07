@@ -325,8 +325,11 @@ function buildChecklistShareUrl(): string {
     if (matched) {
       selectedLocation = matched;
       regionId = matched.regionId;
-      settlement = qStl && ["megapolis", "city", "town", "village"].includes(qStl) ? qStl : matched.settlement;
+      settlement = matched.settlement;
     }
+  }
+  if (qStl && ["megapolis", "city", "town", "village"].includes(qStl)) {
+    settlement = qStl;
   }
   if (Number.isFinite(qBud) && qBud >= 100 && qBud <= 500_000) {
     budget = Math.round(qBud);
@@ -605,21 +608,26 @@ function syncHeaderAndCommunityForLocation(opt: SettlementOption) {
   }
 }
 
-function applySelectedLocation(opt: SettlementOption) {
+function applySelectedLocation(opt: SettlementOption, preserveSettlement = false) {
   selectedLocation = opt;
   regionId = opt.regionId;
-  settlement = opt.settlement;
+  if (!preserveSettlement) {
+    settlement = opt.settlement;
+  }
   const inp = byId<HTMLInputElement>("c-location-input");
   if (inp) inp.value = opt.name;
   const meta = byId("c-location-meta");
-  if (meta) meta.textContent = `${opt.regionName} (${opt.district}) · ${opt.kindLabel}`;
+  if (meta) {
+    const settlementLabel = REGIONS_DATASET.settlementMultipliers[settlement]?.label || opt.kindLabel;
+    meta.textContent = `${opt.regionName} (${opt.district}) · ${preserveSettlement ? settlementLabel : opt.kindLabel}`;
+  }
   byId("c-location-dropdown").classList.remove("open");
   syncHeaderAndCommunityForLocation(opt);
   renderConstructor();
 }
 
 function populateConstructorStaticControls() {
-  applySelectedLocation(selectedLocation);
+  applySelectedLocation(selectedLocation, true);
   const locInp = byId<HTMLInputElement>("c-location-input");
   const locDrop = byId("c-location-dropdown");
   locInp.onfocus = () => {

@@ -1141,18 +1141,21 @@
           </div>
 
           <div id="fund-custom-csv-box" style="margin-top:16px;padding:12px 14px;border-radius:12px;background:#f4faf3;border:1px solid #cde4cb;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <div>
-                <h3 style="margin:0;font-size:14.5px;font-weight:900;">Проверить на своём прайсе магазина (CSV, локально в браузере)</h3>
-                <div class="x5-sub" id="fund-csv-status">Сейчас активны официальные цены Росстата (октябрь 2026). Файл не отправляется на сервер.</div>
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1 1 260px;">
+                <h3 style="margin:0;font-size:14.5px;font-weight:900;">Загрузить прайс полки 1 магазина (CSV, локально в браузере)</h3>
+                <div class="x5-sub" style="margin-top:3px;line-height:1.45;">
+                  1) Скачайте шаблон <code>docs/store-price-template.csv</code>; 2) Впишите актуальные цены полки одного магазина в колонку <code>priceRub</code>; 3) Загрузите CSV — пересчитает конструктор, не искажая сравнение 85 регионов Росстата.
+                </div>
+                <div class="x5-sub" id="fund-csv-status" style="margin-top:4px;font-weight:700;">Сейчас активны официальные цены Росстата (октябрь 2026). Файл не отправляется на сервер.</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="btn-primary" id="btn-load-demo-csv" style="padding:5px 11px;font-size:12px;">Загрузить демо-прайс (−12%) в 1 клик</button>
-                <label class="btn-secondary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
-                  Загрузить CSV
+                <label class="btn-primary" style="padding:5px 11px;font-size:12px;cursor:pointer;">
+                  Загрузить CSV прайса
                   <input type="file" id="fund-csv-file" accept=".csv,text/csv" style="display:none;" />
                 </label>
                 <button type="button" class="btn-secondary" id="btn-dl-csv-template" style="padding:5px 10px;font-size:12px;">Скачать шаблон CSV</button>
+                <button type="button" class="btn-secondary" id="btn-load-demo-csv" style="padding:5px 11px;font-size:12px;">Пример ДЕМО (−12%)</button>
                 <button type="button" class="btn-secondary" id="btn-reset-custom-csv" style="padding:5px 10px;font-size:12px;display:none;">Сбросить к Росстату</button>
               </div>
             </div>
@@ -1179,6 +1182,7 @@
           <ul class="fund-list" style="margin-top:14px;">
             <li><b>Акция «Праздник на стол» (<code>src/data/campaigns.ts</code>):</b> проводится БФ X5 «Выручаем» в рамках всероссийской акции <b>«Ёлка желаний»</b> («Движение Первых»). Семьи подают заявку на <b>елкажеланий.рф</b> и получают продуктовый сертификат <b>5 000 ₽</b> для покупок в <b>«Пятёрочке»</b> и <b>«Перекрёстке»</b>; доноры участвуют на <b>праздникнастол.рф</b>. Тумблер скидки −5% в конструкторе — настраиваемая демо-опция расчёта, не является публичной офертой.</li>
             <li><b>Официальный источник цен:</b> <span id="fund-rosstat-meta">Росстат · Средние потребительские цены по субъектам РФ (октябрь 2026)</span> (<a href="https://rosstat.gov.ru/statistics/price" target="_blank" rel="noopener noreferrer">rosstat.gov.ru/statistics/price ↗</a>). Из официального файла <code>sred_potreb_cen_10-2026.xlsx</code> загружены цены по всем <b>85 субъектам РФ</b> (<b>23 прямые позиции</b> и <b>2 индексные</b>: мандарины→«Апельсины», зефир без сахара→«Зефир, пастила»); индекс <code>priceIndex</code> рассчитан по фактической корзине субъекта к РФ=1,00.</li>
+            <li><b>Присутствие сетей X5 по 85 регионам:</b> <span id="fund-chains-source-note">Оценка по открытым данным (сайты торговых сетей и пресс-релизы X5 Group, срез декабрь 2026); при боевом внедрении подменяется официальным справочником магазинов X5.</span></li>
             <li><b><abbr title="EDLP (Every Day Low Price), коэффициент 0.86 в src/core/pricing.ts">Ориентир дискаунтера «Чижик» (оценочно −14%)</abbr>:</b> условное сравнение для оценки экономии; сертификаты акции действуют в «Пятёрочке» и «Перекрёстке».</li>
           </ul>
         </section>
@@ -1247,7 +1251,7 @@
         <section class="card-panel" id="fund-roadmap-section">
           <h2>4. План внедрения на 180 дней, пилот 4 недели и метрики для фонда</h2>
           <p class="x5-sub" style="margin:0 0 12px;line-height:1.45;">
-            Целевые цифры пилота и схема реальной интеграции ниже — <b>рабочие гипотезы для проверки и согласования с фондом, ИБ и юристами</b>, а не зафиксированные факты. Подробная разбивка трудозатрат по ролям в человеко-неделях (<b>11.5 ч/н</b> на автономный <code>FundCore</code>, <b>31–39.5 ч/н</b> на полный боевой контур + <b>9 ч/н</b> опционально) и изолированная сборка <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>, без 3D и игр) приведены в <code>docs/ROLLOUT_180_DAYS.md</code>.
+            Целевые цифры пилота и схема реальной интеграции ниже — <b>рабочие гипотезы для проверки и согласования с фондом, ИБ и юристами</b>, а не зафиксированные факты. Владелец запуска со стороны фонда — <b>координатор программы БФ «Выручаем»</b> (роль, без привязки к персональному имени; принимает эталонную корзину, итоги сверки чеков и сетку доплат). Подробная разбивка трудозатрат по ролям в человеко-неделях (<b>11.5 ч/н</b> на автономный <code>FundCore</code>, <b>31–39.5 ч/н</b> на полный боевой контур + <b>9 ч/н</b> опционально) и изолированная сборка <code>npm run build:fundcore</code> (<code>VITE_FUNDCORE_ONLY=1</code>, без 3D и игр) приведены в <code>docs/ROLLOUT_180_DAYS.md</code>.
           </p>
 
           <div class="fund-pilot-grid" style="margin-bottom:14px;">
@@ -1736,10 +1740,78 @@
         <!-- 8. Подключение на сайт фонда (iframe), демо-виджет карты и JSON-конфиг -->
         <section class="card-panel" id="fund-iframe-section">
           <div class="fund-section-head">
-            <h2>8. Код вставки (iframe) на праздникнастол.рф</h2>
-            <button type="button" class="btn-secondary" id="btn-copy-iframe">Скопировать iframe</button>
+            <div>
+              <h2 style="margin-bottom:4px;">8. Как подключить на сайт фонда одним iframe</h2>
+              <p class="x5-sub" style="margin:0;line-height:1.45;">
+                Вставьте один тег на посадочную страницу акции (например, <code>праздникнастол.рф</code>): параметр <code>embed=1</code> скрывает верхнюю и нижнюю навигацию и оставляет чистый конструктор корзины.
+              </p>
+            </div>
+            <button type="button" class="btn-primary" id="btn-copy-iframe" style="white-space:nowrap;">Скопировать iframe</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0;">
+            <label style="flex:1 1 200px;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              Регион по умолчанию (<code>r</code>)
+              <select id="fund-iframe-region" style="width:100%;max-width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;color:var(--x5-ink);">
+                <option value="">По умолчанию (Москва)</option>
+                <option value="sa" selected>Якутия (sa)</option>
+                <option value="pri">Приморский край (pri)</option>
+                <option value="mo">Мордовия (mo)</option>
+                <option value="ta">Татарстан (ta)</option>
+                <option value="kda">Краснодарский край (kda)</option>
+                <option value="mow">Москва (mow)</option>
+              </select>
+            </label>
+            <label style="flex:0 1 130px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              Номинал (<code>b</code>, ₽)
+              <input id="fund-iframe-budget" type="number" min="100" max="500000" step="1" value="5000" style="width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;" />
+            </label>
+            <label style="flex:0 1 180px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:800;color:var(--x5-secondary);">
+              Режим (<code>mode</code>)
+              <select id="fund-iframe-mode" style="width:100%;box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid #c4d7c2;background:#fff;font-size:12.5px;font-weight:700;color:var(--x5-ink);">
+                <option value="beneficiary" selected>Семье (по сертификату)</option>
+                <option value="donor">Донору (подарить стол)</option>
+              </select>
+            </label>
           </div>
           <pre class="code-pre" id="fund-iframe-code"></pre>
+          <div style="overflow-x:auto;margin-top:10px;">
+            <table class="fund-matrix-table">
+              <thead>
+                <tr>
+                  <th>Параметр / размер</th>
+                  <th>Значение</th>
+                  <th>Назначение</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>embed=1</code></td>
+                  <td>обязательно</td>
+                  <td>Скрывает шапку, нижнюю панель, вкладки и промо-блоки; оставляет только конструктор корзины.</td>
+                </tr>
+                <tr>
+                  <td><code>r=&lt;id&gt;</code></td>
+                  <td><code>mow</code>, <code>ta</code>, <code>sa</code>, <code>pri</code>…</td>
+                  <td>Предвыбор любого из 85 субъектов РФ (коды совпадают с <code>src/data/regions.json</code>).</td>
+                </tr>
+                <tr>
+                  <td><code>b=&lt;руб&gt;</code></td>
+                  <td><code>5000</code> (100..500000)</td>
+                  <td>Номинал сертификата или бюджет с региональной доплатой (например, <code>b=7357</code> для Якутии).</td>
+                </tr>
+                <tr>
+                  <td><code>mode</code> и <code>s</code></td>
+                  <td><code>beneficiary|donor</code>, <code>megapolis|city|town|village</code></td>
+                  <td>Открывает нужный сценарий (семье или донору) и тип населённого пункта.</td>
+                </tr>
+                <tr>
+                  <td>Размеры блока</td>
+                  <td><code>width="100%"</code>, <code>height="760"</code></td>
+                  <td>Адаптивно от <code>320px</code> без горизонтальной прокрутки; для мобильных рекомендуется <code>height="860"</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section class="card-panel" id="fund-card-link-section">
